@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Use a unique project and a private copy of Compose, never a developer's .env.
 set -euo pipefail
+version=$(cat VERSION)
 tmp=$(mktemp -d)
 project=molnheimtest$(basename "$tmp" | tr -dc 'a-z0-9')
 cp compose.image.yml "$tmp/compose.yaml"
@@ -31,7 +32,7 @@ panel sh -c 'echo upgrade-check > data/upgrade-check'
 compose up -d --force-recreate --wait --wait-timeout 180
 panel grep -qx upgrade-check data/upgrade-check
 panel molnheim doctor
-panel molnheim version | grep -q 'Molnheim 0.1'
+panel molnheim version | grep -qF "Molnheim $version"
 panel molnheim status
 panel molnheim hosts list
 panel molnheim maintenance

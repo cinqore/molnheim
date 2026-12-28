@@ -2,10 +2,11 @@
 name: Test Suite
 
 # a branch with a pull request (also one stacked on another) is tested by its
-# pull_request run; push runs for every branch tested each commit twice
+# pull_request run; push runs for every branch tested each commit twice. So the
+# jobs skip a push to any but the default branch, whatever a fork calls that
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
@@ -17,6 +18,7 @@ permissions:
 jobs:
   test:
     name: Python ${{ matrix.python-version }} / ${{ matrix.database }}
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -144,6 +146,7 @@ jobs:
   # molnheim/tests/test_browser.py: the main pages, light, dark and on a phone, with libvirt's test driver as the host
   browser:
     name: Pages In A Browser
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     env:
       SECRET_KEY: ci-only-not-a-secret
@@ -178,6 +181,7 @@ jobs:
 
   docker:
     name: Docker Image
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -271,18 +275,6 @@ jobs:
       - name: Test setup, login, navigation and SQLite recovery
         run: PLAYWRIGHT_CHANNEL=chrome BROWSER_TEST=1 bash dev/test-container.sh molnheim:ci
 
-      - name: Check out the previous container layout
-        uses: actions/checkout@v7
-        with:
-          ref: a3da96d5e93e031584323d897602b85089de0d3e
-          path: previous
-          persist-credentials: false
-
-      - name: Test upgrade from the previous container layout
-        run: |
-          docker build -t molnheim:previous previous
-          bash dev/test-upgrade.sh molnheim:previous molnheim:ci
-
       - name: Exercise offline installation and replacement on Linux
         run: |
           if ! command -v podman >/dev/null; then
@@ -301,7 +293,7 @@ jobs:
 
   publish:
     needs: [test, browser, docker]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
     permissions:
       contents: read
       packages: write

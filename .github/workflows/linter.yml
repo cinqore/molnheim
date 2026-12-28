@@ -1,10 +1,11 @@
 name: Lint
 
 # a branch with a pull request (also one stacked on another) is tested by its
-# pull_request run; push runs for every branch tested each commit twice
+# pull_request run; push runs for every branch tested each commit twice. So the
+# jobs skip a push to any but the default branch, whatever a fork calls that
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 # the jobs only read the code
@@ -14,6 +15,7 @@ permissions:
 jobs:
   ruff:
     name: Ruff
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code

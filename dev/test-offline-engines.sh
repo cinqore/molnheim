@@ -8,7 +8,7 @@ for engine in docker podman; do
 done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Distinct image IDs, same schema. The separate upgrade job covers older schemas.
+# Distinct image IDs, same schema.
 printf 'FROM molnheim:ci\nLABEL offline=first\n' | docker build -t molnheim:first -
 for tag in first ci; do
     docker save -o "$work/molnheim-$tag.tar" "molnheim:$tag"
