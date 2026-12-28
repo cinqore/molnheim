@@ -1,0 +1,48 @@
+{# Modified for Molnheim. #}{% load static %}
+{% load i18n %}
+{% get_current_language as LANGUAGE_CODE %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" data-panel-theme="{{ panel_theme }}"{% if dark_theme %} data-bs-theme="dark"{% endif %}>
+
+<head>
+    <meta charset="utf-8">
+    <link rel="shortcut icon" href="{% static "molnheim.svg" %}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if instance %}{{ instance.name }} - {% endif %}{% trans "Console" %}</title>
+    {# error pages render without app_settings: they get molnheim-light #}
+    {% include "theme_css.html" %}
+    <link href="{% static "css/molnheim.css" %}" rel="stylesheet">
+
+
+    {% block head %}{% endblock %}
+
+</head>
+
+<body>
+    {# the whole window, 100dvh: vh-100 would run under a phone browser's bar #}
+    <div class="d-flex flex-column p-0 bg-dark" style="height: 100dvh;">
+        <nav class="navbar navbar-expand flex-wrap console-bar border-bottom py-1" aria-label="{% trans "Console" %}">
+            <div class="container-fluid flex-wrap">
+                <span class="navbar-brand py-0">{{ instance.name }}</span>
+                {% block navbarstatus %}{% endblock %}
+                {% block navbar %}
+                <div class="flex-grow-1">
+                    <ul class="navbar-nav me-auto flex-wrap">
+                        {% block navbarmenu %}{% endblock %}
+                    </ul>
+
+                </div>
+                {% endblock %}
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="connection_button"
+                        data-return="{% if instance %}{% url 'instances:instance' instance.id %}#access{% else %}/{% endif %}">{% trans "Close console" %}</button>
+            </div>
+        </nav>
+        {% block content %}{% endblock %}
+    </div>
+    <script src="{% static "js/bootstrap.bundle.min.js" %}"></script>
+
+    <script src="{% static 'js/console_close.js' %}"></script>
+    {% if can_mount %}<script src="{% static 'js/console_media.js' %}"></script>{% endif %}
+    {% block foot %}{% endblock %}
+</body>
+
+</html>

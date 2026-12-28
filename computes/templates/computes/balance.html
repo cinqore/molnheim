@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load common_tags %}
+{% load static %}
+{% load operations %}
+{% load bootstrap_icons %}
+{% block title %}{% trans "Cluster resources" %}{% endblock %}
+{% block style %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet">{% endblock %}
+{% block page_heading %}{{ scope_title|default:_("Balance") }}{% endblock %}
+{% block content %}
+{% include "fleet_context.html" %}
+{% if active_cluster %}
+<section class="card balance-settings mb-3"><div><h2 class="h6 mb-0">{% trans "Automatic balancing" %}</h2>{% if automation.balance %}<span class="vm-state vm-state-success">{% trans "On" %}</span>{% else %}<span class="vm-state">{% trans "Off" %}</span>{% endif %}
+<a class="btn btn-sm btn-outline-secondary" href="{% url 'auto_balance' active_cluster %}" data-own-panel="{% trans 'Automatic balancing' %}" data-panel-size="small" aria-label="{% trans 'Edit' %} {% trans 'Automatic balancing' %}">{% bs_icon 'pencil' %} {% trans "Edit" %}</a>
+{% if automation.status %}<div class="small text-body-secondary">{% trans automation.status %}</div>{% endif %}</div>
+</section>
+{% endif %}
+{% if scope.site and not active_cluster %}<a class="d-inline-block mb-3" href="{% url 'computes' %}?{{ scope_query }}">← {{ scope.site }}{% if scope.customer %} / {{ scope.customer }}{% endif %}{% if scope.cluster %} / {{ scope.cluster }}{% endif %}</a>{% endif %}
+{% if summaries %}
+<div class="card table-responsive mb-4">
+<table class="table align-middle mb-0 table-stack">
+<thead><tr>{% if not active_cluster %}<th>{% trans "Cluster" %}</th>{% endif %}<th>{% trans "Online hosts" %}</th>
+<th>{% trans "Running VMs" %}</th><th>{% trans "vCPUs" %} / {% trans "CPUs" %}</th>
+<th>{% trans "Memory" %} / {% trans "Capacity" %}</th><th>{% trans "Health" %}</th></tr></thead>
+<tbody>{% for total in summaries %}
+<tr>{% if not active_cluster %}<th scope="row"><a href="{% url 'instances:index' %}?{{ total.query }}">{{ total.placement }}</a></th>{% endif %}
+<td data-label="{% trans "Online hosts" %}">{{ total.online }} / {{ total.hosts }}</td>
+{% if total.online %}
+<td data-label="{% trans "Running VMs" %}">{{ total.running }}</td><td data-label="{% trans "vCPUs" %} / {% trans "CPUs" %}">{{ total.vcpus }} / {{ total.cpus }}</td>
+<td data-label="{% trans "Memory" %} / {% trans "Capacity" %}">{{ total.memory|binary_size }} / {{ total.capacity|binary_size }}
+<div class="progress mt-1" style="height:.3rem"><div class="progress-bar" style="width:{% widthratio total.memory total.capacity 100 %}%"></div></div></td>
+{% else %}<td class="d-none d-md-table-cell">—</td><td class="d-none d-md-table-cell">—</td><td class="d-none d-md-table-cell">—</td>{% endif %}
+<td data-label="{% trans "Health" %}">{% if not total.hosts %}—{% elif total.online < total.hosts %}<span class="badge text-bg-danger">{% trans "Degraded" %}</span>
+{% elif total.maintenance %}<span class="badge text-bg-warning">{% trans "Maintenance" %} · {{ total.maintenance }}</span>
+{% elif total.incomplete %}{% trans "Unknown" %}{% else %}<span class="vm-state vm-state-success">{% trans "Online" %}</span>{% endif %}</td>
+</tr>
+{% endfor %}</tbody></table>
+
+</div>
+{% endif %}
+<form method="get" id="balance-form">
+    {% for key,value in scope.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    {% for instance in moves %}<input type="hidden" name="shown" value="{{ instance.pk }}">{% endfor %}
+    {% for instance in pinned %}<input type="hidden" name="shown" value="{{ instance.pk }}">{% endfor %}
+</form>
+{% if pinned %}<a class="btn btn-outline-secondary btn-sm mb-3" href="{% url 'balance' %}?{{ scope_query }}">{% trans "Reset exclusions" %} ({{ pinned|length }})</a>{% endif %}
+{% if plans %}
+<p class="text-body-secondary">{% trans "Uncheck a VM to keep it on its current host." %}</p>
+{% endif %}
+{% for plan in plans %}
+<section class="mb-4">
+{% if not active_cluster %}<h2 class="h5"><i class="bi bi-diagram-3"></i> {{ plan.placement }}</h2>{% endif %}
+{% with moves=plan.moves %}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-3 mb-4">
+    {% for host in plan.hosts %}
+    <div class="col">
+        <div class="card h-100 shadow-sm"><div class="card-body">
+            <div class="d-flex justify-content-between mb-2"><span class="fw-semibold">{{ host.name }}</span>
+                <span class="small text-body-secondary">{% widthratio host.size.0 1 1024 as bytes %}{{ bytes|binary_size }}</span></div>
+            {% for bar in host.bars %}
+            {% if forloop.first %}{% with memory=host.before.0 vcpus=host.before.1 %}
+            <div class="d-flex justify-content-between small"><span class="text-body-secondary">{% trans "Now" %}</span>
+                <span>{% widthratio memory 1 1024 as bytes %}{{ bytes|binary_size }}, {% blocktrans count counter=vcpus %}{{ counter }} vCPU{% plural %}{{ counter }} vCPUs{% endblocktrans %} {% blocktrans count counter=host.size.1 %}on {{ counter }} CPU{% plural %}on {{ counter }} CPUs{% endblocktrans %}</span></div>
+            {% endwith %}{% else %}{% with memory=host.after.0 vcpus=host.after.1 %}
+            <div class="d-flex justify-content-between small mt-2"><span class="text-body-secondary">{% trans "After" %}</span>
+                <span class="fw-semibold">{% widthratio memory 1 1024 as bytes %}{{ bytes|binary_size }}, {% blocktrans count counter=vcpus %}{{ counter }} vCPU{% plural %}{{ counter }} vCPUs{% endblocktrans %} {% blocktrans count counter=host.size.1 %}on {{ counter }} CPU{% plural %}on {{ counter }} CPUs{% endblocktrans %}</span></div>
+            {% endwith %}{% endif %}
+            <div class="progress" role="progressbar" style="--bs-progress-height: 0.6rem;" aria-label="{% if forloop.first %}{% trans "Memory now" %}{% else %}{% trans "Memory after" %}{% endif %}"
+                 aria-valuenow="{{ bar|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar bg-primary{% if forloop.first %} bg-opacity-50{% endif %}" style="width: {{ bar|stringformat:".1f" }}%"></div>
+            </div>
+            {% endfor %}
+        </div></div>
+    </div>
+    {% endfor %}
+</div>
+<form method="post" class="card shadow-sm mb-4">{% csrf_token %}{% submission_key %}
+    <div class="card-header fw-semibold">{% blocktrans count counter=moves|length %}Proposed migration ({{ counter }}){% plural %}Proposed migrations ({{ counter }}){% endblocktrans %}</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col"><span class="visually-hidden">{% trans "VM" %}</span></th>
+                    <th scope="col">{% trans "Name" %}</th>
+                    <th scope="col" class="text-end">{% trans "Memory" %}</th>
+                    <th scope="col" class="text-end">vCPU</th>
+                    <th scope="col">{% trans "Migration" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for instance in moves %}
+                <tr>
+                    <td class="ps-3"><input class="form-check-input" type="checkbox" name="vm" value="{{ instance.pk }}" id="balance-{{ instance.pk }}" form="balance-form" checked></td>
+                    <td><label for="balance-{{ instance.pk }}">{{ instance.name }}</label>
+                        <input type="hidden" name="instance" value="{{ instance.pk }}">
+                        <input type="hidden" name="source" value="{{ instance.compute_id }}">
+                        <input type="hidden" name="target" value="{{ instance.target.pk }}"></td>
+                    <td class="text-end text-nowrap">{% widthratio instance.info.2 1 1024 as bytes %}{{ bytes|binary_size }}</td>
+                    <td class="text-end">{{ instance.info.3 }}</td>
+                    <td>{{ instance.compute.name }} {% bs_icon 'arrow-right' %} {{ instance.target.name }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+        {% if parallel %}
+        <label class="small text-body-secondary" for="balance-parallel-{{ forloop.counter }}">{% trans "Migrations at once" %}</label>
+        <select name="parallel" id="balance-parallel-{{ forloop.counter }}" class="form-select form-select-sm w-auto">
+            {% for n in parallel %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+        {% blocktrans count counter=moves|length asvar label %}Migrate {{ counter }} VM{% plural %}Migrate {{ counter }} VMs{% endblocktrans %}
+        <button type="submit" class="btn btn-primary ms-auto" data-confirm="{% trans "Migrate the VMs listed?" %}">{{ label }}</button>
+        {% else %}
+        <span class="small text-warning-emphasis">{% trans "The worker runs one job at a time: set “Jobs at the same time” to 2 or more in Settings, Jobs and history." %}</span>
+        {% endif %}
+    </div>
+</form>
+{% endwith %}
+</section>
+{% empty %}
+<p class="text-body-secondary">{% if pinned %}{% trans "Nothing to move with these VMs kept where they are." %}{% elif not paired %}{% trans "Balancing needs a cluster with two hosts that are on, and not in maintenance." %}{% elif stuck and not candidates %}{% trans "Nothing to move: no running VM can move now. The reasons are below." %}{% else %}<i class="bi bi-check-circle text-success" aria-hidden="true"></i> {% trans "The memory is spread as evenly as the running VMs allow. There is nothing to move." %}{% endif %}</p>
+{% endfor %}
+{% if stuck %}
+<details class="card card-body mb-4">
+    <summary>{% blocktrans count counter=stuck|length %}{{ counter }} running VM cannot move now and is left out{% plural %}{{ counter }} running VMs cannot move now and are left out{% endblocktrans %}</summary>
+    <ul class="small mt-2 mb-0">
+        {% for vm, reasons in stuck %}
+        <li class="text-break"><a href="{% url 'instances:instance' vm.pk %}">{{ vm.name }}</a> <span class="text-body-secondary">· {{ vm.compute.name }}</span>
+            {% for reason, names in reasons %}<div>{{ names|join:", " }}: {{ reason }}</div>{% endfor %}</li>
+        {% endfor %}
+    </ul>
+    <p class="small mt-2 mb-0"><a href="{% url 'computes' %}#host-qemu">{% trans "Compare the hosts' QEMU versions" %}</a></p>
+</details>
+{% endif %}
+{% endblock %}
+{% block script %}
+<script src="{% static 'js/tom-select.complete.min.js' %}"></script>
+<script src="{% static 'js/searchable_select.js' %}"></script>
+<script src="{% static 'js/balance.js' %}"></script>
+{% endblock %}

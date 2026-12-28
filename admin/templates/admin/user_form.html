@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% load django_bootstrap5 common_tags %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block page_heading %}{{ title }}{% endblock page_heading %}
+
+{% block content %}
+{# who the user is, what they may do, then how much they may use #}
+<form id="create-update" method="post">
+    {% csrf_token %}
+    {% if seen %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
+    {% bootstrap_form_errors user_form type="non_fields" %}
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Account" %}</h2>
+                {% if edited_user %}
+                    <p class="small text-body-secondary mb-0">{% trans "Last login" %}: {{ edited_user.last_login|when|default:_("never") }}</p>
+                {% else %}
+                    <p class="small text-body-secondary mb-0">{% trans "What the user signs in with." %}</p>
+                {% endif %}
+            </div>
+            <div class="col-lg-9 form-section-fields">
+                <div class="row g-3">
+                    <div class="col-sm-6">{% bootstrap_field user_form.username %}</div>
+                    <div class="col-sm-6">
+                        {% if edited_user %}
+                            <span class="form-label d-block">{% trans "Password" %}</span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span>{% if edited_user.has_usable_password %}{% trans "Set" %}{% else %}{% trans "Not set" %}{% endif %}</span>
+                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'admin:user_update_password' edited_user.id %}">{% trans "Change password" %}</a>
+                            </div>
+                        {% else %}
+                            {% bootstrap_field user_form.password %}
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-6">{% bootstrap_field user_form.first_name %}</div>
+                    <div class="col-sm-6">{% bootstrap_field user_form.last_name %}</div>
+                    <div class="col-12">{% bootstrap_field user_form.email %}</div>
+                </div>
+                <div class="form-check form-switch">
+                    <input id="{{ user_form.is_active.id_for_label }}" class="form-check-input" type="checkbox" role="switch" name="is_active"
+                           aria-describedby="active-help"{% if user_form.is_active.value %} checked{% endif %}>
+                    <label class="form-check-label" for="{{ user_form.is_active.id_for_label }}">{% trans "May sign in" %}</label>
+                    <div id="active-help" class="small text-body-secondary">{% trans "Turn off to block the user while keeping the account." %}</div>
+                </div>
+                <div class="mt-3" data-not-superuser{% if user_form.superuser %} hidden{% endif %}>
+                    <label class="form-label" for="{{ attributes_form.expires_on.id_for_label }}">{% trans "Last day of access" %}</label>
+                    <input id="{{ attributes_form.expires_on.id_for_label }}" class="form-control w-auto{% if attributes_form.expires_on.errors %} is-invalid{% endif %}" type="date" name="expires_on"
+                           value="{{ attributes_form.expires_on.value|date:'Y-m-d'|default:attributes_form.expires_on.value|default_if_none:'' }}" aria-describedby="expires-help">
+                    {% for error in attributes_form.expires_on.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                    <div id="expires-help" class="small text-body-secondary">{% trans "The user is blocked after this day. Empty: no end." %}</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {# user_form.js hides what a superuser does not need while Superuser is on #}
+    {% with superuser=user_form.superuser %}
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Access" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "A user has the roles of their groups." %} {% if request.user.is_superuser %}<a href="{% url 'admin:group_list' %}">{% trans "Edit groups" %}</a>{% endif %}</p>
+            </div>
+            <div class="col-lg-9 form-section-fields">
+                {% if user_form.fields.is_superuser %}
+                <div class="form-check form-switch mb-3">
+                    <input id="{{ user_form.is_superuser.id_for_label }}" class="form-check-input" type="checkbox" role="switch" name="is_superuser"
+                           aria-describedby="superuser-help"{% if superuser %} checked{% endif %}>
+                    <label class="form-check-label" for="{{ user_form.is_superuser.id_for_label }}">{{ user_form.is_superuser.label }}</label>
+                    <div id="superuser-help" class="small text-body-secondary">{% trans "Manages the panel: every permission, no quota." %}</div>
+                </div>
+                {% endif %}
+                <div data-not-superuser{% if superuser %} hidden{% endif %}>
+                    {% if user_form.fields.is_staff %}
+                    <div class="form-check form-switch mb-3">
+                        <input id="{{ user_form.is_staff.id_for_label }}" class="form-check-input" type="checkbox" role="switch" name="is_staff"
+                               aria-describedby="staff-help"{% if user_form.is_staff.value %} checked{% endif %}>
+                        <label class="form-check-label" for="{{ user_form.is_staff.id_for_label }}">{{ user_form.is_staff.label }}</label>
+                        <div id="staff-help" class="small text-body-secondary">{% trans "Given by LDAP or before there were roles. New template editors get it from a group." %}</div>
+                    </div>
+                    {% endif %}
+                    <fieldset class="mb-3">
+                        <legend class="form-label fs-6">{% trans "Groups" %}</legend>
+                        <div class="border-top">
+                            {% for box in user_form.groups %}
+                                <div class="form-check form-switch border-bottom py-2 ps-5">
+                                    <input id="{{ box.id_for_label }}" class="form-check-input" type="checkbox" role="switch" name="groups"
+                                           value="{{ box.data.value }}"{% if box.data.selected %} checked{% endif %}>
+                                    <label class="form-check-label" for="{{ box.id_for_label }}">
+                                        <span class="d-block text-break">{{ box.choice_label }}</span>
+                                        <span class="small text-body-secondary">{% for role in box.data.value.instance.roles.all %}{{ role.name }}{% if not forloop.last %} · {% endif %}{% empty %}{% trans "no roles" %}{% endfor %}</span>
+                                    </label>
+                                </div>
+                            {% empty %}
+                                <p class="small text-body-secondary mt-2 mb-0">{% trans "There are no groups yet." %}</p>
+                            {% endfor %}
+                        </div>
+                        {% for error in user_form.groups.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                    </fieldset>
+                    {% if user_form.fields.user_permissions %}
+                    <details{% if user_form.user_permissions.errors %} open{% endif %}>
+                        <summary>{% trans "Extra permissions for this user" %} <span class="badge text-bg-light border">{{ user_form.extra_permissions }}</span></summary>
+                        <fieldset class="mt-2">
+                            <legend class="visually-hidden">{% trans "Extra permissions for this user" %}</legend>
+                            <p class="small text-body-secondary">{% trans "For exceptions. Off grants nothing here; it takes away nothing a group grants." %}</p>
+                            {% include "admin/permission_switches.html" with form=user_form field="user_permissions" %}
+                            {% for error in user_form.user_permissions.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                        </fieldset>
+                    </details>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="form-section" data-not-superuser{% if superuser %} hidden{% endif %}>
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Quota" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "The most the user's VMs may have in total." %}</p>
+            </div>
+            <div class="col-lg-9 form-section-fields">
+                {% include "admin/quota_fields.html" %}
+            </div>
+        </div>
+    </section>
+
+    {% endwith %}
+
+    <div class="form-section d-flex justify-content-end gap-2">
+        <a class="btn btn-outline-secondary" href="{% url 'admin:user_list' %}">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% if edited_user %}{% trans "Save changes" %}{% else %}{% trans "Create user" %}{% endif %}</button>
+    </div>
+</form>
+{% endblock content %}
+
+{% block script %}
+<script src="{% static 'js/user_form.js' %}"></script>
+{% endblock script %}

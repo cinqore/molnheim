@@ -1,0 +1,56 @@
+# Modified for Molnheim.
+.vagrant
+.venv
+.ruff_cache/
+/docker-compose.override.yml
+/.env
+/.env.*
+!/.env.example
+!/.env.advanced.example
+venv
+venv2
+.vscode
+.idea
+.DS_*
+.molnheim
+*.pyc
+db.sqlite3*
+test_db*.sqlite3*
+console/cert.pem*
+tags
+dhcpd.*
+.coverage
+htmlcov
+*.log
+templates/molnheim.code-workspace
+DEPENDENCY_UPGRADE_PLAN.md
+ROADMAP.md
+
+# Runtime data (secret key, etc.)
+data/
+
+# collectstatic output
+/staticfiles/
+
+# Panel backups (manage.py backup)
+/backups/
+
+# Private Docker bind mounts
+/ssh/
+/certificates/
+
+# Local configuration copied into the data volume
+/local_settings.py
+
+# Offline bundles and local installations
+/deploy/offline/images/
+/deploy/offline/molnheim/
+/deploy/offline/.env
+/deploy/offline/.env.healthy*
+
+/bundle/
+
+/config/
+/storage/
+/runtime-logs/
+/secrets/

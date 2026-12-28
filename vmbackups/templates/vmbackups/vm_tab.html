@@ -1,0 +1,48 @@
+{% load i18n %}
+{% load common_tags %}
+{% load operations %}
+{% load bootstrap_icons %}
+{% load static %}
+<div class="tab-pane" id="backups" role="tabpanel">
+    <div class="card">
+        <div class="card-body">
+            {% if backups.problem %}
+                <div class="alert alert-warning" role="status">{% bs_icon 'exclamation-triangle' %} {{ backups.problem }}</div>
+            {% else %}
+            <div id="backup-spinner" role="status" hidden><div class="skeleton" aria-hidden="true"></div><span class="visually-hidden">{% trans "Loading…" %}</span></div>
+            <div class="alert alert-warning" id="backup-check" role="status" hidden
+                 data-error="{% trans 'Could not load data from the host' %}">
+                <span></span> <button type="button" class="btn btn-sm btn-outline-secondary">{% trans "Try again" %}</button>
+            </div>
+            <div id="backup-request" role="status" class="mb-2 small" hidden
+                 data-sending="{% trans 'Requesting backup… You can keep using this page.' %}"
+                 data-accepted="{% trans 'Backup submitted. View job progress' %}"
+                 data-unknown="{% trans 'Submission could not be confirmed. Check Jobs before trying again.' %}"></div>
+            <form id="backup-create" hidden action="{% url 'vmbackups:create' instance.id %}" method="post" aria-label="{% trans "Back up now" %}">{% csrf_token %}{% submission_key %}
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md">
+                        <label class="visually-hidden" for="backup-target">{% trans "Backup target" %}</label>
+                        <select class="form-select" id="backup-target" name="target" required>
+                            {% for target in backups.targets %}<option value="{{ target.id }}">{{ target.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-auto">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="frozen" id="backup-frozen"{% if instance.status != 1 or not instance.guest_agent_ready %} disabled{% else %} checked{% endif %}>
+                            <label class="form-check-label" for="backup-frozen">{% trans "Require frozen file systems" %}</label>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-auto d-grid">
+                        <button type="submit" class="btn btn-primary">{% bs_icon 'archive' %} {% trans "Back up now" %}</button>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-1">{% trans "A running VM keeps running while it is backed up." %}</p>
+                <details class="small text-body-secondary"><summary>{% trans "How it works" %}</summary>{% trans "Its disks are copied as they are at one instant. When the guest agent answers, the file systems are frozen for that instant; otherwise the backup is crash-consistent. Memory is not kept." %}</details>
+            </form>
+            {% endif %}
+
+            {% include "vmbackups/vm_backups.html" %}
+        </div>
+    </div>
+</div>
+<script src="{% static 'vmbackups/pending.js' %}"></script>

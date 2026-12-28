@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load i18n common_tags %}
+{% load static %}
+{% load django_bootstrap5 %}
+{% load bootstrap_icons %}
+
+{% block title %}{% trans "Logs" %}{% endblock %}
+
+{% block page_heading %}{% trans "Logs" %}{% endblock page_heading %}
+
+{% block page_heading_extra %}
+<a class="btn btn-outline-primary" href="{% url 'admin:logs_export' %}{% if query %}?{{ query }}{% endif %}"
+   title="{% trans 'Download these rows as an Excel file' %}"><span aria-hidden="true">{% bs_icon 'download' %}</span> {% trans "Excel" %}</a>
+{% endblock page_heading_extra %}
+
+{% block content %}
+<div class="card mb-3">
+    {# the search runs on the server over every row; the download takes the same rows #}
+    <form method="get" class="card-header d-flex flex-wrap align-items-center gap-2" role="search" data-filter-form>
+        <span class="me-auto">{% trans "Logs" %} <span class="badge text-bg-light border">{{ logs.paginator.count }}</span></span>
+        <input name="q" value="{{ q }}" class="form-control form-control-sm w-auto" type="search" placeholder="{% trans 'Search' %}"
+               aria-label="{% trans 'Search the logs' %}">
+        <div class="form-check mb-0">
+            <input id="logs-failed" class="form-check-input" type="checkbox" name="failed" value="1"{% if failed %} checked{% endif %}>
+            <label class="form-check-label small" for="logs-failed">{% trans "Failed only" %}</label>
+        </div>
+        {% if q or failed %}<a class="btn btn-sm btn-link" href="{% url 'admin:logs' %}">{% trans "Clear the filters" %}</a>{% endif %}
+    </form>
+    {% if not logs %}
+        <div class="card-body text-center text-body-secondary">
+            {% if q or failed %}{% trans "No log rows match." %}{% else %}{% trans "There are no log rows yet." %}{% endif %}
+        </div>
+    {% else %}
+        <div class="table-responsive position-relative">
+            <table class="table table-hover align-middle mb-0 table-stack stack-inset">
+                {# on a phone: the date, who, which VM, and what, with how it ended under it; on a wide screen with the address and the host #}
+                <thead>
+                    <tr>
+                        <th scope="col">{% trans "Date" %}</th>
+                        <th scope="col">{% trans "User" %}<span class="d-none d-md-inline">, {% trans "IP" %}</span></th>
+                        <th scope="col">{% trans "Virtual machine" %}<span class="d-none d-md-inline">, {% trans "Host" %}</span></th>
+                        <th scope="col">{% trans "Message" %}</th>
+                        <th scope="col" class="d-none d-md-table-cell">{% trans "Result" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            <td class="small log-name" data-label="{% trans "Date" %}" title="#{{ log.id }}">{{ log.date|when:"s" }}</td>
+                            <td class="log-name" data-label="{% trans "User" %}">{{ log.user }}{% if log.ip %}<div class="small font-monospace text-body-secondary d-none d-md-block">{{ log.ip }}</div>{% endif %}</td>
+                            <td class="log-name" data-label="{% trans "Virtual machine" %}">{% if log.vm_pk %}<a href="{% url 'instances:instance' log.vm_pk %}">{{ log.instance }}</a>{% else %}{{ log.instance }}{% endif %}<div class="small text-body-secondary d-none d-md-block">{{ log.host }}</div></td>
+                            {% with words=log|log_words %}<td class="log-message stack-first"{% if words != log.message %} title="{{ log.message }}"{% endif %}>{{ words }}{% endwith %}<div class="d-md-none">{% include "admin/log_result.html" %}</div></td>
+                            <td class="d-none d-md-table-cell">{% include "admin/log_result.html" %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% if logs %}{% bootstrap_pagination logs extra=query pages_to_show=5 extra_classes="flex-wrap" %}{% endif %}
+{% endblock %}
+{% block script %}<script src="{% static 'js/filter_form.js' %}"></script>{% endblock %}

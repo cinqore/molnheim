@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% trans "Storage pools" %}{% endblock %}
+{% block page_heading %}{{ scope_title|default:"Storage pools" }}{% endblock %}
+{% block content %}
+{% include "fleet_context.html" %}
+{% if active_cluster %}
+<section class="mb-3 cluster-storage">
+<div class="host-tools d-flex flex-wrap align-items-center gap-2 mb-3">
+<h2 class="h6 me-auto mb-0">{% trans "Shared storage pools" %}</h2>
+{% include "pool_roles.html" %}
+{% if writable %}{% include "create_stg_block.html" %}{% endif %}
+</div>
+<div class="d-flex gap-3 flex-wrap mb-3 small"><span class="text-body-secondary">{% trans "Hosts" %}</span>
+{% for host in hosts %}<a data-check="?host={{ host.pk }}" href="{% url 'storages' host.pk %}">{{ host.name }}</a>
+{% empty %}<a data-own-panel="{% trans 'Cluster' %}" href="{% url 'placement' %}?manage={{ active_cluster }}&amp;dialog=members">{% trans "Add or remove hosts" %}</a>{% endfor %}
+{% if hosts and not writable %}<span>{% trans "Shared configuration requires at least two writable hosts." %}</span>{% endif %}
+</div>
+<div id="pool-matrix" aria-live="polite">{% trans "Checking pools…" %}</div>
+{% if request.GET.media %}{% for host in hosts %}<a class="me-3" href="{% url 'storage' host.pk host.iso_pool %}">{{ host.name }} · {{ host.iso_pool }}</a>{% endfor %}{% endif %}
+</section>
+{% else %}
+{% if not clusters %}<script src="{% static 'js/cluster_checks.js' %}" defer></script>{% endif %}
+<div data-clusters="list">
+{% regroup hosts by placement as placements %}
+{% for group in placements %}
+<section class="card mb-3">
+  <h2 class="card-header h6">{{ group.grouper }}</h2>
+  <div class="list-group list-group-flush">
+    {% for host in group.list %}
+    <div class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+      <a class="me-auto fw-bold text-break" href="{% url 'storages' host.pk %}">{{ host.name }}</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'storages' host.pk %}">{% trans "Storage pools" %}</a>
+      {% if not host.read_only %}<a class="btn btn-sm btn-primary" href="{% url 'storages' host.pk %}?new=1">+ {% trans "New pool" %}</a>{% endif %}
+      <div class="w-100" data-check="?host={{ host.pk }}" data-error="{% trans 'Unavailable' %}"></div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% empty %}<a href="{% url 'computes' %}">{% trans "Hosts" %}</a>{% endfor %}
+</div>
+{% include "cluster_checks.html" %}
+{% endif %}
+{% endblock %}

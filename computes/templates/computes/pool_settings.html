@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Resource pool" %}{% endblock %}
+{% block panel_title %}{% trans "Resource pool" %}{% endblock %}
+{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{% trans "Resource pool" %}</span>{% endblock %}
+{% block content %}
+<form method="post" class="host-form">{% csrf_token %}
+{% include "computes/pool_fields.html" %}
+<div class="host-form-foot"><a class="btn btn-outline-secondary" href="{% url 'computes' %}" data-panel-cancel>{% trans "Cancel" %}</a><button class="btn btn-primary">{% trans "Save" %}</button></div></form>
+{% endblock %}

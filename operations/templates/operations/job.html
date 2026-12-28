@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load common_tags %}
+{% load bootstrap_icons %}
+{% load operations %}
+
+{% block title %}{{ job.label }}{% endblock %}
+
+{% block page_heading %}{{ job.label }}{% endblock page_heading %}
+
+{% block page_heading_extra %}
+    {% if not request.in_panel %}<a class="btn btn-outline-secondary" href="{% url 'operations:jobs' %}">{% trans "Jobs" %}</a>{% endif %}
+{% endblock page_heading_extra %}
+
+{% block content %}
+<div id="job-refresh-error" class="alert alert-warning" role="status" hidden>{% trans "Job status unavailable. Showing the last update and retrying automatically." %}</div>
+<div id="job-updates" data-follow="{{ follow|yesno:'yes,no' }}">
+{% if worker_unavailable %}<div class="alert alert-warning" role="status">{% trans "The job worker is unavailable. This is the last recorded status. The host may still be working." %}</div>{% endif %}
+<div class="card mb-3">
+    <div class="card-header">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold text-break me-auto">{% include "operations/resource_link.html" with url=op.resource_url label=job.resource_label %}</span>
+            {% include "operations/state_badge.html" with state=op.state %}
+        </div>
+        <div class="small text-body-secondary mt-1">{% trans "User" %}: {{ job.username }}</div>
+    </div>
+    {% if waits %}
+    <p class="card-body mb-0">{% trans "Starts by itself after another job:" %} {% if waits_for %}<a href="{% url 'operations:job' waits_for.pk %}">{{ waits_for.title }} · {{ waits_for.display }}</a>{% else %}{% trans "one of another user" %}{% endif %}</p>
+    {% endif %}
+    {% if route %}
+    <div class="card-body job-route">
+        <div class="job-route-hosts">
+            <div><span class="job-route-name">{% trans "From" %}</span>{% if route.source.pk %}<a href="{% url 'overview' route.source.pk %}">{{ route.source.name }}</a>{% else %}{{ route.source.name }}{% endif %}</div>
+            <span class="text-body-secondary" aria-hidden="true">{% bs_icon 'arrow-right' %}</span>
+            <div><span class="job-route-name">{% trans "To" %}</span>{% if route.target.pk %}<a href="{% url 'overview' route.target.pk %}">{{ route.target.name }}</a>{% else %}{{ route.target.name }}{% endif %}</div>
+        </div>
+        <dl>
+            <div><dt>{% trans "Status" %}</dt><dd>{{ op.get_state_display|capfirst }}</dd></div>
+            {% if route.now %}<div><dt>{% trans "The VM is now on" %}</dt><dd><a href="{% url 'overview' route.now.pk %}">{{ route.now.name }}</a></dd></div>{% endif %}
+            <div><dt>{% trans "Transfer" %}</dt><dd>{{ route.ways|join:" · " }}</dd></div>
+            {% if route.disks %}<div><dt>{% trans "Disk copies" %}</dt><dd>{% for disk, pool in route.disks %}<span class="d-block text-break">{{ disk }} → {{ pool }}</span>{% endfor %}</dd></div>{% endif %}
+        </dl>
+    </div>
+    {% endif %}
+    {% if job.result.changes and request.user.is_superuser %}
+      <ul class="list-group list-group-flush">
+        {% for change in job.result.changes %}<li class="list-group-item text-break">{{ change }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if job.result.verified %}<p class="card-body mb-0">{% trans "Backup verified" %}</p>{% endif %}
+    {% if job.result.removed %}<div class="card-body">
+      {% for name,count in job.result.removed.items %}<div>{{ name }} · {{ count }}</div>{% endfor %}
+    </div>{% endif %}
+    {% if op.state == "failed" or job.phase or op.progress_total or job.cancellable or job.error or job.result.open or job.result.links or job.result.warning or job.result.left_behind or job.result.trimmed or job.resolution %}
+        <div class="card-body pb-0">
+            {% if job.phase or job.cancellable %}
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <span class="me-auto">{{ job.phase }}</span>
+                    {% if job.cancellable %}
+                        <form method="post" action="{% url 'operations:cancel' job.id %}" aria-label="{% trans 'Cancel job form' %}">
+                            {% csrf_token %}
+                            <button class="btn btn-sm btn-outline-warning" type="submit"
+                                    data-confirm="{% blocktrans with job=job.label %}Cancel {{ job }}? It stops where it is.{% endblocktrans %}">{% trans "Cancel the job" %}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endif %}
+            {% if op.progress_total %}
+                {% widthratio op.progress_done|default:0 op.progress_total 100 as percent %}
+                <div class="d-flex flex-wrap justify-content-between gap-2 small mb-2">
+                    <span class="text-body-secondary">
+                        {% if progress_bytes %}{{ op.progress_done|default:0|binary_size }} / {{ op.progress_total|binary_size }}<small class="d-block text-body-secondary">{{ job.transfer }}</small>{% else %}{{ op.progress_done|default:0 }} / {{ op.progress_total }}{% endif %}
+                    </span>
+                    <strong>{{ percent|percent }}</strong>
+                </div>
+                <div class="progress mb-3" style="height: .5rem;" role="progressbar" aria-label="{% trans 'Progress' %}" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" style="width: {{ percent }}%"></div>
+                </div>
+            {% endif %}
+            {% if job.error %}
+                <div class="alert alert-{{ op.state|state_color }}" role="alert">
+                    {% bs_icon 'exclamation-triangle' %} {{ job.error }}
+                </div>
+            {% endif %}
+            {% if job.result.open and op.state == "succeeded" %}
+                <a class="btn btn-primary mb-3" href="{{ job.result.open }}">{% trans "Open" context "verb" %} {% bs_icon 'arrow-right' %}</a>
+            {% endif %}
+            {% if job.result.links %}
+                <h2 class="h6">{% trans "Results" %}</h2>
+                <ul class="list-unstyled mb-3">
+                    {% for link in job.result.links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}
+                </ul>
+            {% endif %}
+            {% if job.result.warning %}
+                <div class="alert alert-warning text-break" role="alert">{{ job.result.warning }}</div>
+            {% endif %}
+            {% if job.result.trimmed %}
+                <h2 class="h6">{% trans "Trimmed" %}</h2>
+                <ul class="list-unstyled mb-3">
+                    {% for fs in job.result.trimmed %}<li class="text-break"><code>{{ fs.path }}</code> {% if fs.error %}{{ fs.error }}{% elif fs.trimmed is None %}{% trans "trimmed" %}{% else %}{{ fs.trimmed|binary_size }}{% endif %}</li>{% endfor %}
+                </ul>
+            {% endif %}
+            {% if job.result.left_behind %}
+                <h2 class="h6">{% trans "Left behind" %}</h2>
+                <ul class="list-unstyled mb-3">
+                    {% for item in job.result.left_behind %}<li class="text-break"><code>{{ item }}</code></li>{% endfor %}
+                </ul>
+            {% endif %}
+            {% if op.state == "failed" and not job.resolution %}
+                <form method="post" action="{% url 'operations:acknowledge' op.pk %}" class="d-flex flex-wrap align-items-center gap-2 mb-3">{% csrf_token %}
+                    <button class="btn btn-outline-primary">{% trans "Acknowledge" %}</button>
+                    <span class="small text-body-secondary">{% trans "The job stays failed, but is no longer counted in red, for any user." %}</span>
+                </form>
+            {% elif job.resolution == "acknowledged" %}
+                <p class="mb-3">{% blocktrans with user=op.resolved_by|default:"—" when=op.resolved_at|when:"s" %}Acknowledged by {{ user }}, {{ when }}{% endblocktrans %}</p>
+            {% elif job.resolution == "retried" %}
+                <p class="mb-3">{% trans "It was tried again by a new job." %}</p>
+            {% elif job.resolution %}
+                <h2 class="h6">{% trans "Resolution" %}</h2>
+                <p class="mb-3">{{ job.resolution|state_label }}: {{ job.resolution_note }}</p>
+            {% endif %}
+        </div>
+    {% endif %}
+    <ol class="list-group list-group-flush">
+        <li class="list-group-item d-flex flex-wrap justify-content-between gap-1 small">
+            <span>{% bs_icon 'plus-circle' %} {% trans "Created" %}{% if op.kind == "panel.change" %} · {{ op.params.action }}{% endif %}</span>
+            <span class="text-body-secondary">{{ op.created_at|when:"s" }}</span>
+        </li>
+        {% if op.started_at %}
+            <li class="list-group-item d-flex flex-wrap justify-content-between gap-1 small">
+                <span>{% bs_icon 'play-circle' %} {% trans "Started" %}{% if op.kind == "panel.change" %} · {{ job.label }}{% endif %} &middot; {% blocktrans with time=op.created_at|duration:op.started_at %}queued for {{ time }}{% endblocktrans %}</span>
+                <span class="text-body-secondary">{{ op.started_at|when:"s" }}</span>
+            </li>
+        {% endif %}
+        {% for stamp, phase, end, long in phases %}
+        <li class="list-group-item d-flex flex-wrap justify-content-between gap-2 small">
+            <span><i class="bi bi-clock" aria-hidden="true"></i> {{ phase }}{% if end %} &middot; <span{% if long %} class="fw-semibold"{% endif %}>{{ stamp|duration:end }}</span>{% endif %}{% if forloop.last and slow_host %}<br><a href="{% url 'compute_diagnostics' slow_host.pk %}#speed" data-own-panel="{% trans 'Diagnostics' %}">{% blocktrans with name=slow_host.name %}Find out why {{ name }} takes so long{% endblocktrans %}</a>{% endif %}</span>
+            <time class="text-body-secondary">{{ stamp|when:"s" }}</time>
+        </li>
+        {% endfor %}
+        {% if op.finished_at %}
+            <li class="list-group-item d-flex flex-wrap justify-content-between gap-1 small">
+                <span>{% bs_icon 'stop-circle' %} {% trans "Finished" %} · {{ op.get_state_display }}{% if op.started_at %} &middot; {% blocktrans with time=op.started_at|duration:op.finished_at %}ran for {{ time }}{% endblocktrans %}{% endif %}</span>
+                <span class="text-body-secondary">{{ op.finished_at|when:"s" }}</span>
+            </li>
+        {% endif %}
+    </ol>
+</div>
+
+{% if request.user.is_superuser and op.state == "uncertain" %}
+    <details class="card border-warning">
+        <summary class="card-header">
+            <span class="fw-semibold">{% trans "Resolve" %}</span>
+            <span class="d-block small text-body-secondary mt-1">{% trans "Record what you checked; the job is marked succeeded or failed." %}</span>
+        </summary>
+        <div class="card-body">
+            <form method="post" action="{% url 'operations:resolve' job.id %}" aria-label="{% trans 'Resolve job form' %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="resolve-outcome">{% trans "Outcome" %}</label>
+                    <select class="form-select" name="outcome" id="resolve-outcome">
+                        <option value="succeeded">{% trans "Succeeded" %}</option>
+                        <option value="failed">{% trans "Failed" %}</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="resolve-note">{% trans "What you checked" %}</label>
+                    <textarea class="form-control" name="note" id="resolve-note" rows="3" required></textarea>
+                </div>
+                <div class="text-end">
+                    <button class="btn btn-primary" type="submit">{% trans "Resolve" %}</button>
+                </div>
+            </form>
+        </div>
+    </details>
+{% endif %}
+{% if retry %}<form method="post" action="{% url 'operations:retry' op.pk %}" class="mb-3">
+    {% csrf_token %}{% submission_key %}<button class="btn btn-outline-primary">{% trans "Retry verification" %}</button>
+</form>{% endif %}
+{% if parent %}<a href="{% url 'operations:job' parent.pk %}">← {% trans "Parent job" %}</a>{% endif %}
+{% if children %}
+<section class="card my-3"><h2 class="h6 card-header">{% trans "Related jobs" %} ({{ children|length }})</h2>
+{% for child in children %}<a class="d-flex flex-wrap gap-2 align-items-center border-bottom p-2" href="{% url 'operations:job' child.pk %}">
+{% include "operations/state_badge.html" with state=child.state %} {{ child.title }} · {{ child.display }}</a>{% endfor %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block script %}
+    {% if follow %}{% include "operations/follow_active.html" %}{% endif %}
+{% endblock script %}

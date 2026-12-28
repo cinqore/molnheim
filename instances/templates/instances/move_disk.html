@@ -1,0 +1,32 @@
+{% load i18n common_tags %}
+{% load bootstrap_icons %}
+{% load operations %}
+{# the Move button of a disk and its dialog: another storage pool of this host #}
+<button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#movedisk{{ id }}" title="{% trans "Move to another pool" %}">{% trans "Move" %}</button>
+<div class="modal side-dialog side-small" id="movedisk{{ id }}" tabindex="-1" aria-labelledby="movedisk{{ id }}-label" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content text-wrap" action="{% url 'instances:move_disk' instance.id %}" method="post">
+            {% csrf_token %}{% submission_key %}
+            <input type="hidden" name="dev" value="{{ disk.dev }}">
+            <div class="modal-header">
+                <h5 class="modal-title" id="movedisk{{ id }}-label">{% blocktrans with dev=disk.dev %}Move {{ dev }}{% endblocktrans %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans "Close" %}"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="movedisk{{ id }}-pool">{% trans "Storage pool" %}</label>
+                <select class="form-select" name="pool" id="movedisk{{ id }}-pool" required>
+                    {% pool_options storages_host pool_facts without=disk.storage %}
+                </select>
+                {# no pool but the disk's own #}
+                {% if not storages_host or storages_host|length == 1 and disk.storage in storages_host %}
+                    <div class="form-text text-danger">{% trans "The host has no other storage pool to move the disk to." %}</div>
+                {% endif %}
+                <div class="form-text text-break">{% blocktrans with path=disk.path %}The VM keeps running. The original file ({{ path }}) is deleted after the switch, unless another VM or volume uses it.{% endblocktrans %}</div><details class="form-text"><summary>{% trans "How it works" %}</summary>{% trans "The disk is copied while the VM writes to it, and new writes go to both. When the copy is ready, the VM switches to it without a restart. A stopped VM uses the copy at its next start." %}</details>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+                <button type="submit" class="btn btn-primary"{% if not storages_host or storages_host|length == 1 and disk.storage in storages_host %} disabled{% endif %}>{% trans "Move" %}</button>
+            </div>
+        </form>
+    </div>
+</div>

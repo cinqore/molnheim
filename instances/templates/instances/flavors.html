@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Templates" %}{% endblock %}
+{% block page_heading %}{{ flavor_cluster.name }}{% endblock %}
+{% block content %}
+{% include "fleet_context.html" %}
+<nav class="nav nav-pills mb-3">
+    <a class="nav-link{% if templates_tab %} active{% endif %}" href="?tab=templates&amp;{{ physical_query }}">{% trans "Templates" %}</a>
+    <a class="nav-link{% if not templates_tab %} active{% endif %}" href="?{{ physical_query }}">{% trans "Flavors" %}</a>
+</nav>
+{% if templates_tab %}
+<div class="card col-xl-8" id="templates">
+    <ul class="list-group list-group-flush">
+    {% for vm in templates %}
+        <li class="list-group-item d-flex flex-wrap gap-3 align-items-center py-3">
+            <div class="me-auto"><a class="fw-semibold" href="{% url 'instances:instance' vm.pk %}">{{ vm.name }}</a>
+            <div class="small text-body-secondary">{{ vm.compute.name }}</div></div>
+            <a href="{% url 'instances:instance' vm.pk %}#options">{% trans "Settings" %}</a>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'instances:instance' vm.pk %}#clone">{% trans "Clone" %}</a>
+        </li>
+    {% empty %}
+        <li class="list-group-item">{% trans "No templates yet" as title %}{% trans "Use the template switch in a powered-off VM’s settings to make it available here." as text %}{% url 'instances:index' as url %}{% trans "Virtual machines" as label %}{% include "common/empty.html" with icon="layers" %}</li>
+    {% endfor %}
+    </ul>
+</div>
+{% else %}
+<div class="card col-xl-8">{% include 'create_flavors.html' %}</div>
+{% endif %}
+{% endblock %}

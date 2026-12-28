@@ -1,0 +1,81 @@
+{% load i18n static vm_states %}
+{% vm_state 1 as running %}{% vm_state 3 as paused %}{% vm_state 5 as stopped %}
+<div id="tree-actions" popover="auto" class="shadow rounded border p-1 bg-body"></div>
+<dialog id="quick-vm" class="tree-side" aria-labelledby="quick-title"
+        data-loading="{% trans 'Checking VM…' %}" data-checking="{% trans 'Checking destination…' %}" data-error="{% trans 'Checks failed. Try again or open the full page.' %}">
+  <h2 class="h5" id="quick-title">{% trans "Virtual machine" %}</h2>
+  <p class="small text-body-secondary text-break" data-vm></p>
+  <div data-content aria-live="polite"></div>
+  <div class="tree-side-foot">
+    <a class="small" data-full>{% trans "Open VM page" %}</a>
+    <button type="button" class="btn btn-outline-secondary" data-cancel>{% trans "Cancel" %}</button>
+  </div>
+</dialog>
+<form hidden id="inventory-move" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="cluster_id">
+  <input type="hidden" name="previous_group">
+  <input type="hidden" name="vm_group">
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+</form>
+<dialog id="move-group" class="tree-side" aria-labelledby="move-title">
+  <form method="dialog">
+    <h2 class="h5" id="move-title">{% trans "Move to group" %}</h2>
+    <p class="text-break text-body-secondary"></p>
+    <label class="form-label" for="move-destination">{% trans "Destination" %}</label>
+    <select autofocus class="form-select" id="move-destination" data-root="{% trans 'Cluster root (Logical)' %}"></select>
+    <div class="tree-side-foot">
+      <button type="button" class="btn btn-outline-secondary">{% trans "Cancel" %}</button>
+      <button type="submit" class="btn btn-primary" disabled>{% trans "Move" %}</button>
+    </div>
+  </form>
+</dialog>
+<dialog data-create="{% trans 'Create' %}" data-save="{% trans 'Save' %}" data-remove="{% trans 'Remove' %}" data-remove-question="{% trans 'Remove this group and all its empty subgroups?' %}" id="new-folder" class="tree-side" aria-labelledby="folder-title">
+  <form method="post">{% csrf_token %}
+    <h2 class="h5" id="folder-title">{% trans "Create VM group" %}</h2>
+    <p class="small text-body-secondary text-break"></p>
+    <select name="destination" class="form-select mb-2" aria-label="{% trans 'Organization and site' %}" required disabled hidden></select>
+    <label class="form-label" for="folder-name">{% trans "Name" %}</label>
+    <input autofocus required maxlength="80" pattern=".*\S.*" class="form-control" id="folder-name" name="name">
+    <div class="tree-side-foot">
+      <button type="button" class="btn btn-outline-secondary">{% trans "Cancel" %}</button>
+      <button class="btn btn-primary">{% trans "Create" %}</button>
+    </div>
+  </form>
+</dialog>
+<aside class="fleet-tree" data-stale="{% trans 'Inventory status may be outdated. Retrying automatically.' %}" data-online="{% trans 'Online' %}" data-slow="{% trans 'Slow to answer' %}" data-states="{% url 'instances:states' %}?inventory=1" data-running="{{ running.0 }}" data-paused="{{ paused.0 }}" data-stopped="{{ stopped.0 }}" data-missing="{% trans 'Guest agent channel missing' %}" data-disconnected="{% trans 'Guest agent not connected' %}" data-differs="{% trans 'Differs from its saved settings: shut it down and start it to use them' %}" data-unknown="{% trans 'Unknown' %}" data-user="{{ request.user.pk }}" aria-label="{% trans 'Inventory' %}">
+  <div class="tree-toolbar d-flex align-items-center gap-1 p-2"><input type="search" class="form-control form-control-sm" aria-label="{% trans 'Search' %}" placeholder="{% trans 'Search' %}">
+    <button id="inventory-empty" type="button" class="btn btn-sm text-body" aria-pressed="false" data-hide="{% trans 'Hide empty branches' %}" data-show="{% trans 'Show empty branches' %}" hidden>
+      <i class="bi bi-eye" aria-hidden="true"></i>
+    </button>
+    <button id="inventory-toggle" type="button" class="btn btn-sm text-body" aria-controls="inventory-list" aria-expanded="true"
+            data-name="{% trans 'Inventory' %}" data-collapse="{% trans 'Collapse inventory' %}" data-expand="{% trans 'Expand inventory' %}" aria-label="{% trans 'Collapse inventory' %}">
+      <i class="bi bi-chevron-bar-left" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="tree-tools d-flex align-items-center gap-1 px-2 pb-2" data-pin="{% trans 'Pin VM' %}" data-unpin="{% trans 'Unpin VM' %}">
+    <select id="tree-filter" class="form-select form-select-sm" aria-label="{% trans 'Filter inventory' %}">
+      <option value="">{% trans "All inventory" %}</option>
+      <option value="pin">{% trans "Pinned" %}</option>
+      <option value="recent">{% trans "Recently viewed" %}</option>
+      <option value="1">{{ running.0 }}</option>
+      <option value="3">{{ paused.0 }}</option>
+      <option value="5">{{ stopped.0 }}</option>
+      <option value="warning">{% trans "Warnings" %}</option>
+      <option value="busy">{% trans "Busy" %}</option>
+    </select>
+    <button type="button" class="btn btn-sm text-body" data-expand-all title="{% trans 'Expand all' %}" aria-label="{% trans 'Expand all' %}"><i class="bi bi-arrows-expand" aria-hidden="true"></i></button>
+    <button type="button" class="btn btn-sm text-body" data-collapse-all title="{% trans 'Collapse all' %}" aria-label="{% trans 'Collapse all' %}"><i class="bi bi-arrows-collapse" aria-hidden="true"></i></button>
+  </div>
+  <div class="tree-resizer" tabindex="0" role="separator" aria-orientation="vertical" aria-label="{% trans 'Inventory width' %}" aria-valuemin="240" aria-valuemax="520" aria-valuenow="272"></div>
+  <div class="tree-preview card p-2 shadow small" popover="manual" data-address="{% trans 'IP address' %}" data-memory="{% trans 'RAM' %}"></div>
+  <div class="fleet-scroll" id="inventory-list">
+    <div id="tree-no-match" class="small text-body-secondary p-2" role="status" hidden>{% trans "No matches" %}</div>
+    <div class="d-flex align-items-center">
+      <a class="tree-link" href="{% url 'computes' %}?inventory=1" {% if not scope_query and not selected and not compute %}aria-current="page"{% endif %}><i class="bi bi-globe"></i> <span>{% trans "Inventory" %}</span></a>
+      <template><a href="{% url 'placement' %}?create=organization">{% trans "Create organization" %}</a></template>
+    </div>
+    {% include "fleet_branch.html" %}
+  </div>
+</aside>
+<script defer src="{% static 'js/fleet_tree.js' %}"></script>

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load django_bootstrap5 %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block page_heading %}{{ title }}{% endblock page_heading %}
+
+{% block content %}
+<form id="create-update" method="post">
+    {% csrf_token %}
+    {% if seen %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
+    {% bootstrap_form_errors form type="non_fields" %}
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Group" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "Users who have the same roles." %}</p>
+            </div>
+            <div class="col-lg-9 form-section-fields">
+                <div class="row"><div class="col-sm-6">{% bootstrap_field form.name %}</div></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Roles" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "What the members may do." %} <a href="{% url 'admin:role_list' %}">{% trans "Edit roles" %}</a></p>
+            </div>
+            <fieldset class="col-lg-9 form-section-fields">
+                <legend class="visually-hidden">{% trans "Roles" %}</legend>
+                <div class="border-top">
+                    {% for box, names in form.role_rows %}
+                        <div class="form-check form-switch border-bottom py-2 ps-5">
+                            <input id="{{ box.id_for_label }}" class="form-check-input" type="checkbox" role="switch" name="roles"
+                                   value="{{ box.data.value }}"{% if box.data.selected %} checked{% endif %}>
+                            <label class="form-check-label" for="{{ box.id_for_label }}">
+                                <span class="d-block">{{ box.choice_label }}</span>
+                                <span class="small text-body-secondary">{{ names|join:" · "|default:"—" }}</span>
+                            </label>
+                        </div>
+                    {% empty %}
+                        <p class="small text-body-secondary mt-2 mb-0">{% trans "There are no roles yet." %}</p>
+                    {% endfor %}
+                </div>
+                {% for error in form.roles.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+            </fieldset>
+        </div>
+    </section>
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1" id="inventory-heading">{% trans "Inventory" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "Choose which VMs members can see and manage with these roles." %}</p>
+            </div>
+            <div class="col-lg-9 form-section-fields">
+                <div role="radiogroup" aria-labelledby="inventory-heading">
+                    {% for choice in form.scope %}
+                    <div class="form-check">
+                        <input id="{{ choice.id_for_label }}" class="form-check-input" type="radio" name="scope" value="{{ choice.data.value }}"{% if choice.data.selected %} checked{% endif %}>
+                        <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% for error in form.scope.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                {% for error in form.sites.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                {% for error in form.clusters.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                {% for error in form.instances.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                {% for error in form.vm_groups.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                <div id="inventory-tree" class="border rounded p-3 mt-2 overflow-auto" style="max-height: 28rem"{% if form.scope.value != "chosen" %} hidden{% endif %}>
+                    <p class="small text-body-secondary">{% trans "Choosing one includes everything inside it, also groups and virtual machines added later." %}</p>
+                    {% for org, sites, count in form.inventory_tree %}
+                    <details open>
+                        <summary class="fw-semibold"><i class="bi bi-people" aria-hidden="true"></i> {% if org %}{{ org }}{% else %}{% trans "Default" %}{% endif %} <span class="badge rounded-pill text-bg-secondary">{{ count }}</span></summary>
+                        <div class="ms-4">{% include "admin/inventory_choices.html" with nodes=sites only %}</div>
+                    </details>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Members" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "Who gets these roles." %}</p>
+            </div>
+            <fieldset class="col-lg-9 form-section-fields">
+                <legend class="visually-hidden">{% trans "Members" %}</legend>
+                <input id="filter" class="form-control form-control-sm mb-2" style="max-width: 20rem" type="search" placeholder="{% trans "Search" %}" aria-label="{% trans "Search users" %}" data-forget>
+                {# the members first, then everyone else; each by username #}
+                <div class="d-flex flex-wrap gap-2 searchable">
+                    {% for box in form.users %}{% if box.data.selected %}{% include "admin/group_member.html" %}{% endif %}{% endfor %}
+                    {% for box in form.users %}{% if not box.data.selected %}{% include "admin/group_member.html" %}{% endif %}{% endfor %}
+                </div>
+                <p id="no-match" class="small text-body-secondary mt-2 mb-0" hidden>{% trans "No user matches the search." %}</p>
+                {% for error in form.users.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+            </fieldset>
+        </div>
+    </section>
+
+    <section class="form-section">
+        <div class="row g-3">
+            <div class="col-lg-3">
+                <h2 class="h6 fw-semibold mb-1">{% trans "Quota" %}</h2>
+                <p class="small text-body-secondary mb-0">{% trans "The most the group's virtual machines may have together: those of its inventory, or those given to its members. Each member's own quota counts too." %}</p>
+            </div>
+            <div class="col-lg-9 form-section-fields">{% include "admin/quota_fields.html" %}</div>
+        </div>
+    </section>
+
+    <div class="form-section d-flex justify-content-end gap-2">
+        <a class="btn btn-outline-secondary" href="{% url 'admin:group_list' %}">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% if group %}{% trans "Save changes" %}{% else %}{% trans "Create group" %}{% endif %}</button>
+    </div>
+</form>
+{% endblock content %}
+
+{% block script %}
+<script src="{% static 'js/table_filter.js' %}"></script>
+<script src="{% static 'js/group_form.js' %}"></script>
+<script src="{% static 'js/user_form.js' %}"></script>
+{% endblock script %}

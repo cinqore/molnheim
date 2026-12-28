@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load django_bootstrap5 %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}{% if form.instance.pk %}{% trans "Edit host" %}{% else %}{% trans "Add host" %}{% endif %}{% endblock %}
+
+{% block page_heading %}<span class="text-break">{% if form.instance.pk %}{% blocktrans with name=form.instance.name %}Edit host: {{ name }}{% endblocktrans %}{% else %}{% trans "Add host" %}{% endif %}</span>{% endblock page_heading %}
+
+{% block style %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet">{% endblock %}
+
+{% block content %}
+<form method="post" id="host-form" class="host-form">
+    {% csrf_token %}
+    {% bootstrap_form_errors form type='non_fields' %}
+    <div class="row">
+        <div class="col-sm-6">{% bootstrap_field form.name %}</div>
+        {% if form.local %}<p class="col-sm-6 form-text align-self-center mb-3">{% trans "This is the machine the panel runs on. It is reached by libvirt's socket." %}</p>
+        {% else %}<div class="col-sm-6">{% bootstrap_field form.hostname %}</div>
+        <div class="col-sm-6">{% bootstrap_field form.login %}</div>{% endif %}
+    </div>
+    {% if not form.local %}
+    <details class="border-top py-3" id="host-access"{% if not form.instance.pk %} open{% endif %}>
+        <summary class="fw-semibold">{% trans "Let the panel in" %}</summary>
+        <ol class="small ps-3 mt-2 mb-0">
+            <li class="mb-2">{% if panel_key %}{% trans "Run this on the host, as the SSH user:" %}
+                <span class="d-flex gap-2 align-items-start mt-1"><code class="host-command" id="host-command">{{ panel_key }}</code>
+                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-copy="host-command" data-copied="{% trans 'Copied' %}">{% trans "Copy" %}</button></span>
+                {% else %}{% trans "The panel has no public key of its own: put its key in config/ssh." %}{% endif %}</li>
+            <li>{% trans "Check that it is the right host: the panel trusts only a host whose key you approved." %}
+                <span class="d-flex flex-wrap gap-2 align-items-center mt-1"><button type="button" class="btn btn-sm btn-outline-secondary" id="read-key" data-url="{% url 'host_key' %}" data-lost="{% trans 'The panel does not answer. Try again.' %}" data-first="{% trans 'Write the address of the host first.' %}">{% trans "Read the host's key" %}</button>
+                <span id="key-answer" role="status"></span></span>
+                <div id="key-shown" class="mt-2" hidden><code id="key-mark" class="text-break"></code>
+                    <div id="key-was" hidden>{% trans "Trusted until now:" %} <code id="key-old" class="text-break"></code></div>
+                    <span class="d-block text-body-secondary mt-1">{% trans "The host itself tells it with:" %} <code id="key-compare" class="text-break"></code></span>
+                    <button type="button" class="btn btn-sm btn-primary mt-2" id="trust-key" hidden>{% trans "It is the same: trust it" %}</button>
+                    <button type="button" class="btn btn-sm btn-danger mt-2" id="replace-key" hidden>{% trans "It is the same: replace the old key" %}</button></div></li>
+        </ol>
+    </details>
+    {% endif %}
+    <fieldset class="border-top pt-3 mb-3">
+        <legend class="h6">{% trans "Place in the inventory" %}</legend>
+        <div class="row g-3">
+            <div class="col-sm-4"><label class="form-label" for="host-organization">{% trans "Organization" %}</label>
+                <select class="form-select" id="host-organization" required><option value="">{% trans "Choose…" %}</option>
+                    {% for name in organizations %}<option value="o:{{ name }}"{% if name == organization %} selected{% endif %}>{{ name|default:_("Default") }}</option>{% endfor %}</select></div>
+            <div class="col-sm-4"><label class="form-label" for="host-site">{% trans "Site" %}</label>
+                <select class="form-select" id="host-site" required><option value="">{% trans "Choose…" %}</option>
+                    {% for owner, name in sites %}<option value="s:{{ name }}" data-organization="o:{{ owner }}"{% if owner == organization and name == site %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+            <div class="col-sm-4">{% bootstrap_field form.placement wrapper_class="" %}</div>
+        </div>
+        <p class="form-text mb-0"><span id="host-no-cluster" hidden>{% trans "This site has no cluster yet." %}</span>
+            <a href="{% url 'placement' %}?create=1" target="_top">{% trans "New organization, site or cluster" %}</a></p>
+    </fieldset>
+    <div class="border-top pt-3">
+        {% bootstrap_field form.details %}
+        {% bootstrap_field form.tags %}
+        {% if not form.local %}{% bootstrap_field form.watch_hardware %}{% endif %}
+        {# the tags shown, sent back to tell them from a change (TagsField); bootstrap_field leaves them out #}
+        {% for name in form.tags.initial %}<input type="hidden" name="{{ form.tags.html_initial_name }}" value="{{ name }}">{% endfor %}
+    </div>
+    {# open when one of them is set or refused #}
+    <details class="border-top pt-3"{% if form.migration_address.value or form.migration_address.errors or form.migration_tls.value or form.bmc_address.value or form.bmc_address.errors or form.bmc_login.errors or form.bmc_password.errors %} open{% endif %}>
+        <summary>
+            <span class="fw-semibold">{% trans "Advanced" %}</span>
+            <span class="d-block small text-body-secondary text-break ms-3">
+                {% trans "Migration address" %}: {{ form.migration_address.value|default:_("the host name") }}
+                {% if form.migration_tls.value %}&middot; {% trans "migrations over TLS" %}{% endif %}
+            </span>
+        </summary>
+        <div class="mt-3">
+            {% bootstrap_field form.migration_address %}
+            {% bootstrap_field form.migration_tls %}
+            {% bootstrap_field form.bmc_address %}
+            <div class="row g-2"><div class="col-sm-6">{% bootstrap_field form.bmc_login %}</div><div class="col-sm-6">{% bootstrap_field form.bmc_password %}</div></div>
+            <div class="d-flex flex-wrap align-items-center gap-2">{% if not form.local %}<button type="button" class="btn btn-sm btn-outline-secondary" id="find-bmc" data-url="{% url 'find_bmc' %}"{% if no_ipmi %} disabled{% endif %} title="{% trans 'Asks the host over SSH, with ipmitool or ipmiutil' %}">{% trans "Find it through the host" %}</button>{% endif %}<button type="button" class="btn btn-sm btn-outline-primary" id="try-bmc"{% if not panel_ipmi %} disabled{% endif %} data-url="{% url 'try_bmc' %}{% if form.instance.pk %}?host={{ form.instance.pk }}{% endif %}" data-lost="{% trans 'The panel does not answer. Try again.' %}">{% trans "Test the BMC" %}</button><span class="small" id="bmc-answer" role="status"></span></div>
+            {% if no_ipmi %}<p class="small text-warning-emphasis mt-2 mb-0">{% trans "The host has neither ipmitool nor ipmiutil. Install one of them, or write the address yourself." %}</p>{% endif %}
+            {% if not panel_ipmi %}<p class="small text-warning-emphasis mt-2 mb-0">{% trans "The panel itself has no ipmitool, so it can neither test a BMC nor switch a host's power. Its container image has it." %}</p>{% endif %}
+        </div>
+    </details>
+    {% if checked %}<p class="text-break mt-3 mb-0">{{ checked.name }} · <code>{{ checked.fingerprint|default:"—" }}</code></p>{% endif %}
+    <div class="host-form-foot">
+        {% if not form.local %}<button type="submit" name="test_ssh" value="1" class="btn btn-outline-primary me-auto" formnovalidate>{% trans "Test SSH connection" %}</button>{% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'computes' %}" id="host-cancel">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+    </div>
+</form>
+{% endblock content %}
+{% block script %}
+<script src="{% static 'js/tom-select.complete.min.js' %}"></script>
+<script src="{% static 'js/searchable_select.js' %}"></script>
+<script src="{% static 'js/host_form.js' %}"></script>
+{% endblock script %}

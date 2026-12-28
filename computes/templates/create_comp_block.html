@@ -1,0 +1,2 @@
+{% load i18n bootstrap_icons %}
+<a class="btn btn-primary" href="{% url 'add_host' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" data-vm-panel="{% trans "Add host" %}" data-panel-name="">{% bs_icon 'plus-lg' %} {% trans "Add host" %}</a>

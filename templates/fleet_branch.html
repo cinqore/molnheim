@@ -1,0 +1,94 @@
+{% load i18n vm_states %}
+{% for branch in branches %}
+<details data-key="{{ branch.kind }}:{{ branch.query }}" {% if branch.kind != "group" %}open{% endif %}>
+  <summary {% if branch.kind == "logical" or branch.kind == "group" %}data-drop-cluster="{{ branch.cluster_id|default:'' }}" data-group="{% if branch.kind == 'group' %}{{ branch.full }}{% endif %}"{% endif %}>
+    <a class="tree-link" {% if branch.kind == "group" and branch.cluster_id %}
+       draggable="true" data-move="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;change=move_group"
+       data-folder data-cluster="{{ branch.cluster_id }}" data-group="{{ branch.full }}"
+       {% endif %}{% if branch.kind == "host" %}data-host="{{ branch.pk }}"{% endif %} {% if branch.active %}aria-current="page"{% endif %}
+       href="{% if branch.kind == 'host' %}{% url 'overview' branch.pk %}{% elif branch.kind == 'group' or branch.kind == 'logical' %}{% url 'instances:index' %}?{{ branch.query }}{% else %}{% url 'computes' %}?{{ branch.query }}{% endif %}">
+      {% if branch.kind == "site" %}<i class="bi bi-buildings"></i>
+      {% elif branch.kind == "organization" %}<i class="bi bi-people"></i>
+      {% elif branch.kind == "cluster" %}<i class="bi bi-diagram-3"></i>
+      {% elif branch.kind == "physical" %}<i class="bi bi-server"></i>
+      {% elif branch.kind == "logical" %}<i class="bi bi-collection"></i>
+      {% elif branch.kind == "group" %}<i class="bi bi-folder2"></i>
+      {% else %}<i class="bi bi-hdd-rack {% if branch.online == True %}text-success{% elif branch.online == False %}{% if branch.off %}text-body-secondary{% else %}text-danger{% endif %}{% endif %}"></i>{% endif %}
+      <span>{{ branch.name }}</span>{% if branch.kind != "host" %}<small>{{ branch.count }}</small>{% endif %}
+    </a>
+    <template>
+      {% if branch.kind == "host" %}
+        <a href="{% url 'instances' branch.pk %}">{% trans "Virtual machines" %}</a>
+        <a href="{% url 'storages' branch.pk %}">{% trans "Storage" %}</a>
+        <a href="{% url 'networks' branch.pk %}">{% trans "Networks" %}</a>
+        <a href="{% url 'compute_diagnostics' branch.pk %}" data-own-panel="{% trans 'Host' %}">{% trans "Diagnostics" %}</a>
+      {% elif branch.kind == "cluster" and branch.pk %}
+        {% if branch.protected %}<a aria-disabled="true">{% trans "Default cluster" %}</a>
+        {% else %}<a href="{% url 'placement' %}?change=default&amp;manage={{ branch.pk }}">{% trans "Set as default" %}</a>{% endif %}
+        {% if not branch.protected and not branch.has_hosts %}
+        <a class="text-danger" data-question="{% trans 'Delete this cluster and all its empty groups?' %}" href="{% url 'placement' %}?change=delete_cluster&amp;manage={{ branch.pk }}">{% trans "Delete cluster" %}</a>
+        {% endif %}
+        <a href="{% url 'placement' %}?change=move_cluster&amp;manage={{ branch.pk }}">{% trans "Move cluster" %}</a>
+        <a data-own-panel="{% trans 'Cluster' %}" href="{% url 'placement' %}?manage={{ branch.pk }}&amp;dialog=edit">{% trans "Edit cluster" %}</a>
+        <a href="{% url 'computes' %}?{{ branch.query }}">{% trans "Cluster overview" %}</a>
+        <a data-own-panel="{% trans 'Cluster' %}" href="{% url 'placement' %}?manage={{ branch.pk }}&amp;dialog=members">{% trans "Add or remove hosts" %}</a>
+        <a href="{% url 'placement' %}?manage={{ branch.pk }}&amp;group=1">{% trans "Add group" %}</a>
+        <a href="{% url 'storage_pools' %}?{{ branch.query }}">{% trans "Storage" %}</a>
+        <a href="{% url 'availability' %}?{{ branch.query }}">{% trans "Availability" %}</a>
+        <a href="{% url 'balance' %}?{{ branch.query }}">{% trans "Balance" %}</a>
+        <a href="{% url 'instances:index' %}?new=1&amp;{{ branch.query }}" data-vm-panel="{% trans "New VM" %}" data-panel-name="">{% trans "Add virtual machine" %}</a>
+      {% elif branch.kind == "physical" and branch.cluster_id %}
+        <a data-own-panel="{% trans 'Cluster' %}" href="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;dialog=members">{% trans "Add or remove hosts" %}</a>
+      {% elif branch.kind == "logical" and branch.cluster_id %}
+        <a href="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;group=1">{% trans "Add group" %}</a>
+        <a href="{% url 'instances:index' %}?new=1&amp;{{ branch.query }}" data-vm-panel="{% trans "New VM" %}" data-panel-name="">{% trans "Add virtual machine" %}</a>
+      {% elif branch.kind == "site" %}
+        <a data-edit="{{ branch.name }}" href="{% url 'placement' %}?change=site&amp;{{ branch.query }}">{% trans "Edit site" %}</a>
+        <a href="{% url 'cluster_new' %}?{{ branch.query }}" data-own-panel="{% trans 'New cluster' %}">{% trans "Create cluster" %}</a>
+      {% elif branch.kind == "organization" %}
+        {% if branch.children %}<a href="{% url 'cluster_new' %}?{{ branch.query }}" data-own-panel="{% trans 'New cluster' %}">{% trans "Create cluster" %}</a>{% endif %}
+        {% if not branch.protected and not branch.has_hosts %}
+        <a class="text-danger" data-question="{% trans 'Delete this organization and all its empty sites, clusters and groups?' %}" href="{% url 'placement' %}?change=delete_organization&amp;{{ branch.query }}">{% trans "Delete organization" %}</a>
+        {% endif %}
+        <a data-edit="{{ branch.name }}" href="{% url 'placement' %}?change=organization&amp;{{ branch.query }}">{% trans "Edit organization" %}</a>
+        <a href="{% url 'placement' %}?create=site&amp;{{ branch.query }}">{% trans "Create site" %}</a>
+      {% elif branch.kind == "group" %}
+        {% if branch.cluster_id %}
+        <a href="{% url 'instances:index' %}?new=1&amp;{{ branch.query }}" data-vm-panel="{% trans "New VM" %}" data-panel-name="">{% trans "New virtual machine" %}</a>
+        <a href="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;group=1&amp;parent={{ branch.full|urlencode }}">{% trans "Add group" %}</a>
+        <a data-edit="{{ branch.name }}" href="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;change=group&amp;old={{ branch.full|urlencode }}">{% trans "Edit group" %}</a>
+        <a class="text-danger" {% if branch.count %}aria-disabled="true" title="{% trans 'Move all VMs out of this group and its subgroups first.' %}"{% else %}href="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;change=remove&amp;old={{ branch.full|urlencode }}"{% endif %}>{% trans "Remove group" %}</a>
+        {% endif %}
+      {% endif %}
+    </template>
+  </summary>
+  <div class="tree-level">
+    {% if branch.children %}{% include "fleet_branch.html" with branches=branch.children %}{% endif %}
+    {% for vm in branch.vms %}
+      <a class="tree-link" draggable="true" data-move="{% url 'vm_group' vm.pk %}" data-cluster="{{ branch.cluster_id|default:'' }}" data-group="{{ vm.vm_group }}" data-host="{{ vm.compute_id }}" data-state="{{ vm.tree_info.0 }}" data-activity="{{ vm.activity.label }}" data-uuid="{{ vm.uuid }}" data-host-name="{{ vm.tree_host }}" data-address-url="{% url 'instances:nic_addresses' vm.pk %}" data-agent="{% if not vm.agent_acknowledged %}{{ vm.agent_issue }}{% endif %}" data-warning="{% if not vm.disk_acknowledged %}{{ vm.disk_warning }}{% endif %}" data-differs="{{ vm.config_differs|yesno:'1,' }}" {% if vm.pk == current_vm.pk %}aria-current="page"{% endif %} href="{% url 'instances:instance' vm.pk %}">
+        {% vm_state vm.tree_info.0 as state %}
+        <i class="bi bi-display" role="img" aria-label="{{ state.0 }}"></i>
+        <span>{{ vm.name }}</span>
+        <i data-alert class="bi bi-exclamation-triangle-fill text-warning" hidden></i>
+        <i data-task class="bi bi-{{ vm.activity.icon }} text-info" {% if not vm.activity %}hidden{% endif %} aria-label="{{ vm.activity.label }}"></i>
+        <b data-percent class="small text-info">{% if vm.activity.percent != None %}{{ vm.activity.percent }}%{% endif %}</b>
+      </a>
+      <template>
+        {% url 'instances:instance' vm.pk as detail %}
+        {% url 'console' vm.compute_id vm.uuid as console_url %}
+        {% if not vm.is_template %}
+        <a data-power="5" href="{% url 'instances:poweron' vm.pk %}">{% trans "Start" %}</a>
+        <a data-power="1" href="{% url 'instances:poweroff' vm.pk %}">{% trans "Shutdown" %}</a>
+        {% endif %}
+        {% if console_url %}
+        <a href="{{ console_url }}" data-window="console-{{ vm.uuid }}"><i class="bi bi-terminal" aria-hidden="true"></i> {% trans "Open console" %}</a>
+        {% endif %}
+        <a data-quick="{% url 'instances:quick_action' vm.pk 'snapshots' %}" href="{{ detail }}#snapshots"><i class="bi bi-camera" aria-hidden="true"></i> {% trans "Create snapshot" %}</a>
+        <a data-quick="{% url 'instances:quick_action' vm.pk 'migrate' %}" href="{{ detail }}#migrate"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> {% trans "Migrate to new host" %}</a>
+        <a href="{{ detail }}#settings"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i> {% trans "Edit settings" %}</a>
+        <a data-pick-group href="{{ detail }}?group_picker=1"><i class="bi bi-folder" aria-hidden="true"></i> {% trans "Move to group" %}</a>
+      </template>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}

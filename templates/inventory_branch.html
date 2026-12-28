@@ -1,0 +1,14 @@
+{% load i18n %}
+{% for branch in branches %}
+<details open><summary><i class="bi {{ branch.icon }}"></i> {{ branch.name }}</summary>
+{% if branch.children %}{% include "inventory_branch.html" with branches=branch.children only %}{% endif %}
+{% for host in branch.hosts %}
+<details><summary title="{{ host.placement }}">{{ host.name }}</summary>
+<a href="{% url 'overview' host.pk %}">{% trans "Overview" %}</a>
+<details><summary>{% trans "Virtual machines" %} · {{ host.guests|length }}</summary>
+{% for vm in host.guests %}<a href="{% url 'instances:instance' vm.pk %}">{{ vm.name }}</a>{% endfor %}</details>
+
+</details>
+{% endfor %}
+</details>
+{% endfor %}

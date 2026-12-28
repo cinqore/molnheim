@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n common_tags %}
+{% block title %}{{ compute.name }} · {% trans "Diagnostics" %}{% endblock %}
+{% block panel_title %}{{ compute.name }} · {% trans "Diagnostics" %}{% endblock %}
+{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{{ compute.name }} · {% trans "Diagnostics" %}</span>{% endblock %}
+{% block page_heading_extra %}{% if hardware_enabled %}<a class="btn btn-sm btn-primary" href="{% url 'compute_live' compute.pk %}">{% trans "Live statistics" %}</a>{% endif %}
+<a class="btn btn-sm btn-outline-secondary" href="{% url 'index' %}?host={{ compute.pk }}">{% trans "Resource history" %}</a>
+{% if not request.in_panel %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'overview' compute.id %}">{% trans "Overview" %}</a>{% endif %}{% endblock %}
+{% block content %}
+{% if hint %}<div class="alert alert-warning">{{ compute.connection_error }} · {{ hint }}</div>{% endif %}
+{% if read_error %}<p class="alert alert-warning">{{ read_error }}</p>{% endif %}
+<div class="row g-3 host-page">
+<section class="col-md-6"><div class="card h-100 text-break">
+<h2 class="card-header h6">{% trans "Connection" %}</h2>
+<dl class="facts">
+  <div><dt>{% trans "Address" %}</dt><dd>{{ compute.hostname }}</dd></div>
+  <div><dt>{% trans "Status" %}</dt><dd>{% if connected %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>{% else %}<span class="vm-state vm-state-danger">{% trans "Not connected" %}</span>{% endif %}{% if compute.maintenance %} · {% trans "In maintenance" %}{% endif %}</dd></div>
+  <div><dt>{% trans "Last successful check" %}</dt><dd>{{ compute.last_connected|when|default:"—" }}</dd></div>
+  {% if identity %}<div><dt>{% trans "SSH user" %}</dt><dd>{{ compute.login }}</dd></div>
+  <div><dt>{% trans "SSH key" %}</dt><dd>{{ identity.name }}<br><code>{{ identity.fingerprint|default:"—" }}</code></dd></div>{% endif %}
+  {% if system and not system.error %}<div><dt>Linux</dt><dd>{{ system.kernel }}</dd></div>
+  <div><dt>{% trans "Uptime" %}</dt><dd>{{ system.uptime }}</dd></div>{% endif %}
+</dl>
+{% if system.error %}<p class="alert alert-warning mx-3">{{ system.error }}</p>{% elif system %}<pre class="mx-3 small" tabindex="0">{{ system.interfaces }}</pre>{% endif %}
+{% if identity %}<form method="post" class="card-body pt-2">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">{% trans "Check Linux host over SSH" %}</button></form>{% endif %}
+</div></section>
+<section class="col-md-6"><div class="card h-100">
+<h2 class="card-header h6">{% trans "Host" %}</h2>
+{% if host %}<dl class="facts">
+  <div><dt>{{ host.hypervisor }}</dt><dd>{{ host.hypervisor_version }}</dd></div>
+  <div><dt>libvirt</dt><dd>{{ host.libvirt_version }}</dd></div>
+  <div><dt>{% trans "Processor" %}</dt><dd>{{ host.processor|default:host.arch }}</dd></div>
+  <div><dt>{% trans "Physical cores" %}</dt><dd>{{ host.topology.cores|default:"—" }}</dd></div>
+  <div><dt>{% trans "Logical CPUs" %}</dt><dd>{{ host.topology.cpus }}</dd></div>
+</dl>{% endif %}
+<div class="card-body pt-2"><h2 class="h6">{% trans "Storage" %}</h2>{% include "computes/capacity_storage.html" %}
+<a class="d-inline-block small mt-3" href="{% url 'interfaces' compute.id %}">{% trans "Network interfaces" %} &rarr;</a></div>
+</div></section></div>
+<section class="card mt-3" id="speed">
+<h2 class="card-header h6">{% trans "How fast it answers" %}</h2><div class="card-body">
+<p class="text-body-secondary">{% trans "Times each part of the way to the host, so that you see which one is slow." %}{% if answered is not None %} {% blocktrans with ms=answered|floatformat:0 %}At the last reading a small question took {{ ms }} ms.{% endblocktrans %}{% endif %}</p>
+{% if starts %}<p{% if starts.0 >= starts_long %} class="text-warning-emphasis"{% endif %}>{% blocktrans count counter=starts.2 with seconds=starts.0|floatformat:0 %}Starting a VM here takes {{ seconds }} s, by the last start.{% plural %}Starting a VM here takes {{ seconds }} s, the middle one of the last {{ counter }} starts.{% endblocktrans %}{% if starts.1 is not None %} {% blocktrans with seconds=starts.1|floatformat:0 %}On the other hosts it takes {{ seconds }} s.{% endblocktrans %}{% endif %}</p>{% endif %}
+{% if speed %}<ul class="list-unstyled speed-parts">{% for part in speed %}<li><span class="vm-state vm-state-{% if part.slow %}warning{% elif part.ms is None %}danger{% else %}success{% endif %}">{{ part.name }}</span><strong>{% if part.late %}{% blocktrans with seconds=part.wait %}more than {{ seconds }} s{% endblocktrans %}{% elif part.ms is None %}{% trans "Failed" %}{% elif part.ms >= 1000 %}{% widthratio part.ms 1000 1 as seconds %}{{ seconds }} s{% else %}{{ part.ms|floatformat:0 }} ms{% endif %}</strong>{% if part.slow %}<p class="small text-warning-emphasis mb-0">{{ part.why }}</p>{% endif %}</li>{% endfor %}</ul>{% endif %}
+<form method="post" action="#speed">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" name="measure" value="1">{% trans "Measure now" %}</button> <span class="small text-body-secondary">{% trans "Takes 15 seconds at most." %}</span></form>
+</div></section>
+{% include "computes/hardware.html" with selected=compute %}
+{% endblock %}

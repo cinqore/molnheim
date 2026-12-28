@@ -1,0 +1,47 @@
+# Modified for Molnheim.
+services:
+  molnheim:
+    build:
+      context: .
+      args:
+        MOLNHEIM_REVISION: "${MOLNHEIM_REVISION:-unknown}"
+    image: ${MOLNHEIM_IMAGE:-molnheim:latest}
+    pull_policy: ${MOLNHEIM_PULL_POLICY:-build}
+    container_name: ${MOLNHEIM_CONTAINER:-molnheim}
+    restart: unless-stopped
+    cpus: "${MOLNHEIM_CPUS:-0}"
+    mem_limit: "${MOLNHEIM_MEMORY_LIMIT:-0}"
+    pids_limit: ${MOLNHEIM_PIDS_LIMIT:--1}
+    # only what its start and its services need: files made the panel's own, the port below 1024, and programs run as the panel's user
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, KILL, NET_BIND_SERVICE, SETGID, SETUID]
+    # above supervisord's 80 s for the worker, which drains its jobs for 60 s
+    stop_grace_period: 95s
+    # every request is a line of gunicorn's access log: kept to 5 files of 10 MB, as the panel's own log
+    logging:
+      driver: json-file
+      options:
+        max-size: "${MOLNHEIM_LOG_SIZE_MB:-10}m"
+        max-file: "${MOLNHEIM_LOG_FILES:-5}"
+    ports:
+      - "${MOLNHEIM_BIND:-${MOLNHEIM_LISTEN:-127.0.0.1}:${MOLNHEIM_PORT:-8080}}:80"
+    # Private local settings, with no file required for existing checkouts.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - "${MOLNHEIM_CONFIG_DIR:-molnheim-config}:/srv/molnheim/config"
+      - "${MOLNHEIM_DATA_DIR:-molnheim-data}:/srv/molnheim/data"
+      - "${MOLNHEIM_LOGS_DIR:-molnheim-logs}:/srv/molnheim/runtime-logs"
+      - "${MOLNHEIM_BACKUP_DIR:-molnheim-backups}:/srv/molnheim/backups"
+
+volumes:
+  molnheim-config:
+    name: "${MOLNHEIM_CONFIG_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-config}"
+  molnheim-data:
+    name: "${MOLNHEIM_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-data}"
+  molnheim-logs:
+    name: "${MOLNHEIM_LOGS_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-logs}"
+  molnheim-backups:
+    name: "${MOLNHEIM_BACKUP_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-backups}"

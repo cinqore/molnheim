@@ -1,0 +1,35 @@
+{% load i18n %}{% load django_bootstrap5 %}
+<form method="post">
+    {% csrf_token %}
+    {% bootstrap_form_errors form type="non_fields" %}
+    {% bootstrap_field form.name %}
+    {% bootstrap_field form.target %}
+    {% include "vm_choice.html" %}
+    <div class="row g-2">
+        <div class="col-sm-6">{% blocktrans asvar zone_help %}Time zone: {{ time_zone }}{% endblocktrans %}{% bootstrap_field form.time help_text=zone_help %}</div>
+    </div>
+    {% include "weekday_buttons.html" %}{% bootstrap_field form.weekdays %}
+    <div class="row g-2"><div class="col-sm-6">{% bootstrap_field form.keep %}</div></div>
+    <details class="border-top border-bottom py-3 mb-3"{% if form.more %} open{% endif %}><summary class="fw-semibold">{% trans "More options" %}</summary><p class="small text-body-secondary mb-3">{% trans "Weekly and monthly backups, incremental backups, a second copy and restore tests." %}</p>
+    <div class="row g-2">
+        <div class="col-sm-4">{% bootstrap_field form.keep_weekly %}</div>
+        <div class="col-sm-4">{% bootstrap_field form.keep_monthly %}</div>
+        <div class="col-sm-4">{% bootstrap_field form.full_every %}</div>
+    </div>
+    <fieldset class="border-top pt-3 mb-3"><legend class="form-label h6">{% trans "Second copy" %}</legend>
+    {% bootstrap_field form.copy_target %}
+    <div class="row g-2">
+        <div class="col-sm-4">{% bootstrap_field form.copy_keep %}</div>
+        <div class="col-sm-4">{% bootstrap_field form.copy_keep_weekly %}</div>
+        <div class="col-sm-4">{% bootstrap_field form.copy_keep_monthly %}</div>
+    </div></fieldset>
+    <div>{% bootstrap_field form.test_weekly %}</div>
+    {% bootstrap_field form.frozen %}</details>
+    {% bootstrap_field form.enabled %}
+    <p class="small text-body-secondary mb-1">{% trans "On its days each VM is backed up once, and its older backups beyond those kept are deleted." %}</p>
+    <details class="small text-body-secondary mb-3"><summary>{% trans "How it works" %}</summary>{% trans "A VM that has not started within 6 hours of the time waits for the next day of the schedule. A chain of incremental backups is deleted once all of it is beyond those kept. Backups taken by hand stay." %}</details>
+    <div class="d-flex justify-content-end gap-2">
+        <a class="btn btn-outline-secondary" href="{% url 'vmbackups:policies' %}">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+    </div>
+</form>

@@ -1,0 +1,104 @@
+{% extends "computes/host_base.html" %}
+{% load i18n %}
+{% load static %}
+{% load bootstrap_icons %}
+
+{% block title %}{% trans "Network filters" %} - {{ compute.name }}{% endblock %}
+
+{% block content %}
+    {% include "computes/host_nav.html" with section="nwfilters" %}
+    <div class="host-tools d-flex flex-wrap gap-2 justify-content-end align-items-center mb-3">
+        {% include 'create_nwfilter_block.html' %}
+    </div>
+
+    {% if nwfilters is None %}{# not read: the error above says why #}{% elif not nwfilters %}
+        {% trans "This host has no network filters." as title %}{% trans "A filter decides which traffic a VM's network card lets through." as text %}{% trans "Add filter" as label %}{% include "common/empty.html" with icon="funnel" modal="AddNWFilter" %}
+    {% else %}
+        <div class="card mb-3">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <span class="me-auto">{% trans "Filters" %} <span class="badge text-bg-light border">{{ nwfilters|length }}</span></span>
+                <input id="filter" class="form-control form-control-sm w-auto" type="search" placeholder="{% trans "Search" %}" aria-label="{% trans "Search filters" %}">
+            </div>
+            <div class="table-responsive position-relative">
+                {# on a phone: the name, the chain and the actions; the filter's page has the rest #}
+                <table class="table table-hover align-middle mb-0" data-sortable>
+                    <thead>
+                        <tr>
+                            <th scope="col">{% trans "Name" %}</th>
+                            <th scope="col">{% trans "Chain" %}</th>
+                            <th scope="col" class="d-none d-md-table-cell" data-sort-method="number">{% trans "Priority" %}</th>
+                            <th scope="col" class="d-none d-md-table-cell" data-sort-method="number">{% trans "Rules" %}</th>
+                            <th scope="col" class="d-none d-md-table-cell">{% trans "References" %}</th>
+                            <th scope="col" class="d-none d-md-table-cell">{% trans "Directly used by" %}</th>
+                            <th scope="col" data-sort-method="none"><span class="visually-hidden">{% trans "Actions" %}</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="searchable">
+                    {% for nwf in nwfilters %}
+                        <tr data-search="{{ nwf.name }} {{ nwf.chain|default:"" }}{% for ref in nwf.refs %} {{ ref }}{% endfor %}{% for vm in nwf.vms %} {{ vm }}{% endfor %}">
+                            <td class="text-nowrap"><a href="{% url 'nwfilter' compute.id nwf.name %}">{{ nwf.name }}</a></td>
+                            <td class="font-monospace text-nowrap">{{ nwf.chain|default:"–" }}</td>
+                            <td class="d-none d-md-table-cell">{% if nwf.priority is not None %}{{ nwf.priority }}{% else %}–{% endif %}</td>
+                            <td class="d-none d-md-table-cell">{{ nwf.rules }}</td>
+                            <td class="small d-none d-md-table-cell">{{ nwf.refs|join:", "|default:"–" }}</td>
+                            <td class="small text-nowrap d-none d-md-table-cell">
+                                {% if nwf.vms or nwf.referenced_by %}
+                                    {% if nwf.vms %}{% blocktrans count counter=nwf.vms|length %}{{ counter }} VM{% plural %}{{ counter }} VMs{% endblocktrans %}{% endif %}{% if nwf.vms and nwf.referenced_by %}, {% endif %}
+                                    {% if nwf.referenced_by %}{% blocktrans count counter=nwf.referenced_by|length %}{{ counter }} filter{% plural %}{{ counter }} filters{% endblocktrans %}{% endif %}
+                                {% else %}–{% endif %}
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+                                            data-bs-popper-config='{"strategy": "fixed"}' aria-label="{% blocktrans with name=nwf.name %}Actions for filter {{ name }}{% endblocktrans %}">{% bs_icon 'three-dots' %}</button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow">
+                                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#CloneNWFilter" data-name="{{ nwf.name }}">{% bs_icon 'files' %} {% trans "Clone" %}</button></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><form method="post">{% csrf_token %}
+                                            <input type="hidden" name="nwfiltername" value="{{ nwf.name }}">
+                                            {# a filter in use is not deleted: a VM using it, or a filter referencing it, would not start #}
+                                            <button type="submit" class="dropdown-item text-danger" name="del_nwfilter"{% if nwf.vms or nwf.referenced_by %} disabled{% endif %}
+                                                    data-confirm="{% blocktrans with name=nwf.name %}Delete filter {{ name }}?{% endblocktrans %}">{% bs_icon 'trash' %} {% if nwf.vms or nwf.referenced_by %}{% trans "Delete (in use)" %}{% else %}{% trans "Delete filter" %}{% endif %}</button>
+                                        </form></li>
+                                    </ul>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div role="status">
+                <div id="no-match" class="text-center text-body-secondary py-3" hidden>{% trans "No filter matches the search." %}</div>
+            </div>
+        </div>
+
+        {# one dialog for every filter's clone: its row's Clone fills in the filter #}
+        <div class="modal side-dialog side-small" id="CloneNWFilter" tabindex="-1" aria-labelledby="CloneNWFilterLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <form method="post" class="modal-content">{% csrf_token %}
+                    <input type="hidden" name="nwfiltername">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="CloneNWFilterLabel">{% trans "Clone filter" %} <span class="font-monospace" id="clone_source"></span></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans "Close" %}"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label for="clone_name" class="form-label">{% trans "Name of the copy" %}</label>
+                        <input id="clone_name" name="cln_name" class="form-control font-monospace" required pattern="[A-Za-z0-9._\-]+" aria-describedby="clone_name_help">
+                        <div class="form-text" id="clone_name_help">{% trans "Letters, digits, dots, dashes and underscores. The copy has the filter's rules and references." %}</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+                        <button type="submit" class="btn btn-primary" name="cln_nwfilter">{% trans "Clone" %}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block script %}
+{% if nwfilters %}<script src="{% static 'js/table_filter.js' %}"></script>{% endif %}
+<script src="{% static 'js/ace/ace.js' %}"></script>
+<script src="{% static 'js/nwfilters_page.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,98 @@
+{% load i18n common_tags bootstrap_icons operations vm_states %}
+<div role="tabpanel" class="tab-pane" id="migrate" aria-labelledby="migrate-tab">
+    <div class="card card-body">
+
+        {# a VM that cannot go anywhere gets the reason, not the form #}
+        {% if migrate_refusal %}
+        <p class="text-body-secondary mb-0">{{ migrate_refusal }}</p>
+        {% else %}
+        <form action="{% url 'instances:migrate' instance.id %}" method="post" aria-labelledby="migrate-route">{% csrf_token %}{% submission_key %}
+            <div class="border-bottom pb-3 mb-4">
+                <h2 class="h6" id="migrate-route">{% trans "Migration route" %}</h2>
+                <div class="row g-2 align-items-end">
+                    <div class="col">
+                        <label class="form-label small" for="migrate-from">{% trans "From" %}</label>
+                        <input class="form-control" id="migrate-from" value="{{ compute.name }}" readonly>
+                    </div>
+                    <div class="col-auto pb-2 text-body-secondary" aria-hidden="true">→</div>
+                    <div class="col">
+                        <label class="form-label small" for="migrate_compute">{% trans "To" %}</label>
+                        <select class="form-select" name="compute_id" id="migrate_compute">
+                            {% for comp in computes %}
+                            {% if comp.id != compute.id %}<option value="{{ comp.id }}"{% if compute.cluster and comp.cluster == compute.cluster and comp.site_name == compute.site_name and comp.customer == compute.customer %} data-peer{% endif %}{% if home_hosts and comp.id not in home_hosts %} data-leaves{% endif %}>{{ comp.name }}</option>{% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% if home_hosts %}<p class="rg-note mt-3 mb-0" id="migrate-leaves" hidden><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% blocktrans with name=home_name %}This host is not in the redundancy group {{ name }}: the VM is not redundant there.{% endblocktrans %}</p>{% endif %}
+                <p class="small text-body-secondary mt-3 mb-0">
+                    {% if instance.status == 1 %}{% trans "The VM is running: it migrates live, or paused for the transfer when Live migration is off." %}
+                    {% elif instance.status == 3 %}{% trans "The VM is paused: it stays paused on the destination." %}
+                    {% elif instance.status == 5 %}{% trans "The VM is shut off: it moves offline." %}{% endif %}
+                    {% trans "Both hosts need the same emulator; the VM's definition leaves the source host." %}
+                </p>
+            </div>
+            {# its network and storage sections: migrate_plan.html #}
+            <section class="card mb-3">
+                <div class="card-body">
+                    <div id="migrate-plan" data-url="{% url 'instances:migrate_plan' instance.id %}" data-targets-url="{% url 'instances:migrate_targets' instance.id %}" aria-live="polite"
+                         data-checking-hosts="{% trans "Checking the hosts…" %}" data-hosts-failed="{% trans "The hosts could not be checked." %}"
+                         data-no-host="{% trans "No host can take the VM now." %}" data-checking-disks="{% trans "Checking machine, CPU, network and storage…" %}"
+                         data-disks-failed="{% trans "Destination compatibility could not be checked." %}"></div>
+                </div>
+            </section>
+            <details class="card mb-4" data-advanced id="migrate-options">
+                <summary class="card-header">{% trans "Advanced options" %} <span class="option-summary" data-chosen></span></summary>
+                <div class="card-body">
+                    {% if instance.status == 1 or instance.status == 3 %}
+                    <fieldset class="option-group">
+                        <legend>{% trans "Transfer settings" %}</legend>
+                        <div class="option-row">
+                            <div><label class="fw-semibold" for="vm_live_migrate">{% trans "Live migration" %}</label>
+                                <p id="cluster-help" class="text-warning-emphasis" hidden>{% trans "Live migration requires both hosts to be in the same cluster." %}</p>
+                                <p id="live-help">{% trans "The VM keeps running while its memory is copied. Off, it is paused for the transfer." %}</p></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="live_migrate" value="true" id="vm_live_migrate" aria-describedby="live-help" checked></div>
+                        </div>
+                        {% if instance.status == 1 %}
+                        {# of a live migration: off, and dimmed, without it (instance_page.js) #}
+                        <div class="option-row option-sub">
+                            <div><label class="fw-semibold" for="autoconverge">{% trans "Auto converge" %}</label>
+                                <p id="autoconverge-help">{% trans "Slows the guest's CPUs so that a busy VM's live migration can finish. Only with Live migration." %}</p></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="autoconverge" value="true" id="autoconverge" aria-describedby="autoconverge-help" checked></div>
+                        </div>
+                        <div class="option-row option-sub">
+                            <div><label class="fw-semibold" for="compress">{% trans "Compressed" %}</label>
+                                <p id="compress-help">{% trans "Compresses the memory sent: less network, more CPU on both hosts." %}</p></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="compress" value="true" id="compress" aria-describedby="compress-help"></div>
+                        </div>
+                        {% endif %}
+                    </fieldset>
+                    {% endif %}
+                    <fieldset class="option-group">
+                        <legend class="text-danger-emphasis"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% trans "Can lose data" %}</legend>
+                        {% if instance.status == 1 %}
+                        <div class="option-row">
+                            <div><label class="fw-semibold" for="vm_unsafe_migrate">{% trans "Unsafe migration" %}</label>
+                                <p id="unsafe-help">{% trans "Skips libvirt's safety checks, such as a disk cache mode that can corrupt data in a migration." %}</p></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="unsafe_migrate" value="true" id="vm_unsafe_migrate" aria-describedby="unsafe-help"></div>
+                        </div>
+                        {% endif %}
+                        <div class="option-row">
+                            <div><label class="fw-semibold" for="delete_source">{% trans "Delete the source files of copied disks" %}</label>
+                                <p id="delete-source-help">{% trans "After a migration that copied disks, their files on the source host go. Disks on shared storage stay." %}</p></div>
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="delete_source" value="true" id="delete_source" aria-describedby="delete-source-help"></div>
+                        </div>
+                    </fieldset>
+                </div>
+            </details>
+            <div class="panel-foot border-top pt-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <p class="small text-body-secondary mb-0">{% trans "Migration runs as a background job." %}</p>
+                    {# enabled once the disks of the chosen destination are shown #}
+                    <button type="submit" class="btn btn-primary ms-auto" name="migrate" disabled>{% trans "Migrate" %}</button>
+                </div>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>

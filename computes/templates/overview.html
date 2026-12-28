@@ -1,0 +1,226 @@
+{% extends "computes/host_base.html" %}
+{% load i18n %}
+{% load common_tags %}
+{% load static %}
+{% load bootstrap_icons %}
+{% load operations %}
+{% load l10n %}
+
+{% block title %}{% trans "Overview" %} - {{ compute.name }}{% endblock %}
+
+{% block content %}
+{% include "computes/host_nav.html" with section="overview" %}
+
+{% if compute.maintenance and not compute.off_text %}
+{# ready once none of its VMs runs: the state comes from its VMs, not from a job #}
+<div class="alert alert-warning" role="status">
+    {% url 'bulk_migrate' compute.id as bulk_url %}
+    {% if not given %}
+    {% trans "Maintenance requested: the host cannot be read, so whether its VMs still run is not known." %}
+    {% elif given.active %}
+    {% blocktrans count counter=given.active %}Maintenance requested: {{ counter }} VM still runs on this host.{% plural %}Maintenance requested: {{ counter }} VMs still run on this host.{% endblocktrans %}
+    {% blocktrans %}<a href="{{ bulk_url }}">Bulk Migrate</a> moves them to the other hosts; shut down those that cannot move.{% endblocktrans %}
+    {% else %}
+    <span class="fw-semibold">{% trans "In maintenance: no VM runs on this host." %}</span>
+    {% endif %}
+    {% trans "No new VM or migration comes to it, its VMs cannot be started there, and Balance leaves it out." %}
+    {% if autostart %}
+    <div class="mt-2">{% blocktrans with vms=autostart|join:", " %}These VMs start by themselves when the host boots: {{ vms }}. Turn their autostart off before restarting the host.{% endblocktrans %}</div>
+    {% endif %}
+    {% if not bulk_running %}
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        {% if away %}<form method="post" action="{% url 'bring_back' compute.id %}">{% csrf_token %}{% submission_key %}<button type="submit" class="btn btn-sm btn-warning"{% if not connected %} disabled{% endif %}>{% blocktrans count counter=away %}End maintenance and bring {{ counter }} VM back{% plural %}End maintenance and bring {{ counter }} VMs back{% endblocktrans %}</button></form>{% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ round_url }}">{% trans "Rolling maintenance" %}</a>
+    </div>
+    {% endif %}
+    {% if bulk and not given or bulk and given.active %}
+    <div class="mt-2 small">
+        {% url 'operations:job' bulk.pk as job_url %}
+        {% if bulk_running %}
+        {% blocktrans %}Its VMs are being migrated: <a href="{{ job_url }}">see the job</a>.{% endblocktrans %}
+        {% else %}
+        {% blocktrans with state=bulk.state|state_label when=bulk.created_at|when %}Its last bulk migration, of {{ when }}: {{ state }}. <a href="{{ job_url }}">See the job</a>.{% endblocktrans %}
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if compute.patch_state %}{% include "patches/card.html" with state=compute.patch_state %}{% endif %}
+{% if lost_copies %}<div class="alert alert-warning">{% blocktrans count counter=lost_copies %}{{ counter }} VM was started on another host while this one was away. Its old copy is still here.{% plural %}{{ counter }} VMs were started on another host while this one was away. Their old copies are still here.{% endblocktrans %} <a class="btn btn-sm btn-warning ms-2" href="{% url 'host_failure' compute.id %}" data-own-panel="{% trans 'Host' %}">{% trans "Remove the old copies" %}</a></div>{% endif %}
+{% if not connected and compute.off_since %}<div class="alert alert-info"><strong>{{ compute.off_text }}.</strong> {% blocktrans with when=compute.off_since|when %}Switched off from the panel {{ when }}.{% endblocktrans %} <a class="btn btn-sm btn-primary ms-2" href="{% url 'host_power' compute.id %}" data-own-panel="{% trans 'Host' %}" data-panel-size="small">{% trans "Power" %}</a></div>
+{% elif not connected and lost_since and request.user.is_superuser %}<div class="mb-3"><a class="btn btn-outline-danger" href="{% url 'host_failure' compute.id %}" data-own-panel="{% trans 'Host' %}">{% trans "Start its VMs on another host" %}</a></div>{% endif %}
+{% if not connected and not compute.off_text %}
+<div class="alert alert-{% if compute.slow %}info{% else %}warning{% endif %}" role="alert">
+    <div class="mb-2">{% if compute.slow %}{% include "computes/slow.html" %}{% else %}{% trans "The panel cannot reach this host, so its VMs, capacity and load are not shown:" %} {{ compute.connection_error }}{% endif %}</div>
+    <a class="btn btn-sm btn-warning" href="{% url 'overview' compute.id %}">{% bs_icon 'arrow-clockwise' %} {% trans "Try again" %}</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'compute_update' compute.id %}" data-vm-panel="{% trans "Edit connection" %}" data-panel-name="{{ compute.name }}">{% trans "Edit connection" %}</a>
+</div>
+{% else %}
+
+{% if read_error %}
+<div class="alert alert-warning" role="alert">{% trans "The host's details could not be read:" %} {{ read_error }}</div>
+{% endif %}
+
+<div class="host-page">
+{% if given %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'server' %} {% trans "VMs" %}</div>
+            <div class="card-body">
+            <div class="fs-4 lh-sm">{{ given.vm_count }}</div>
+            <div class="small text-body-secondary">
+                {% blocktrans with running=given.vms.running shutoff=given.vms.shutoff %}{{ running }} running, {{ shutoff }} shut off{% endblocktrans %}{% if given.vms.paused %}, {% blocktrans with paused=given.vms.paused %}{{ paused }} paused{% endblocktrans %}{% endif %}{% if given.vms.other %}, {% blocktrans with other=given.vms.other %}{{ other }} other{% endblocktrans %}{% endif %}
+            </div>
+            <a class="small" href="{% url 'instances' compute.id %}">{% trans "Virtual machines" %} &rarr;</a>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'cpu' %} {% trans "vCPUs" %}</div>
+            <div class="card-body">
+            {% include "computes/capacity_vcpus.html" %}
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'memory' %} {% trans "Memory" %}</div>
+            <div class="card-body">
+            {% include "computes/capacity_memory.html" %}
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'device-hdd' %} {% trans "Storage" %}</div>
+            <div class="card-body">
+            {% include "computes/capacity_storage.html" %}
+            <a class="small" href="{% url 'storages' compute.id %}">{% trans "Storage" %} &rarr;</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="text-body-secondary mb-4">{% trans "The capacity could not be read." %}</div>
+{% endif %}
+
+{# the load is read on its own: shown also when the details could not be #}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between">
+                <span>{% bs_icon 'speedometer2' %} {% trans "CPU in use" %}</span> <span id="cpu_now" class="fw-semibold">&ndash;</span>
+            </div>
+            <div class="card-body">
+            <div class="chart position-relative"><canvas id="cpuChart" role="img" aria-label="{% trans "CPU in use, recent readings" %}"></canvas></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between">
+                <span>{% bs_icon 'memory' %} {% trans "Memory in use" %}</span> <span id="mem_now" class="fw-semibold">&ndash;</span>
+            </div>
+            <div class="card-body">
+            <div class="chart position-relative"><canvas id="memChart" role="img" aria-label="{% trans "Memory in use, recent readings" %}"></canvas></div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="small text-body-secondary mt-2 mb-4">
+    {% trans "The last hour, with a reading every 5 seconds while this page is open. Memory in use leaves out the host's buffers and cache." %}
+    {{ load|json_script:"host-load" }}
+    <span id="graph_state" data-memory="{{ host.memory|default:0|unlocalize }}" data-url="{% url 'compute_graph' compute.id %}" data-average-over="{% trans "average over" %}" data-usage="{% trans "Usage" context "chart" %}" data-updated="{% trans "Updated at %(time)s." %}"
+        data-never="{% trans "The host has not given a reading yet. The panel asks again every 5 seconds." %}" data-stale="{% trans "Not updated since %(time)s: the host did not answer." %}">{% trans "Waiting for the first reading." %}</span>
+</div>
+
+{% if host %}
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'cpu' %} {% trans "Hardware" %}</div>
+            <ul class="list-group list-group-flush">
+                {% if host.processor and host.processor != "Unknown" %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Processor" %}</span>
+                    <span class="text-end text-break">{{ host.processor }}</span>
+                </li>{% endif %}
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Architecture" %}</span>
+                    <span class="text-end text-break">{{ host.arch }}</span>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Logical CPUs" %}</span>
+                    <span class="text-end text-break"><span>{{ host.topology.cpus }}</span></span>
+                </li>
+                {% if host.topology.cores %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Physical cores" %}</span>
+                    <span class="text-end text-break"><span>{{ host.topology.cores }}</span></span>
+                </li>{% endif %}
+                {% if host.topology.sockets %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Sockets" %}</span>
+                    <span class="text-end text-break"><span>{{ host.topology.sockets }}</span></span>
+                </li>{% endif %}
+                {% if host.topology.nodes %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "NUMA nodes" %}</span>
+                    <span class="text-end text-break"><span>{{ host.topology.nodes }}</span></span>
+                </li>{% endif %}
+                {% if host.ghz %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Clock" %}</span>
+                    <span class="text-end text-break">{{ host.ghz }} GHz</span>
+                </li>{% endif %}
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Memory" %}</span>
+                    <span class="text-end text-break"><span>{{ host.memory|binary_size }}</span></span>
+                </li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">{% bs_icon 'layers' %} {% trans "Software and connection" %}</div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Hostname" %}</span>
+                    <span class="text-end text-break">{{ host.hostname }}</span>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{{ host.hypervisor }}</span>
+                    <span class="text-end text-break">{{ host.hypervisor_version }}</span>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">libvirt</span>
+                    <span class="text-end text-break">{{ host.libvirt_version }}</span>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Guest architectures" %}</span>
+                    <span class="text-end text-break">{% for arch, types in host.guest_archs.items %}<span class="badge text-bg-light border ms-1">{{ arch }} <span class="fw-normal text-body-secondary">{{ types|join:" · " }}</span></span>{% endfor %}</span>
+                </li>
+                {% if host.emulator %}<li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Emulator" %}</span>
+                    <span class="text-end text-break"><code>{{ host.emulator }}</code></span>
+                </li>{% endif %}
+                <li class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+                    <span class="text-body-secondary">{% trans "Connection" %}</span>
+                    <span class="text-end text-break"><code>{{ host.uri }}</code></span>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block script %}
+{% if connected %}
+<script src="{% static "js/chart.umd.min.js" %}"></script>
+<script src="{% static "js/charts.js" %}"></script>
+<script src="{% static "js/poll.js" %}"></script>
+<script src="{% static 'js/host_graphs.js' %}"></script>
+{% if keeps_room %}<script src="{% static 'js/room_left.js' %}"></script>{% endif %}
+{% endif %}
+{% endblock %}

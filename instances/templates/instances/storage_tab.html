@@ -1,0 +1,30 @@
+{% load i18n %}
+{% load common_tags %}
+{% load bootstrap_icons %}
+{% load vm_states %}
+<div class="tab-pane" id="resizevm_disk" role="tabpanel" aria-labelledby="resizevm_disk-tab">
+    <div class="card"><div class="card-body">
+        {% if request.user.is_superuser and show_settings %}{% include 'instances/disk_devices.html' with merged=True %}
+        {% else %}
+        <div class="d-flex align-items-center gap-3 mb-2">
+            <h2 class="h6 mb-0">{% trans "Disks" %}</h2>
+            {% if can_own_hardware %}<a href="#own-hardware" class="small">{% trans "Disks and network cards" %}</a>{% endif %}
+        </div>
+        <div class="list-group">
+            {% for disk in instance.disks %}
+            <div class="list-group-item">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <strong>{{ disk.dev }}</strong>
+                    {% if disk.storage is None %}<span class="small text-danger">{% trans "Error getting disk info" %}</span>
+                    {% else %}<span class="small text-body-secondary me-auto">{{ disk.size|binary_size }}{% if disk.format %} · {{ disk.format }}{% endif %}</span>
+                    {% include 'instances/grow_button.html' %}{% endif %}
+                </div>
+                {% if disk.storage is not None %}{% include 'instances/grow_disk.html' %}{% endif %}
+            </div>
+            {% empty %}<p class="small text-body-secondary mb-0">{% trans "The VM has no disk." %}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% include "instances/guest_file_systems.html" %}
+    </div></div>
+</div>

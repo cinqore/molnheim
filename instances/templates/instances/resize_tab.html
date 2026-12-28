@@ -1,0 +1,75 @@
+{% load i18n %}
+{% load common_tags %}
+{% load bootstrap_icons %}
+{% load vm_states %}
+<div class="tab-pane" id="resize" role="tabpanel">
+    {# each resource on its own tab: how much the VM has now within its maximum, and the form that changes it #}
+    <div class="card">
+        <div class="card-header bg-transparent pb-0">
+            <ul class="nav nav-underline small" role="tablist" aria-label="{% trans "Resources" %}">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="resizevm_cpu-tab" data-bs-toggle="tab" data-bs-target="#resizevm_cpu" type="button" role="tab" aria-controls="resizevm_cpu" aria-selected="true">{% trans "CPU" %}</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="resizevm_mem-tab" data-bs-toggle="tab" data-bs-target="#resizevm_mem" type="button" role="tab" aria-controls="resizevm_mem" aria-selected="false">{% trans "Memory" %}</button>
+                </li>
+                {% if can_see_details and not instance.is_template %}
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="graphics-tab" data-bs-toggle="tab" data-bs-target="#graphics" type="button" role="tab" aria-controls="graphics" aria-selected="false">{% trans "Performance" %}</button>
+                </li>
+                {% endif %}
+            </ul>
+        </div>
+        <div class="tab-content card-body">
+            <div class="tab-pane active" id="resizevm_cpu" role="tabpanel" aria-labelledby="resizevm_cpu-tab">
+                {# one cell per vCPU up to the maximum, filled when on; a running VM's hot-pluggable ones turn on and off here #}
+                {% with toggles=request.user.is_superuser %}
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap gap-1" role="group" aria-label="{% trans "vCPUs" %}">
+                        {% for cell in instance.vcpu_cells %}
+                        {% if toggles and instance.status != 5 and instance.vcpus and not cell.fixed %}
+                        <form action="{% url 'instances:set_vcpu' instance.id %}" method="post">{% csrf_token %}
+                            <input type="hidden" name="id" value="{{ cell.id }}">
+                            {% if cell.on %}
+                            <button type="submit" class="vcpu-cell on" name="set_vcpu" value="False"{% if instance.status == 3 %} disabled{% endif %}>{{ cell.id }}<span class="visually-hidden"> {% trans "on, turn off" %}</span></button>
+                            {% else %}
+                            <button type="submit" class="vcpu-cell" name="set_vcpu" value="True">{{ cell.id }}<span class="visually-hidden"> {% trans "off, turn on" %}</span></button>
+                            {% endif %}
+                        </form>
+                        {% else %}
+                        <span class="vcpu-cell{% if cell.on %} on{% endif %}">{{ cell.id }}<span class="visually-hidden"> {% if cell.on %}{% trans "on" %}{% else %}{% trans "off" %}{% endif %}</span></span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    <span class="small">{% blocktrans with cur=instance.cur_vcpu max=instance.vcpu %}{{ cur }} on, up to {{ max }}{% endblocktrans %}</span>
+                    <span class="small ms-auto text-body-secondary">{% blocktrans with count=vcpu_host %}Host: {{ count }} logical CPUs{% endblocktrans %}</span>
+                </div>
+                {% if toggles and instance.status != 5 and instance.vcpus %}
+                <p class="small text-body-secondary mt-n2 mb-3">{% trans "Click a vCPU to turn it on or off now; the next start keeps it so." %}{% if instance.status == 3 %} {% trans "A paused VM cannot let one go: resume it to turn vCPUs off." %}{% endif %}</p>
+                {% endif %}
+                {% endwith %}
+                {% include 'instances/resize_cpu.html' with prefix='' %}
+                {% if request.user.is_superuser %}
+                <form class="mt-3" action="{% url 'instances:set_vcpu_hotplug' instance.id %}" method="post" data-save-changed>{% csrf_token %}
+                    <input type="hidden" name="vcpu_hotplug" value="{% if instance.config_vcpu_hotplug %}False{% else %}True{% endif %}">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="vcpu_hotplug" aria-describedby="vcpu-hotplug-help"{% if instance.config_vcpu_hotplug %} checked{% endif %}{% if instance.status != 5 %} disabled{% endif %}>
+                        <label class="form-check-label" for="vcpu_hotplug">{% trans "vCPU hot plug" %}</label>
+                    </div>
+                    <p class="small text-body-secondary mb-0" id="vcpu-hotplug-help">{% trans "Lets vCPUs up to the maximum be turned on and off while the VM runs." %}{% if instance.status != 5 %} {% trans "Shut the VM down to change this." %}{% endif %}</p>
+                    <button type="submit" class="btn btn-sm btn-primary mt-2"{% if instance.status != 5 %} disabled{% endif %}>{% trans "Save" %}</button>
+                </form>
+                {% endif %}
+            </div>
+            <div class="tab-pane" id="resizevm_mem" role="tabpanel" aria-labelledby="resizevm_mem-tab">
+                <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-3">
+                    <div class="memory-bar" aria-hidden="true"><div class="memory-bar-now" style="width: {% widthratio instance.cur_memory instance.memory 100 %}%"></div></div>
+                    <span class="small">{% blocktrans with cur=instance.cur_memory|mib_size max=instance.memory|mib_size %}{{ cur }} of {{ max }}{% endblocktrans %}</span>
+                    <span class="small ms-auto text-body-secondary">{% blocktrans with total=memory_host|binary_size %}Host: {{ total }}{% endblocktrans %}</span>
+                </div>
+                {% include 'instances/resize_memory.html' with prefix='' %}
+            </div>
+            {% if can_see_details and not instance.is_template %}{% include 'instances/stats_tab.html' %}{% endif %}
+        </div>
+    </div>
+</div>

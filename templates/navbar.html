@@ -1,0 +1,96 @@
+{# Modified for Molnheim. #}{% load i18n %}
+{% load static %}
+{% load bootstrap_icons %}
+{% load common_tags %}
+{% load operations %}
+<nav class="navbar sticky-top navbar-expand-xl navbar-dark molnheim-nav mb-4" aria-label="{% trans 'Menu' %}">
+  <div class="container">
+    <a class="navbar-brand" href="{% url 'index' %}">
+      <img class="nav-ship" src="{% static 'brand/ship-dark.svg' %}" width="34" height="23" alt="Molnheim">
+      <img class="molnheim-nav-logo" src="{% static 'brand/logo-dark.svg' %}" width="145" height="26" alt="Molnheim">
+    </a>
+    <button type="button" id="nav-layout" class="btn btn-sm text-white" aria-label="{% trans 'Sidebar' %}" title="{% trans 'Sidebar' %}" aria-pressed="true" hidden><i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i></button>
+    <button id="nav-icons" type="button" class="btn btn-sm text-white" aria-label="{% trans 'Icons only' %}" title="{% trans 'Icons only' %}" aria-pressed="false" hidden><i class="bi bi-chevron-bar-left"></i></button>
+    <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar" aria-expanded="false" aria-label="{% trans 'Menu' %}">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbar">
+      <ul class="navbar-nav">
+        <li class="nav-item">
+          <button type="button" class="nav-link" id="command-open" title="{% trans 'Search' %}" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"><i class="bi bi-search"></i><span>{% trans "Search" %} <kbd aria-hidden="true">Ctrl K</kbd></span></button>
+        </li>
+        {% view_active request 'index' as dash %}
+        <li class="nav-item">
+          <a class="nav-link {{ dash }}" href="{% url 'index' %}" aria-label="{% trans 'Dashboard' %}" title="{% trans 'Dashboard' %}"{% if dash %} aria-current="page"{% endif %}><i class="bi bi-speedometer2"></i><span class="dashboard-label">{% trans "Dashboard" %}</span></a>
+        </li>
+        {% if request.user.is_superuser %}
+        {% class_active request '^/(instances/(?!cloud-init|snapshots/schedules)|computes|inventory/hosts/)' as here %}
+        {% in_backups request as backups %}{% if backups and not active_cluster %}{% firstof "" as here %}{% endif %}
+        {% if active_cluster and request.resolver_match.view_name == 'vmbackups:index' %}{% view_active request 'vmbackups:index' as here %}{% endif %}
+        {% view_active request 'storage_pools' as cluster_storage %}
+        <li class="nav-item">
+          <a class="nav-link {{ here }} {{ cluster_storage }}" href="{% url 'computes' %}?inventory=1"{% if here or cluster_storage %} aria-current="page"{% endif %}>{% bs_icon 'pc-display' %} <span>{% trans "Infrastructure" %}</span></a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if backups and not here %} active{% endif %}" href="{% url 'vmbackups:index' %}" title="{% trans 'Backups' %}"{% if backups and not here %} aria-current="page"{% endif %}><i class="bi bi-archive" aria-hidden="true"></i> <span class="nav-label">{% trans "Backups" %}</span></a>
+        </li>
+        {% else %}
+        {% class_active request '^/instances/(?!flavor)' as here %}
+        <li class="nav-item">
+          <a class="nav-link {{ here }}" href="{% url 'instances:index' %}"{% if here %} aria-current="page"{% endif %}>{% bs_icon 'pc-display-horizontal' %} <span>{% trans "Virtual machines" %}</span></a>
+        </li>
+        {% endif %}
+        {% class_active request '^/jobs' as here %}
+        {% nav_job_counts request.user as counts %}
+        <li class="nav-item">
+          <a class="nav-link {{ here }}" href="{% url 'operations:jobs' %}" title="{% trans 'Jobs' %}"{% if here %} aria-current="page"{% endif %}>
+            {% bs_icon 'list-task' %} <span class="nav-label">{% trans "Jobs" %}</span>
+            <span class="badge rounded-pill nav-count" data-count="running" title="{% trans 'Active jobs' %}" {% if not counts.running %}hidden{% endif %}><span aria-hidden="true">{{ counts.running }}</span><span class="visually-hidden">{% trans "Active jobs" %} {{ counts.running }}</span></span>
+            <span class="badge rounded-pill nav-count" data-count="failed" title="{% trans 'Failed jobs' %}" {% if not counts.failed %}hidden{% endif %}><span aria-hidden="true">{{ counts.failed }}</span><span class="visually-hidden">{% trans "Failed jobs" %} {{ counts.failed }}</span></span>
+          </a>
+        </li>
+        {% if request.user.is_superuser %}
+        <li class="nav-item">
+          {% with page=request.resolver_match.url_name %}
+          <a title="{% trans 'Health' %}" class="nav-link{% if page == 'attention' or page == 'tuning' or page == 'forecast' or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} active{% endif %}" href="{% url 'attention' %}"{% if page == 'attention' or page == 'tuning' or page == 'forecast' or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} aria-current="page"{% endif %}><i class="bi bi-heart-pulse" aria-hidden="true"></i> <span class="nav-label">{% trans "Health" %}</span>
+            <span class="badge rounded-pill nav-count" data-count="alarms" title="{% trans 'New host alarms' %}" hidden><span aria-hidden="true"></span><span class="visually-hidden"></span></span></a>
+          {% endwith %}
+        </li>
+        {% endif %}
+      </ul>
+      <ul class="navbar-nav ms-auto nav-tools">
+        <li class="nav-item">
+          <button type="button" class="nav-link" aria-label="{% trans 'Activity' %}" title="{% trans 'Active jobs and alarms' %}" aria-controls="work-jobs" aria-haspopup="dialog"><i class="bi bi-bell"></i><span class="nav-label">{% trans "Activity" %}</span>
+            {% if not request.user.is_superuser %}<span class="badge rounded-pill nav-count" data-count="alarms" title="{% trans 'Alarms' %}" hidden><span aria-hidden="true"></span><span class="visually-hidden"></span></span>{% endif %}
+          </button>
+        </li>
+        {% administration_groups request as administration %}
+        {% if administration %}
+        {% administration_section request as section %}
+        <li class="nav-item">
+          <a class="nav-link{% if section %} active{% endif %}" id="administration" aria-label="{% trans 'Administration' %}" href="{{ administration.0.1.0.url }}" title="{% trans 'Administration' %}"{% if section %} aria-current="page"{% else %} data-admin-panel aria-haspopup="dialog"{% endif %}>
+            {% bs_icon 'wrench-adjustable' %} <span class="nav-label">{% trans "Administration" %}</span>
+          </a>
+        </li>
+        {% endif %}
+        <li class="nav-item">
+          <a class="nav-link {% view_active request 'api_docs' %}" href="{% url 'api_docs' %}" title="API" aria-label="API"><i class="bi bi-code-slash"></i> <span>API</span></a>
+        </li>
+        {% class_active request '^/accounts' as here %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle {{ here }}" href="#" id="navbarUserDropdown" title="{% trans 'Profile' %}" aria-label="{% trans 'Profile' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            {% bs_icon 'person-square' %} <span class="nav-username">{{ request.user.username }}</span>
+          </a>
+          <div class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarUserDropdown">
+            <a title="{% trans 'Edit profile' %}" class="dropdown-item {% view_active request 'accounts:profile' %}" href="{% url 'accounts:profile' %}"{% if request.resolver_match.view_name != 'accounts:profile' %} data-own-panel="{% trans 'Profile' %}"{% endif %}>{% bs_icon 'person-vcard' %} <span class="profile-label">{% trans "Edit profile" %}</span><span class="profile-user text-break" aria-hidden="true">{{ request.user.username }}</span></a>
+            <div class="dropdown-divider"></div>
+            <form method="post" action="{% url 'accounts:logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item" title="{% trans 'Log out' %}">{% bs_icon 'power' %} <span>{% trans "Log out" %}</span></button>
+            </form>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>

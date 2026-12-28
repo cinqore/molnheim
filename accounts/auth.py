@@ -1,0 +1,39 @@
+"""API token authentication: knox's, noting when each token was last used."""
+
+from datetime import timedelta
+
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+from drf_spectacular.contrib.knox_auth_token import KnoxTokenScheme
+from knox.auth import TokenAuthentication as KnoxTokenAuthentication
+from rest_framework import exceptions
+
+from accounts.gate import API_TEXT, barred
+
+# a token's last use is written at most once a minute, not on every request
+LAST_USED_EVERY = timedelta(minutes=1)
+
+
+class TokenAuthentication(KnoxTokenAuthentication):
+    def authenticate(self, request):
+        result = self._bearer(request) or super().authenticate(request)
+        if result and result[1].https_only and not request.is_secure():
+            raise exceptions.AuthenticationFailed(_("HTTPS required."))
+        return result
+
+    def _bearer(self, request):
+        return None  # molnheim.metrics reads Prometheus' header
+
+    def validate_user(self, auth_token):
+        user, token = super().validate_user(auth_token)
+        if why := barred(user):  # as the pages do (accounts.middleware)
+            raise exceptions.AuthenticationFailed(API_TEXT[why])
+        now = timezone.now()
+        if token.last_used is None or now - token.last_used >= LAST_USED_EVERY:
+            type(token).objects.filter(pk=token.pk).update(last_used=now)
+        return user, token
+
+
+class TokenScheme(KnoxTokenScheme):
+    """The API schema's description of these tokens, as of knox's."""
+    target_class = "accounts.auth.TokenAuthentication"

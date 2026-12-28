@@ -1,0 +1,93 @@
+# Modified for Molnheim.
+# What the image does not need. Runtime data and secrets of a used checkout
+# must never enter it (CI plants sentinels to check).
+
+# runtime data, secrets and local settings
+data
+backups
+**/*.sqlite3*
+**/*.log
+**/*.log.*
+**/*.bak
+**/*~
+**/*.swp
+**/*.swo
+**/console/cert.pem*
+**/dhcpd.*
+# a settings.py older versions had Docker users mount from next to the compose file
+/settings.py
+**/staticfiles
+
+# virtualenvs, caches and editor files
+**/venv*
+**/.venv*
+**/env*
+# Keep source files whose names also start with env.
+!molnheim/environment.py
+!static/icon_cache/envelope-open_None_None_None.svg
+**/.env*
+**/__pycache__
+**/*.py[cod]
+**/.ruff_cache
+**/.pytest_cache
+**/.coverage*
+**/htmlcov
+**/.idea
+**/.vscode
+**/.DS_Store
+**/.vagrant
+
+# Repository, documentation and development files
+.git
+.gitignore
+.github
+.hadolint.yaml
+.dockerignore
+Dockerfile
+docker-compose*.yml
+compose.image.yml
+pyproject.toml
+*.md
+doc
+dev
+install.sh
+rehearse-update.sh
+
+# Inputs to the Linux test stage, excluded from the runtime COPY.
+!docker-compose.yml
+!pyproject.toml
+!dev/requirements.txt
+!dev/scss/**
+
+# Private Docker bind mounts
+/ssh/
+/certificates/
+
+# Local configuration copied into the data volume
+/local_settings.py
+
+# Host utilities and browser tests do not run inside the panel.
+conf/systemd
+conf/molnheim-offsite.sh
+conf/docker/install.sh
+/static/brand/*.png
+
+# Offline installation files and imported images never enter the panel.
+deploy
+**/*.tar
+**/*.tar.gz
+# Only the static kit inputs used by the installer tests.
+!deploy/offline/install.sh
+!deploy/offline/update.sh
+!deploy/offline/docker-compose.yml
+!deploy/offline/.env.example
+!dev/test-offline-install.sh
+
+/bundle/
+
+/config/
+/storage/
+/runtime-logs/
+/secrets/
+# the website, which runs on its own
+/public-web/

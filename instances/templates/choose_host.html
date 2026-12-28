@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% load i18n common_tags bootstrap_icons static %}
+{% block title %}{% trans "New virtual machine" %}{% endblock %}
+{% block page_heading %}{% trans "New virtual machine" %}{% endblock %}
+{% block body_attrs %} data-steps{% endblock %}
+{% block content %}
+{% include "create_steps.html" with step=1 %}
+{% if not request.GET.group %}<nav class="d-flex flex-wrap gap-2 mb-3">
+{% for c in clusters %}<a class="btn btn-sm {% if c == cluster %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="?new=1&amp;site={{ c.datacenter|urlencode }}&amp;customer={{ c.customer|urlencode }}&amp;cluster={{ c.name|urlencode }}">{{ c }}</a>{% endfor %}
+{% if cluster %}<a class="btn btn-sm btn-link" href="{% url 'placement' %}?manage={{ cluster.pk }}"{% if request.in_panel %} target="_top"{% endif %}>{{ cluster.get_placement_rule_display }} · {% trans "Settings" %}</a>{% endif %}
+</nav>{% endif %}
+{% if rules %}<form method="get" data-filter-form class="d-flex flex-wrap gap-2 align-items-center mb-3">
+{% for key, value in request.GET.items %}{% if key != "apart" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+<label for="apart">{% trans "Placement rule" %}</label>
+<select class="form-select form-select-sm w-auto" name="apart" id="apart"><option value="">—</option>{% for r in rules %}<option value="{{ r.pk }}"{% if r == rule %} selected{% endif %}>{{ r.name }} · {{ r.get_kind_display }}</option>{% endfor %}</select>
+<noscript><button class="btn btn-sm btn-primary">{% trans "Apply" %}</button></noscript></form>{% endif %}
+<form id="AddInstance">
+                <div class="text-body-secondary mb-3">{% trans "Choose the host the VM runs on." %}</div>
+                <div class="list-group">
+                    {% for compute in reachable_computes %}
+                    {% if compute.maintenance %}
+                    <div class="list-group-item py-3" aria-disabled="true">
+                        <span class="fw-semibold text-body-secondary">{{ compute.name }}</span>
+                        <span class="badge text-bg-warning ms-2">{% trans "Maintenance" %}</span>{# requested or ready: no new VM comes either way #}
+                        <div class="small text-body-secondary">{% trans "No new VM comes to a host in maintenance." %}</div>
+                    </div>
+                    {% else %}
+                    <label class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3"><input type="radio" class="form-check-input flex-shrink-0 m-0" name="host" {% if preferred == compute.pk or reachable_computes|length == 1 %}checked{% endif %} required value="{% url 'instances:create_instance_select_type' compute.id %}?{% if request.GET.group %}group={{ request.GET.group|urlencode }}&amp;cluster_id={{ cluster.pk|urlencode }}&amp;{% endif %}{% if rule %}apart={{ rule.pk }}{% endif %}">
+                        <div class="row g-2 align-items-center flex-grow-1">
+                            <div class="col-12 col-md-3 fw-semibold">{{ compute.name }}{% if preferred == compute.pk %} <span class="badge text-bg-success">{% trans "Recommended" %}</span>{% endif %}{% if compute.pk in recovery %} <span class="badge text-bg-secondary">{% trans "DR site" %}</span>{% elif compute.pk in waiting %} <span class="badge text-bg-secondary">{% trans "Stands by" %}</span>{% endif %}{% if compute.pk in taken %} <span class="badge text-bg-warning">{% trans "Not what the rule wants" %}</span>{% endif %}</div>
+                            <div class="col-6 col-md-4">
+                                <div class="small text-body-secondary">{% trans "Logical CPUs" %} · {{ compute.cpu_count }}</div>
+                                <div class="cpu-usage d-flex align-items-center gap-2" data-url="{% url 'compute_graph' compute.id %}">
+                                    <div class="progress flex-grow-1" role="progressbar" aria-label="{% blocktrans with name=compute.name %}CPU usage of {{ name }}{% endblocktrans %}"
+                                         aria-valuemin="0" aria-valuemax="100">
+                                        <div class="progress-bar" style="width: 0%"></div>
+                                    </div>
+                                    <small class="cpu-usage-value"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <div class="small text-body-secondary">{% trans "Memory" %} · {{ compute.ram_size|binary_size }}</div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" role="progressbar" aria-label="{% blocktrans with name=compute.name %}Memory usage of {{ name }}{% endblocktrans %}"
+                                         aria-valuenow="{{ compute.ram_usage }}" aria-valuemin="0" aria-valuemax="100">
+                                        <div class="progress-bar" style="width: {{ compute.ram_usage }}%"></div>
+                                    </div>
+                                    <small>{{ compute.ram_usage|percent }}</small>
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-md-8 offset-md-3 small text-body-secondary compute-capacity" data-url="{% url 'compute_capacity' compute.id %}"></div>
+                        </div>
+                    </label>
+                    {% endif %}
+                    {% empty %}
+                    {% url 'computes' as computes_url %}
+                    {% if computes %}
+                    <p>{% blocktrans %}No host can be reached: see the <a href="{{ computes_url }}">Hosts</a> page.{% endblocktrans %}</p>
+                    {% else %}
+                    <p>{% blocktrans %}There is no host yet: add the first one on the <a href="{{ computes_url }}">Hosts</a> page.{% endblocktrans %}</p>
+                    {% endif %}
+                    {% endfor %}
+</div>
+<div class="steps-foot mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a>
+<button class="btn btn-primary" {% if not preferred and not reachable_computes|length == 1 %}disabled{% endif %}>{% trans "Next" %} {% bs_icon 'chevron-right' %}</button></div>
+</form>
+{% endblock %}
+{% block script %}<script src="{% static 'js/filter_form.js' %}"></script><script src="{% static 'js/new_vm_dialog.js' %}"></script>{% endblock %}

@@ -1,0 +1,104 @@
+{% load i18n %}
+{% load common_tags %}
+{# the Migrate tab for the chosen destination: the networks the VM needs there, and where each disk goes; data-refused keeps the form from being sent #}
+<section data-migration-check class="mb-3">
+<h3 class="h6">{% trans "Destination compatibility" %}</h3>
+{% if error %}
+<div class="alert alert-danger mb-0" data-refused>{% blocktrans %}Migration check failed: {{ error }}{% endblocktrans %}</div>
+{% else %}
+{% if apart %}<div class="alert alert-warning">{% blocktrans with names=apart|join:", " %}A rule keeps this VM on another host than {{ names }}, which this destination runs.{% endblocktrans %}</div>{% endif %}
+<div class="d-flex flex-wrap gap-2 align-items-center">
+    <strong class="small">{% trans "Machine" %}</strong>
+    {% if machine_checked %}<span class="badge text-bg-success">{% trans "Supported" %}</span>
+    {% else %}<span class="badge text-bg-warning">{% trans "Not confirmed" %}</span>{% endif %}
+    {% for emulator, arch, machine, domain_type in platforms %}<span class="small text-break">{{ arch|default:"—" }} · {{ machine|default:"—" }} · {{ emulator|default:"—" }}</span>{% endfor %}
+</div>
+<div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+    <strong class="small">CPU</strong>
+    {% if cpu_checked %}<span class="badge text-bg-success">{% trans "Compatible" %}</span>
+    {% else %}<span class="badge text-bg-warning">{% trans "Not confirmed" %}</span>{% endif %}
+    <span class="small text-break">{{ cpu_model|default:cpu_mode|default:"—" }}</span>
+    {% if required_features %}<details class="small w-100 text-break"><summary>{% trans "Required CPU features" %} ({{ required_features|length }})</summary>{{ required_features|join:", " }}</details>{% endif %}
+</div>
+{% if not cpu_checked %}<p class="form-text mb-0">{% trans "Check the CPU model and required features on the destination before moving this VM." %}</p>{% endif %}
+{% endif %}
+</section>
+{% if not error %}
+{% if interfaces_unknown %}<p class="text-warning-emphasis">{% trans "Destination interfaces could not be verified." %}</p>{% endif %}
+{% if network_warnings or missing_devices or devices %}
+<section class="mb-3">
+<h3 class="h6 mb-2"><i class="bi bi-diagram-2" aria-hidden="true"></i> {% trans "Network" %}</h3>
+{% for name, source, target in network_warnings %}
+<div class="alert alert-warning">{% blocktrans %}Network {{ name }} uses {{ source }} here and {{ target }} on the destination. Confirm both reach the same network.{% endblocktrans %}</div>
+{% endfor %}
+{% for name in missing_devices %}
+<div class="alert alert-danger" data-refused>{% blocktrans %}The destination has no interface {{ name }}, which the VM's network uses. Create it there first, or the migration fails.{% endblocktrans %}</div>
+{% endfor %}
+{% for name in devices %}
+<p class="small text-body-secondary mb-0">{% blocktrans %}The VM is connected to the host's {{ name }}. Check that {{ name }} on the destination reaches the same network.{% endblocktrans %}</p>
+{% endfor %}
+</section>
+{% endif %}
+<section>
+<h3 class="h6 mb-2"><i class="bi bi-device-hdd" aria-hidden="true"></i> {% trans "Storage" %}</h3>
+{% for dev, volume in missing_volumes %}
+<div class="alert alert-warning text-break" data-refused>
+    <strong>{{ dev }} · {{ volume }}</strong>
+    {% trans "The destination cannot use this volume. Check shared storage. To copy an eligible file instead, use its absolute path in the VM definition." %}
+</div>
+{% endfor %}
+{% if not disks and not pending %}
+{% if not missing_volumes %}
+<p class="small text-body-secondary mb-0">{% trans "No disks will be copied. Verify that the destination host can access the existing storage." %}</p>
+{% endif %}
+{% else %}
+{% for disk in disks %}
+<div{% if not forloop.first %} class="border-top pt-3 mt-3"{% endif %}>
+    <p class="mb-0"><strong>{{ disk.target }}</strong> <span class="text-body-secondary">{{ disk.capacity|binary_size }}</span></p>
+    <p class="small text-body-secondary text-break mb-2">{{ disk.path }}</p>
+    {% if disk.shared or not disk.refusal and disk.free_pools %}
+    <label class="form-label small" for="pool-{{ disk.target }}">{% trans "On the destination" %}</label>
+    <select name="pool-{{ disk.target }}" id="pool-{{ disk.target }}" class="form-select">
+        {% if disk.shared %}<option value="" selected>{% trans "Stays on shared storage" %}</option>{% endif %}
+        {% if not disk.refusal %}
+        {% for pool in pools %}
+        {% if pool.name in disk.free_pools %}
+        <option value="{{ pool.name }}"{% if not disk.shared and pool.name == disk.default %} selected{% endif %}>{% blocktrans with name=pool.name free=pool.free|binary_size %}Copy to {{ name }} ({{ free }} free){% endblocktrans %}</option>
+        {% else %}
+        <option value="{{ pool.name }}" disabled>{% blocktrans with name=pool.name %}{{ name }} has a file of this name{% endblocktrans %}</option>
+        {% endif %}
+        {% endfor %}
+        {% endif %}
+    </select>
+    {% if disk.same_name %}<div class="form-text">{% trans "Another disk of the VM has this file name: copy them to different pools." %}</div>{% endif %}
+    {% elif disk.refusal %}
+    {% trans disk.refusal as reason %}
+    <p class="small text-danger mb-0" data-refused>{% blocktrans %}Cannot be copied: {{ reason }}{% endblocktrans %}</p>
+    {% elif pools %}
+    <p class="small text-danger mb-0" data-refused>{% trans "Every pool of the destination host has a file of this name" %}</p>
+    {% else %}
+    <p class="small text-danger mb-0" data-refused>{% trans "No pool of the destination host can take it" %}</p>
+    {% endif %}
+</div>
+{% endfor %}
+{% if pending %}
+<div class="border-top pt-3 mt-3">
+    <p class="small fw-semibold mb-1">{% trans "Disks of the next start" %}</p>
+    <p class="small text-body-secondary mb-2">{% trans "The VM gets these at its next start; the migration does not copy them." %}</p>
+    <ul class="small ps-3 mb-0">
+        {% for disk in pending %}
+        <li><strong>{{ disk.target }}</strong> <span class="text-break">{{ disk.path }}</span>:
+            {% if disk.shared %}{% trans "on storage both hosts share" %}
+            {% else %}<span class="text-danger" data-refused>{% trans "not on storage both hosts share: detach it, or move it to shared storage first" %}</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+<p class="small text-body-secondary mt-3 mb-0">
+    {% trans "A copy is made during the migration and takes as long as the disk's data needs. Disks on network storage stay where they are." %}
+    {% if shut_off %}{% trans "A shut-off VM is started paused for a copy, its CPUs never run, and is shut off on the destination." %}{% endif %}
+</p>
+{% endif %}
+</section>
+{% endif %}

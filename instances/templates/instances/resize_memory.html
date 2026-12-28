@@ -1,0 +1,16 @@
+{% load i18n common_tags %}
+                <form class="row g-2 align-items-end" action="{% url 'instances:resize_memory' instance.id %}" method="post">{% csrf_token %}
+                    <div class="col-sm-4">
+                        <label class="form-label small mb-1" for="{{ prefix }}cur_memory">{% trans "Current" %}</label>
+                        {% if instance.memory != instance.config_memory %}{% memory_field "cur_memory" instance.config_cur_memory prefix|add:"cur_memory" prefix|add:"memory-help" %}{% else %}{% memory_field "cur_memory" instance.cur_memory prefix|add:"cur_memory" prefix|add:"memory-help" %}{% endif %}
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small mb-1" for="{{ prefix }}max_memory">{% trans "Maximum" %}</label>
+                        {% memory_field "memory" instance.config_memory prefix|add:"max_memory" prefix|add:"memory-help" %}
+                    </div>
+                    <div class="col-12 col-sm-auto ms-sm-auto">
+                        <button type="submit" class="btn btn-primary resize-act" name="resizevm_mem">{% trans "Resize memory" %}</button>
+                    </div>
+                </form>
+                {% share_left instance "memory" %}
+                <p class="small text-body-secondary mt-1 mb-0" id="{{ prefix }}memory-help">{% if instance.status == 5 %}{% trans "The VM gets these at its next start." %}{% else %}{% trans "The current memory changes now, up to the maximum the VM runs with. It gets another maximum after it is shut down and started again." %}{% endif %}</p>

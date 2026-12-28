@@ -1,0 +1,12 @@
+{% extends "error.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "Access denied" %}{% endblock %}
+{% block code %}403{% endblock %}
+{% block status_classes %}text-bg-warning{% endblock %}
+{% block icon %}bi-shield-lock{% endblock %}
+{% block heading %}{% trans "Access denied" %}{% endblock %}
+
+{% block text %}
+    <p class="mb-0">{% trans "Your account does not have the permission for this page or action. Ask an administrator for it." %}</p>
+{% endblock %}

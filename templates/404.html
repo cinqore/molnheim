@@ -1,0 +1,13 @@
+{% extends "error.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "Page not found" %}{% endblock %}
+{% block code %}404{% endblock %}
+{% block status_classes %}text-bg-secondary{% endblock %}
+{% block icon %}bi-file-earmark-x{% endblock %}
+{% block heading %}{% trans "Page not found" %}{% endblock %}
+
+{% block text %}
+    <p class="mb-3">{% blocktrans with path=request_path %}Nothing was found at <code>{{ path }}</code>, or your account cannot see it.{% endblocktrans %}</p>
+    <p class="text-body-secondary mb-0">{% trans "The virtual machine or host may have been deleted, or the link is wrong." %}</p>
+{% endblock %}

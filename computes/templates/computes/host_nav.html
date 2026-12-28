@@ -1,0 +1,35 @@
+{% load i18n %}
+{% load bootstrap_icons %}
+{# The host's sections. section: the one this page belongs to; detail: the page is an item of it (a pool, a network), not the section's own page #}
+<nav class="host-nav" aria-label="{% trans "Host sections" %}">
+    <ol class="breadcrumb object-tabs flex-nowrap overflow-x-auto text-nowrap">
+        <li class="breadcrumb-item">
+            {% if section == "overview" and not detail %}<span class="fw-bold" aria-current="page">{% bs_icon 'laptop' %} {% trans "Overview" %}</span>
+            {% else %}<a href="{% url 'overview' compute.id %}"{% if section == "overview" %} class="fw-bold" aria-current="true"{% endif %}>{% bs_icon 'laptop' %} {% trans "Overview" %}</a>{% endif %}
+        </li>
+        <li class="breadcrumb-item">
+            {% if section == "instances" and not detail %}<span class="fw-bold" aria-current="page">{% bs_icon 'server' %} {% trans "Virtual machines" %}</span>
+            {% else %}<a href="{% url 'instances' compute.id %}"{% if section == "instances" %} class="fw-bold" aria-current="true"{% endif %}>{% bs_icon 'server' %} {% trans "Virtual machines" %}</a>{% endif %}
+        </li>
+        <li class="breadcrumb-item">
+            {% if section == "storages" and not detail %}<span class="fw-bold" aria-current="page">{% bs_icon 'device-hdd' %} {% trans "Storage" %}</span>
+            {% else %}<a href="{% url 'storages' compute.id %}"{% if section == "storages" %} class="fw-bold" aria-current="true"{% endif %}>{% bs_icon 'device-hdd' %} {% trans "Storage" %}</a>{% endif %}
+        </li>
+        <li class="breadcrumb-item">
+            {% if section == "networks" and not detail %}<span class="fw-bold" aria-current="page">{% bs_icon 'hdd-network' %} {% trans "Networks" %}</span>
+            {% else %}<a href="{% url 'networks' compute.id %}"{% if section == "networks" %} class="fw-bold" aria-current="true"{% endif %}>{% bs_icon 'hdd-network' %} {% trans "Networks" %}</a>{% endif %}
+        </li>
+        {# seldom needed: behind More, which has the name of the one that is open #}
+        <li class="breadcrumb-item dropdown">
+            <button type="button" class="dropdown-toggle{% if section == "interfaces" or section == "nwfilters" or section == "virtsecrets" or section == "nodedevs" %} active fw-bold{% endif %}" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">{% if section == "interfaces" %}{% bs_icon 'wifi' %} {% trans "Interfaces" %}{% elif section == "nwfilters" %}{% bs_icon 'filter' %} {% trans "Filters" %}{% elif section == "virtsecrets" %}{% bs_icon 'key' %} {% trans "Secrets" %}{% elif section == "nodedevs" %}{% bs_icon 'usb-symbol' %} {% trans "Devices" %}{% else %}{% trans "More" %}{% endif %}</button>
+            <ul class="dropdown-menu shadow">
+                <li><a class="dropdown-item" href="{% url 'interfaces' compute.id %}"{% if section == "interfaces" %} aria-current="{% if detail %}true{% else %}page{% endif %}"{% endif %}>{% bs_icon 'wifi' %} {% trans "Interfaces" %}</a></li>
+                <li><a class="dropdown-item" href="{% url 'nwfilters' compute.id %}"{% if section == "nwfilters" %} aria-current="{% if detail %}true{% else %}page{% endif %}"{% endif %}>{% bs_icon 'filter' %} {% trans "Filters" %}</a></li>
+                <li><a class="dropdown-item" href="{% url 'virtsecrets' compute.id %}"{% if section == "virtsecrets" %} aria-current="{% if detail %}true{% else %}page{% endif %}"{% endif %}>{% bs_icon 'key' %} {% trans "Secrets" %}</a></li>
+                <li><a class="dropdown-item" href="{% url 'nodedevs' compute.id %}"{% if section == "nodedevs" %} aria-current="{% if detail %}true{% else %}page{% endif %}"{% endif %}>{% bs_icon 'usb-symbol' %} {% trans "Devices" %}</a></li>
+                {% if request.user.is_superuser and not compute.read_only %}<li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="{% url 'host_failure' compute.id %}" data-own-panel="{% trans 'Host' %}"><i class="bi bi-life-preserver" aria-hidden="true"></i> {% trans "If this host fails" %}</a></li>{% endif %}
+            </ul>
+        </li>
+    </ol>
+</nav>

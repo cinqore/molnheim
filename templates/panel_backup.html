@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load i18n django_bootstrap5 common_tags operations %}
+{% block title %}Molnheim · {% trans "Backups" %}{% endblock %}
+{% block page_heading %}{% trans "Molnheim backup" %}{% endblock %}
+{% block page_heading_extra %}<a class="btn btn-outline-secondary" href="{% url 'vmbackups:panel' %}">{% trans "Refresh" %}</a>{% endblock %}
+{% block content %}
+{% if backup_job %}<a class="btn btn-sm btn-outline-secondary mb-3" href="{% url 'operations:job' backup_job.pk %}">{% trans "Panel backup" %} · {{ backup_job.get_state_display }} →</a>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <section class="card card-body">
+      <h2 class="h5">{% trans "Latest backup" %} · {{ latest|when|default:"—" }}</h2>
+      <p>{% trans "Includes the panel database, settings and private keys. Back up VM disks separately." %}</p>
+      {% if tested %}<p>{% if tested.wrong %}<strong class="text-danger">{% trans "It would not do" %}</strong>: {{ tested.wrong|words }}{% else %}<strong class="text-success">{% trans "Tested" %}</strong>: {% if tested.users %}{% blocktrans with hosts=tested.hosts vms=tested.vms users=tested.users %}it opens, with {{ hosts }} hosts, {{ vms }} VMs and {{ users }} users.{% endblocktrans %}{% else %}{% trans "it opens." %}{% endif %}{% endif %} <span class="text-body-secondary">{{ tested_at|when }}</span>{% if tested.notes %}<br>{{ tested.notes|words }}{% endif %}</p>{% endif %}
+      <p><code>/srv/molnheim/backups/</code> · {% trans "Backups to keep" %} {{ keep }}</p>
+      {% if schedule.requested %}
+        <p role="status">{% trans "Backup queued for the next minute." %}</p>
+      {% else %}
+        {% if schedule.started %}
+          <p role="status">{{ schedule.started|when }} ·
+            {% if schedule.status == "failed" %}<strong class="text-danger">{% trans "Failed" %}</strong>
+            {% elif schedule.status == "running" %}{% trans "Running" %}
+            {% else %}{% trans "Done" %}{% endif %}
+          </p>
+        {% endif %}
+        {% if schedule.status != "running" %}
+          <form method="post">{% csrf_token %}<button class="btn btn-primary" name="run" value="1">{% trans "Back up now" %}</button></form>
+        {% endif %}
+      {% endif %}
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="card card-body">
+      <h2 class="h5">{% trans "Schedule" %} · {{ zone }}</h2>
+      {% if available %}
+        <form method="post">{% csrf_token %}{% bootstrap_form form %}
+          <button class="btn btn-primary">{% trans "Save" %}</button>
+        </form>
+      {% else %}
+        <p>{% trans "Disabled" %} · <code>MOLNHEIM_BACKUPS_ENABLED=false</code></p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% if copying %}<section class="card card-body mt-3" id="second-place">
+  <h2 class="h5">{% trans "Second place" %}</h2>
+  <p>{% trans "The backups lie on the panel's own machine. Copied into a backup target too, they are there when that machine is lost. A copy is encrypted with your password, and openssl opens it without the panel." %}</p>
+  {% if copied.target %}<p role="status">{% if copied.error %}<strong class="text-danger">{% trans "Not copied" %}</strong>: {{ copied.error|words }} {% trans "It is tried again every hour." %}{% elif copied_at %}<strong class="text-success">{% trans "Copied" %}</strong> <span class="text-body-secondary">{{ copied_at|when }}</span>{% if opened_at %} · {% trans "opened and tested" %} <span class="text-body-secondary">{{ opened_at|when }}</span>{% endif %}{% else %}{% trans "The newest backup is copied within a minute." %}{% endif %}</p>{% endif %}
+  <form method="post"><div class="row g-3">{% csrf_token %}<input type="hidden" name="copy" value="1">
+    <div class="col-md-6">{% bootstrap_field copying.target %}</div><div class="col-md-6">{% bootstrap_field copying.password %}</div></div>
+    <button class="btn btn-primary">{% trans "Save" %}</button></form>
+</section>{% endif %}
+<section class="card mt-3">
+  <h2 class="h5 card-header">{% trans "Available backups" %}</h2>
+  <ul class="list-group list-group-flush">
+    {% for archive in archives %}
+    <li class="list-group-item d-flex gap-2 flex-wrap align-items-center">
+      <span class="me-auto text-break">{{ archive }}</span>
+      <form method="post" class="d-flex gap-2">{% csrf_token %}
+        <input type="hidden" name="archive" value="{{ archive }}">
+        <button class="btn btn-sm btn-outline-primary" name="action" value="verify">{% trans "Test" %}</button>
+        <button class="btn btn-sm btn-outline-danger" name="action" value="delete"
+                data-confirm="{% blocktrans %}Permanently remove {{ archive }}?{% endblocktrans %}">{% trans "Remove" %}</button>
+      </form>
+    </li>
+    {% empty %}<li class="list-group-item text-body-secondary">{% trans "No backups available." %}</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% load i18n common_tags %}
+{% load static %}
+{% block title %}{% trans "Dashboard" %}{% endblock %}
+{% block page_heading %}{% if level.depth %}<nav class="level-path" aria-label="{% trans "Level" %}"><a href="{% url 'index' %}">{% trans "Dashboard" %}</a>{% for crumb in level.crumbs %}{% if not forloop.last %} <span aria-hidden="true">/</span> <a href="{{ crumb.url }}">{{ crumb.name }}</a>{% endif %}{% endfor %}</nav>{{ level.name }}{% else %}{% trans "Dashboard" %}{% endif %}{% endblock %}
+{% block page_heading_extra %}
+<div class="d-flex flex-wrap gap-2">
+  {% if level.depth and user.is_superuser %}<a class="btn btn-outline-primary" href="{{ level.page }}">{% trans "Open in Infrastructure" %} <i class="bi bi-arrow-up-right"></i></a>
+  {% else %}<a class="btn btn-outline-primary" href="{% url 'instances:index' %}">{% trans "Virtual machines" %} <i class="bi bi-arrow-up-right"></i></a>{% endif %}
+  {% if perms.accounts.download_diagnostics and not level.depth %}<a class="btn btn-outline-secondary" href="{% url 'diagnostics' %}"><i class="bi bi-download"></i> {% trans "Diagnostics" %}</a>{% endif %}
+  <div class="dropdown"{% if level.depth %} hidden{% endif %}>
+    <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">{% trans "Widgets" %}</button>
+    <div id="widget-menu" class="dropdown-menu dropdown-menu-end p-3" data-user="{{ user.pk }}" data-up="{% trans 'Move %(name)s up' %}" data-down="{% trans 'Move %(name)s down' %}" data-help="{% trans 'Drag to change the order' %}" data-reset="{% trans 'Restore the order' %}"></div>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+<div id="certificate-warnings">{% for warning in certificates %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}</div>
+{% if setup %}{% include "instances/setup_checklist.html" %}{% endif %}
+{% if user.is_superuser and moves or user.is_superuser and not level.depth %}
+<section class="card mb-3" data-widget="Resource balancing" id="balancing">
+  <h2 class="card-header h6 mb-0">{% trans "Resource balancing" %}</h2>
+  {% for source, target, guests in moves %}
+  <details class="p-3"><summary>{{ source.name }} (CPU {{ source.sample.cpu }}% · RAM {{ source.sample.memory }}%) → {{ target.name }} (CPU {{ target.sample.cpu }}% · RAM {{ target.sample.memory }}%)</summary>
+  <p class="small text-body-secondary">{% trans "Review destination capacity and compatibility before migrating." %}</p>
+  {% for vm in guests %}<a class="btn btn-sm btn-outline-primary" href="{% url 'instances:instance' vm.pk %}#migrate">{{ vm.name }} ↗</a> {% endfor %}</details>
+  {% empty %}<div class="small text-body-secondary p-2">{% trans "No migration recommendations" %}</div>{% endfor %}
+</section>
+{% endif %}
+<div id="fleet-summary" data-widget="Overview"><h2 class="visually-hidden">{% trans "Overview" %}</h2>
+  <div class="fleet-grid fleet-slim mb-3">
+    <div class="fleet-tile"><span><i class="bi bi-pc-display"></i>{% trans "Virtual machines" %}</span><strong id="instance-total">{{ instance_count }}</strong>
+      <small id="instance-counts" data-url="{% url 'instances:states' %}?counts=1{% if level.depth %}&amp;{{ level.query }}{% endif %}">
+        <span data-count="online">—</span> {% trans "online" %} · <span data-count="offline">—</span> {% trans "offline" %}
+        <span hidden> · <span data-count="paused"></span> {% trans "paused" %}</span>
+        <span hidden> · <span data-count="unknown"></span> {% trans "unknown" %}</span>
+      </small><a class="stretched-link" href="{% url 'instances:index' %}{% if level.depth %}?{{ level.query }}{% endif %}"><span class="visually-hidden">{% trans "View all" %}</span></a></div>
+    {% if perms.accounts.monitor_hosts %}
+      <div class="fleet-tile"><span><i class="bi bi-hdd-network"></i>{% trans "Hosts" %}</span><strong>{{ hosts|length }}</strong>
+        <small>{{ online }} {% trans "online" %} · {{ offline }} {% trans "offline" %}{% if switched_off %} · {{ switched_off }} {% trans "switched off" %}{% endif %}{% if unknown_hosts %} · {{ unknown_hosts }} {% trans "unknown" %}{% endif %}</small>{% if user.is_superuser %}<a class="stretched-link" href="{% url 'computes' %}"><span class="visually-hidden">{% if hosts %}{% trans "Manage hosts" %}{% else %}{% trans "Add host" %}{% endif %}</span></a>{% endif %}</div>
+    {% endif %}
+    {% if level.depth %}
+    <div class="fleet-tile"><span><i class="bi bi-bell"></i>{% trans "Alarms" %}</span><strong class="{% if level.alarms %}text-danger{% endif %}">{{ level.alarms }}</strong><small>{% trans "Open on these hosts" %}</small>{% if user.is_superuser %}<a class="stretched-link" href="{% url 'attention' %}"><span class="visually-hidden">{% trans "See them" %}</span></a>{% endif %}</div>
+    {% else %}
+    <div class="fleet-tile"><span><i class="bi bi-activity"></i>{% trans "Active jobs" %}</span><strong>{{ active }}</strong><a class="stretched-link" href="{% url 'operations:jobs' %}"><span class="visually-hidden">{% trans "All jobs" %}</span></a></div>
+    <div class="fleet-tile"><span><i class="bi bi-exclamation-circle"></i>{% trans "Needs attention" %}</span>{% if user.is_superuser %}<strong class="{% if attention_count %}text-danger{% endif %}">{{ attention_count }}</strong><small>{% trans "Findings on the Health page" %}{% if alarm_count %} · {% blocktrans count counter=alarm_count %}{{ counter }} new host alarm{% plural %}{{ counter }} new host alarms{% endblocktrans %}{% endif %}</small><a class="stretched-link" href="{% url 'attention' %}"><span class="visually-hidden">{% trans "See them" %}</span></a>
+      {% else %}<strong class="{% if failed_count %}text-danger{% endif %}">{{ failed_count }}</strong><small>{% trans "Failed or uncertain jobs" %}</small><a class="stretched-link" href="{% url 'operations:jobs' %}?tab=failed"><span class="visually-hidden">{% trans "See them" %}</span></a>{% endif %}</div>
+    {% endif %}
+  </div>
+  {% if guarded %}<p class="small text-body-secondary mb-3 d-flex flex-wrap column-gap-4 row-gap-1">
+    {% if guarded.on %}<span><i class="bi bi-shield-check" aria-hidden="true"></i> {% blocktrans with on=guarded.on all=guarded.all %}{{ on }} of {{ all }} VMs are redundant{% endblocktrans %}{% if guarded.look %} · <a href="{% url 'instances:index' %}?{% if level.depth %}{{ level.query }}&amp;{% endif %}restart=look">{% blocktrans count counter=guarded.look %}{{ counter }} not ready{% plural %}{{ counter }} not ready{% endblocktrans %}</a>{% endif %}</span>{% endif %}
+  </p>{% endif %}
+  {# a single part below has the same numbers in its own row #}
+  {% if level.cards|length > 1 %}{% include "instances/level_use.html" with use=level.use %}{% endif %}
+</div>
+{% if mine %}
+<section class="card mb-3" data-widget="Your VMs"><h2 class="card-header h6">{% trans "Your virtual machines" %}</h2><div data-load="{% url 'instances:mine' 'vms' %}" data-again="15"></div></section>
+{% if limited %}<section class="card mb-3" data-widget="Your limits"><h2 class="card-header h6">{% trans "Your limits" %}</h2><div data-load="{% url 'instances:mine' 'limits' %}"></div></section>{% endif %}
+{% endif %}
+{% if level.cards %}
+<section class="mb-3" data-widget="Levels" aria-labelledby="levels-title">
+  <h2 class="h6 mb-2{% if not level.title %} visually-hidden{% endif %}" id="levels-title">{% if level.title %}{{ level.title }} <span class="text-body-secondary fw-normal">{{ level.cards|length }}</span>{% else %}{{ level.name }}{% endif %}</h2>
+  {% if level.cards|length == 1 %}{% include "instances/level_row.html" with icon=level.icon card=level.cards.0 open=True %}{% else %}{% for card in level.cards %}{% include "instances/level_row.html" with icon=level.icon %}{% endfor %}{% endif %}
+</section>
+{% endif %}
+{% if heat.total %}{% include "instances/heatmap.html" %}{% endif %}
+{% if level.depth and alarms %}
+<section class="card mb-3"><h2 class="card-header h6">{% trans "Open alarms" %}</h2><ul class="list-group list-group-flush">
+  {% for alarm in alarms %}<li class="list-group-item d-flex flex-wrap gap-2"><strong>{{ alarm.compute.name }}</strong> <span class="me-auto">{{ alarm.detail|alarm_words }}</span> <span class="small text-body-secondary">{{ alarm.opened_at|when }}</span></li>{% endfor %}
+</ul></section>
+{% endif %}
+{% if perms.accounts.monitor_hosts and hosts_shown or perms.accounts.monitor_hosts and not level %}
+<section class="card mb-3" data-widget="Host health">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h6 mb-0">{% trans "Host health" %}</h2>
+    {% if hosts %}
+    <form class="host-filters{% if not chosen %} d-none{% endif %}" id="host-filters">
+      <select class="form-select form-select-sm w-auto" name="hours" aria-label="{% trans 'History' %}">
+        <option value="live" {% if half_hour %}selected{% endif %}>{% trans "30 minutes" %}</option>
+        <option value="1" {% if hours == 1 %}selected{% endif %}>{% trans "1 hour" %}</option>
+        <option value="24" {% if hours == 24 %}selected{% endif %}>{% trans "24 hours" %}</option>
+        <option value="168" {% if hours == 168 %}selected{% endif %}>{% trans "7 days" %}</option>
+        <option value="720" {% if hours == 720 %}selected{% endif %}>{% trans "1 month" %}</option>
+        <option value="8760" {% if hours == 8760 %}selected{% endif %}>{% trans "1 year" %}</option>
+      </select>
+      {% if user.is_superuser %}
+      <select class="form-select form-select-sm w-auto" name="refresh" aria-label="{% trans "Refresh" %}">
+        {% for seconds in intervals %}<option value="{{ seconds }}" {% if seconds == refresh %}selected{% endif %}>{{ seconds }} s</option>{% endfor %}
+      </select>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <div class="host-cards">
+      {% for h in hosts %}
+      <label class="host-card" style="--hue:{{ h.hue }}" title="{% trans "Show its graphs" %}">
+        <input type="checkbox" name="host" form="host-filters" value="{{ h.pk }}" {% if h.chosen %}checked{% endif %} aria-label="{% blocktrans with name=h.name %}Graphs of {{ name }}{% endblocktrans %}">
+        <span class="host-card-head"><strong>{{ h.name }}</strong>
+          {% if not h.fresh %}<span class="vm-state vm-state-warning">{% trans "No recent data" %}</span>{% elif h.sample.online %}<span class="vm-state vm-state-success">{% trans "Online" %}</span>{% elif h.off_since %}<span class="vm-state vm-state-secondary">{% trans "Switched off" %}</span>{% else %}<span class="vm-state vm-state-danger">{% trans "Unreachable" %}</span>{% endif %}
+          {% if user.is_superuser %}<a href="{% url 'overview' h.pk %}" title="{% trans "Open host" %}" aria-label="{% trans "Open host" %} {{ h.name }}"><i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}</span>
+        {% for meter in h.meters %}{% include "instances/level_meter.html" with title=meter.title value=meter.value note=meter.note metric=meter.metric width=meter.width peak=meter.peak about=meter.about ram=meter.ram %}{% endfor %}
+        {% if h.sample.warnings %}<small class="text-warning-emphasis">{{ h.sample.warnings|join:", " }}</small>{% endif %}
+      </label>
+      {% empty %}{% trans "Add a host to begin collecting resource history." %}{% endfor %}
+    </div>
+    {% if hosts %}
+    <p class="small text-body-secondary mt-2 {% if chosen %}mb-3{% else %}mb-0{% endif %}">{% trans "Choose a host for its graphs." %}
+      {% if hosts|length > 1 %}<a data-all-hosts href="?{% if level.depth %}{{ level.query }}&amp;{% endif %}host=all&amp;hours={% if half_hour %}live{% else %}{{ hours|stringformat:"d" }}{% endif %}&amp;refresh={{ refresh }}">{% trans "All hosts" %}</a>{% endif %}
+      <noscript><button class="btn btn-sm btn-outline-secondary" form="host-filters">{% trans "Apply" %}</button></noscript></p>
+    {% endif %}
+    {% if chosen %}
+    <div class="host-charts" data-hours="{{ hours|stringformat:'g' }}" data-start="{{ chart_start|stringformat:'.0f' }}" {% if user.is_superuser %}data-live{% endif %}>
+      {% for metric,series in charts %}
+      <section class="border rounded-3 p-3" data-metric="{{ metric }}">
+        {% if metric != "disk_io" %}<button type="button" class="btn btn-sm btn-outline-secondary float-end" data-scale aria-pressed="false">{% trans "Auto scale" %}</button>{% endif %}
+        <h3 class="h6">{% if metric == "memory" %}{% trans "Memory" %}{% elif metric == "disk_io" %}{% trans "Disk I/O" %} <span class="small fw-normal text-body-secondary">{% trans "read and written by virtual machines" %}</span>{% else %}{{ metric|upper }}{% endif %}</h3>
+        <div class="chart-area"><canvas role="img" aria-label="{{ metric }}"></canvas></div>
+        <div class="chart-legend">
+        {% for h,segments,value in series %}
+        <div data-segments="{{ segments|join:';' }}" data-id="{{ h.pk }}" {% if user.is_superuser %}data-url="{% url 'compute_graph' h.pk %}"{% endif %} class="host-key small" style="--hue:{{ h.hue }}"><a href="?{% if level.depth %}{{ level.query }}&amp;{% endif %}host={{ h.pk }}&amp;hours={% if half_hour %}live{% else %}{{ hours|stringformat:"d" }}{% endif %}&amp;refresh={{ refresh }}">{{ h.name }}</a>
+          <strong>{% if value != None %}{{ value }}{% if metric == "temperature" %}°C{% elif metric == "disk_io" %} MB/s{% else %}%{% endif %}{% else %}—{% endif %}</strong>
+          <small class="text-body-secondary" data-range title="{% trans 'Minimum and maximum displayed readings' %}"></small>
+        </div>
+        {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+    </div>
+    {% if user.is_superuser %}<p class="form-text">{% url 'tuning' as space_url %}{% blocktrans with limit=limits.storage %}Space used in storage pools is on the <a href="{{ space_url }}?tab=hosts">Health page</a>. An alarm opens at {{ limit }}%.{% endblocktrans %}</p>{% endif %}
+    {% for selected in chosen %}
+    {% with history=selected.history changes=selected.changes hardware_enabled=selected.hardware_enabled %}
+    <div class="border-top py-2">
+      <strong>{{ selected.name }}</strong> · {% if selected.sample %}{% trans "Last sample" %} {{ selected.sample.at|when }}{% else %}{% trans "Waiting for first sample" %}{% endif %}
+      {% if hardware_enabled and selected.sample.hardware.controller.TuneD %} · TuneD {{ selected.sample.hardware.controller.TuneD }}{% endif %}
+    {% include "computes/hardware.html" with on_dashboard=True %}
+{% if user.is_superuser %}{% if hardware_enabled %}<a class="btn btn-sm btn-outline-primary me-2 mt-2" href="{% url 'compute_live' selected.pk %}" data-own-panel="{% trans 'Host' %}"><i class="bi bi-activity"></i> {% trans "Live statistics" %}</a>{% endif %}{% endif %}
+{% if user.is_superuser %}<a class="d-inline-block mt-2" href="{% url 'compute_diagnostics' selected.pk %}" data-own-panel="{% trans 'Host' %}">{% trans "Host diagnostics" %} <i class="bi bi-arrow-up-right"></i></a>{% endif %}
+    <details class="mt-3"><summary>{% trans "Connection history" %} · {{ selected.name }}</summary>
+      <div class="table-responsive"><table class="table table-sm"><thead><tr><th>{% trans "Time" %}</th><th>{% trans "Status" %}</th><th>CPU %</th><th>{% trans "Memory %" %}</th><th>{% trans "Disk I/O" %} MB/s</th><th>{% trans "Fullest storage pool" %} %</th></tr></thead>
+      <tbody>{% for s in history %}<tr><td>{{ s.at|when }}</td><td>{{ s.online|yesno:_("Online,Unreachable") }}</td><td>{{ s.cpu|default_if_none:"—" }}</td><td>{{ s.memory|default_if_none:"—" }}</td><td>{{ s.disk_io|floatformat:"-1"|default:"—" }}</td><td>{{ s.storage|default_if_none:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+      <h3 class="h6">{% trans "Connection changes in the selected period" %}</h3>
+      <ul>{% for s in changes %}<li>{{ s.at|when }} · {{ s.online|yesno:_("Connected,Unreachable") }}</li>{% endfor %}</ul>
+      <small>{% blocktrans with cpu=limits.cpu memory=limits.memory storage=limits.storage %}Latest 12 samples · Alerts at CPU {{ cpu }}%, memory {{ memory }}%, storage {{ storage }}%{% endblocktrans %}</small>
+    </details>
+    </div>
+    {% endwith %}
+    {% endfor %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% if not level.depth %}
+<div class="dash-panels" data-widget-group="{% trans 'Lists' %}">
+  <section class="card" data-widget="Favorites"><h2 class="card-header h6">{% trans "Favorite VMs" %}</h2><div class="list-group list-group-flush">
+    {% for vm in vms %}<a hidden data-star="{{ vm.uuid }}" class="list-group-item list-group-item-action" href="{% url 'instances:instance' vm.pk %}"><i class="bi bi-star-fill text-warning"></i> {{ vm.name }}</a>{% endfor %}
+    <p id="no-stars" class="m-3 text-body-secondary">{% url 'instances:index' as list_url %}{% blocktrans %}Star a VM on the <a href="{{ list_url }}">Virtual machines page</a> to pin it here.{% endblocktrans %}</p>
+  </div></section>
+  {% if may_clone %}
+  <section class="card" data-widget="Templates"{% if not blueprints %} data-empty{% endif %}><h2 class="card-header h6">{% trans "Create from a template" %}</h2><div class="list-group list-group-flush">
+    {% for vm in blueprints %}<a class="list-group-item list-group-item-action" href="{% url 'instances:instance' vm.pk %}#clone">{{ vm.name }} · {% trans "Clone" %}</a>{% empty %}<p class="m-3 text-body-secondary">{% trans "Use the template switch in a powered-off VM’s settings to make it available here." %}</p>{% endfor %}
+  </div></section>{% endif %}
+  {# those who see the events have the jobs among them #}{% if not perms.accounts.view_events %}{% include "instances/dashboard_jobs.html" with title="Recent operations" jobs=recent %}{% endif %}
+  {% include "instances/dashboard_jobs.html" with title="Needs attention" jobs=attention %}
+</div>
+{% if perms.accounts.view_events %}
+<section class="card mt-3" data-widget="System events">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2"><h2 class="h6 mb-0 me-auto">{% trans "Recent activity" %}</h2>
+    <div class="btn-group btn-group-sm" role="group" aria-label="{% trans "Show" %}">
+      <button type="button" class="btn btn-outline-secondary active" data-activity="" aria-pressed="true">{% trans "All" %}</button>
+      <button type="button" class="btn btn-outline-secondary" data-activity="job" aria-pressed="false">{% trans "Jobs" %}</button>
+      <button type="button" class="btn btn-outline-secondary" data-activity="change" aria-pressed="false">{% trans "Changes" %}</button>
+      <button type="button" class="btn btn-outline-secondary" data-activity="alarm" aria-pressed="false">{% trans "Alarms" %}</button>
+    </div></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 table-stack stack-inset" aria-label="{% trans "Recent activity" %}">
+      <thead><tr>
+        <th scope="col" class="ps-3">{% trans "Time" %}</th>
+        <th scope="col" style="width: 28%">{% trans "Target" %}</th>
+        <th scope="col">{% trans "Message" %}</th>
+      </tr></thead>
+      <tbody>
+      {% for row in activity %}
+        <tr data-kind="{{ row.kind }}"{% if forloop.counter > 10 %} hidden{% endif %}>
+          <td class="ps-md-3 small text-body-secondary text-nowrap">{{ row.at|when }}</td>
+          <td class="fw-semibold text-break stack-first">{{ row.subject }}</td>
+          <td class="pe-3 text-break {% if row.warning %}text-danger-emphasis{% endif %}">{% if row.job %}<a href="{% url 'operations:job' row.job %}" data-own-panel="{% trans 'Job' %}">{{ row.detail|truncatechars:240 }}</a>{% else %}{{ row.detail|truncatechars:240 }}{% endif %}{% if row.count > 1 %} <span class="small text-body-secondary text-nowrap">×{{ row.count }} · {% blocktrans with when=row.since|when %}since {{ when }}{% endblocktrans %}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}<tr data-none{% if activity %} hidden{% endif %}><td colspan="3" class="p-3">{% trans "No events yet." %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+<div id="hidden-widgets" class="hidden-widgets" data-show="{% trans 'Show %(name)s again' %}" hidden><span>{% trans "Hidden:" %}</span>{% if setup_hidden %}<form method="post" action="{% url 'hide_setup' %}">{% csrf_token %}<button name="show" class="btn btn-sm btn-link">{% trans "Finish setting up" %}</button></form>{% endif %}</div>
+{% endblock %}
+{% block script %}<script src="{% static 'js/chart.umd.min.js' %}"></script><script src="{% static 'js/charts.js' %}"></script><script src="{% static 'js/host_charts.js' %}"></script><script src="{% static 'js/poll.js' %}"></script><script src="{% static 'js/level_charts.js' %}"></script><script src="{% static 'js/heatmap.js' %}"></script><script src="{% static 'js/dashboard.js' %}"></script>{% endblock %}

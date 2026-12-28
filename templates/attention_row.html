@@ -1,0 +1,126 @@
+{% load i18n static common_tags operations %}{# a finding of the Needs attention list; group: the one it is in, if any; of_vm: under its VM, which has the name and the job #}
+{% with row=item.row %}
+<li class="attention-row" data-kind="{{ item.name }}" data-item="{{ item.kind }}" data-name="{{ item.about }}" {% if item.host %}{% include "health_scope.html" with host=item.host %}{% else %}data-scope{% endif %}>
+    <div class="health-level">{% include "health_severity.html" with level=item.level %}</div>
+    <div class="health-what text-break">
+    {% if item.kind == "jobs" %}
+        <a class="fw-semibold" href="{% url 'operations:job' row.pk %}">{% trans row.action %}</a>{% if not of_vm %} <span class="health-place">{{ row.display }}</span>{% endif %}
+        <div class="small">{{ item.name }} · {{ row.created_at|when }}</div>
+    {% elif item.kind == "alarms" %}
+        <a class="fw-semibold" href="{% url 'overview' row.compute_id %}">{{ row.compute.name }}</a>
+        <div class="small">{{ item.name }} · {{ row.detail|alarm_words }} · {{ row.opened_at|when }}{% if row.category == "slow" %} · <a href="{% url 'compute_diagnostics' row.compute_id %}#speed">{% trans "Find the slow part" %}</a>{% endif %}</div>
+    {% elif item.kind == "filling" %}
+        <strong>{{ row.name }}</strong> <span class="health-place">{% for host in row.hosts %}{{ host.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        <div class="small">{{ item.name }} · {% blocktrans count counter=row.left with percent=row.percent %}{{ percent }}% used, full in {{ counter }} day at this pace{% plural %}{{ percent }}% used, full in {{ counter }} days at this pace{% endblocktrans %}</div>
+    {% elif item.kind == "patches" %}
+        {% if not of_vm %}<a class="fw-semibold" href="{% if row.instance %}{% url 'instances:instance' row.instance.pk %}{% else %}{% url 'overview' row.compute.pk %}{% endif %}">{% firstof row.instance.name row.compute.name %}</a>{% if row.instance %} <span class="health-place">{{ row.host.name }}</span>{% endif %}{% endif %}
+        <div class="small">{% if row.security %}{% blocktrans count counter=row.security %}{{ counter }} security patch missing{% plural %}{{ counter }} security patches missing{% endblocktrans %}{% if row.reboot %} · {% endif %}{% endif %}{% if row.reboot %}{% trans "Waits for a restart to use installed patches" %}{% endif %}</div>
+    {% elif item.kind == "services" %}
+        <a class="fw-semibold" href="{% url 'instances:services' row.instance_id %}" data-own-panel="{% trans 'Service checks' %}">{{ row.name }}</a> {% if not of_vm %}<span class="health-place">{{ row.instance.name }}</span>{% endif %}
+        <div class="small">{{ row.said|words }}{% if row.since %} · {{ row.since|when }}{% endif %}</div>
+    {% elif item.kind == "unwritten" %}
+        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{{ item.name }} · {% blocktrans with size=row.most|binary_size %}Up to {{ size }} written to NFS storage can wait in the host's memory. Large writes, such as a backup, can then keep libvirt from answering for minutes.{% endblocktrans %}</div>
+        <details class="small"><summary>{% trans "How to set a limit" %}</summary>
+            <p class="my-1">{% trans "Run this on the host as root. It works at once, without a restart, and is kept when the host restarts. This finding goes away at the next reading." %}</p>
+            <pre class="border rounded p-2 mb-0 user-select-all">{{ writeback_commands }}</pre></details>
+    {% elif item.kind == "tools" %}
+        <a class="fw-semibold" href="{% url 'compute_diagnostics' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{{ row.text }}{% if row.command %} {% trans "Run on the host as root:" %} <code class="user-select-all">{{ row.command }}</code>{% endif %}</div>
+    {% elif item.kind == "loss" %}
+        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{% blocktrans count counter=row.stuck|length with all=row.all %}If it fails, {{ counter }} of its {{ all }} running VMs fits on no other host:{% plural %}If it fails, {{ counter }} of its {{ all }} running VMs fit on no other host:{% endblocktrans %} {{ row.stuck|join:", "|truncatechars:200 }}
+            · <a href="{% url 'availability' %}?site={{ row.host.site_name|urlencode }}&amp;customer={{ row.host.customer|urlencode }}&amp;cluster={{ row.host.cluster|urlencode }}#redundancy">{% trans "Redundancy groups" %}</a></div>
+    {% elif item.kind == "norestart" %}
+        {% if not of_vm %}<a class="fw-semibold" href="{% url 'instances:instance' row.pk %}">{{ row.name }}</a> <span class="health-place">{{ row.compute.name }}</span>{% endif %}
+        <div class="small">{% trans "It is to start again on another host, but could not:" %} {{ row.restart_why|words }}</div>
+    {% elif item.kind == "outside" %}
+        {% if not of_vm %}<a class="fw-semibold" href="{% url 'instances:instance' row.pk %}">{{ row.name }}</a> <span class="health-place">{{ row.compute.name }}</span>{% endif %}
+        <div class="small">{% blocktrans with name=row.home host=row.compute.name %}It belongs to the redundancy group {{ name }}, but {{ host }} is not in it. Move it back, or take it out of the group.{% endblocktrans %}</div>
+    {% elif item.kind == "bmc" %}
+        <a class="fw-semibold" href="{% url 'overview' row.pk %}">{{ row.name }}</a>
+        <div class="small">{{ row.bmc_why|words }} · {% trans "If the host is lost, the panel cannot switch it off and starts none of its VMs elsewhere." %}</div>
+    {% elif item.kind == "panel" %}
+        <a class="fw-semibold" href="{% url 'vmbackups:panel' %}">{% trans "Molnheim backup" %}</a>
+        <div class="small">{{ row.why|words }}</div>
+    {% elif item.kind == "share" %}
+        <a class="fw-semibold" href="{{ row.url }}">{{ row.group }}</a>
+        <div class="small">{% blocktrans with percent=row.percent cluster=row.cluster.name %}It has {{ percent }}% of its share of {{ cluster }}. Beyond it, no VM is made in the group or given more.{% endblocktrans %}</div>
+    {% elif item.kind == "pool" %}
+        <a class="fw-semibold" href="{{ row.url }}">{{ row.cluster.name }}</a>
+        {% for one in row.wrong %}<div class="small">{{ one|words }}</div>{% endfor %}
+    {% elif item.kind == "unequal" %}
+        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{% blocktrans with size=row.size cluster=row.host.cluster %}Its redundancy group in {{ cluster }} keeps room, but has no other host like this one ({{ size }}).{% endblocktrans %}</div>
+    {% elif item.kind == "together" %}
+        <strong>{{ row.rule.name }}</strong> <span class="health-place">{{ row.host.name }}</span>
+        <div class="small">{% if row.rule.kind == "together" %}{% blocktrans with host=row.host.name %}Not with the others of its rule, on {{ host }}:{% endblocktrans %}{% elif row.rule.kind == "only" or row.rule.kind == "never" %}{% blocktrans with host=row.host.name %}Not to run on {{ host }}:{% endblocktrans %}{% elif row.rule.kind == "groups" and row.host.host_group %}{% blocktrans with group=row.host.host_group %}Together on one side, {{ group }}:{% endblocktrans %}{% else %}{% blocktrans with host=row.host.name %}Together on {{ host }}:{% endblocktrans %}{% endif %} {% for vm in row.vms %}<a href="{% url 'instances:instance' vm.pk %}#migrate">{{ vm.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    {% elif item.kind == "unprotected" %}
+        {% if not of_vm %}<a class="fw-semibold" href="{% url 'instances:instance' row.vm.pk %}">{{ row.vm.name }}</a> <span class="health-place">{{ row.vm.compute.name }}</span>{% endif %}
+        <div class="small">{% if row.overdue %}{% trans "Backup overdue" %} · {% endif %}{% if row.point %}{% trans "Latest usable backup" %} {{ row.point.created_at|when }}{% else %}{% trans "No usable backup" %}{% endif %}{% if not row.upcoming %} · {% trans "No schedule" %}{% endif %}</div>
+    {% else %}
+        {% if not of_vm %}<a class="fw-semibold" href="{% url 'instances:instance' row.pk %}">{{ row.name }}</a> <span class="health-place">{{ row.compute.name }}</span>{% endif %}
+        <div class="small">{% if item.kind == "agents" %}{% if row.agent_issue == "missing" %}{% trans "Guest agent channel missing" %}{% else %}{% trans "Guest agent not connected" %}{% endif %}
+        {% elif item.kind == "expired" %}{% blocktrans with date=row.expires|date:"Y-m-d" %}Was needed until {{ date }}. The panel shuts it down each day it runs.{% endblocktrans %}
+        {% elif item.kind == "disks" %}{{ row.disk_warning }}
+        {% elif item.kind == "snapshots" %}{% trans "Oldest snapshot" %} {{ row.oldest_snapshot|when }}. {% trans "A snapshot grows with every write and slows the disk." %}
+        {% else %}{{ item.name }}{% if row.restart_due %} · <i class="bi bi-clock" aria-hidden="true"></i> {% blocktrans with when=row.restart_due|when %}Restarts {{ when }}.{% endblocktrans %}{% endif %}{% endif %}</div>
+    {% endif %}
+    </div>
+    <div class="attention-actions">
+    {% if item.job %}
+        {% if not of_vm %}{% include "attention_job.html" with job=item.job %}{% endif %}
+    {% elif item.kind == "jobs" %}
+        {% if row.state == "failed" %}<form method="post" action="{% url 'operations:acknowledge' row.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
+        {% else %}<a class="btn btn-sm btn-outline-primary" href="{% url 'operations:job' row.pk %}">{% trans "Resolve" %}</a>{% endif %}
+    {% elif item.kind == "alarms" %}
+        <form class="attention-actions" method="post" action="{% url 'alarms' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ row.pk }}">
+            {% if row.category == "offline" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'host_failure' row.compute_id %}" data-own-panel="{% trans 'Host' %}">{% trans "Its VMs" %}</a>{% endif %}
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="resolve" data-confirm="{% trans 'Close this alarm by hand, for example after replacing a disk or turning off its monitoring? If the condition is still there, the next reading opens a new alarm.' %}">{% trans "Resolve" %}</button>
+            <button class="btn btn-sm btn-outline-secondary" name="action" value="ack">{% trans "Acknowledge" %}</button></form>
+    {% elif item.kind == "filling" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'forecast' 'storage' %}">{% trans "Forecast" %}</a>
+    {% elif item.kind == "patches" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'patches:detail' row.pk %}">{% trans "Show the patches" %}</a>
+        <form method="post" action="{% url 'patches:acknowledge' row.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
+    {% elif item.kind == "unwritten" %}
+        <form method="post" action="{% url 'acknowledge_unwritten' row.host.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
+    {% elif item.kind == "loss" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'host_failure' row.host.pk %}" data-own-panel="{% trans 'Host' %}">{% trans "See why" %}</a>
+        <form method="post" action="{% url 'acknowledge_many' 'loss' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ row.host.pk }}"><button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
+    {% elif item.kind == "tools" %}
+    {% elif item.kind == "norestart" or item.kind == "outside" %}
+        <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#options">{% trans "Settings" %}</a>
+    {% elif item.kind == "bmc" %}
+        <a class="btn btn-sm btn-outline-primary" data-own-panel="{% trans 'Host' %}" href="{% url 'compute_update' row.pk %}">{% trans "Edit connection" %}</a>
+    {% elif item.kind == "panel" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:panel' %}">{% trans "Open" context "verb" %}</a>
+    {% elif item.kind == "pool" or item.kind == "share" %}
+        <a class="btn btn-sm btn-outline-primary" href="{{ row.url }}">{% trans "Resource pool" %}</a>
+    {% elif item.kind == "unequal" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'availability' %}?site={{ row.host.site_name|urlencode }}&amp;customer={{ row.host.customer|urlencode }}&amp;cluster={{ row.host.cluster|urlencode }}#redundancy">{% trans "Redundancy groups" %}</a>
+    {% elif item.kind == "together" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'availability' %}?site={{ row.rule.cluster.datacenter|urlencode }}&amp;customer={{ row.rule.cluster.customer|urlencode }}&amp;cluster={{ row.rule.cluster.name|urlencode }}#apart">{% trans "Placement rules" %}</a>
+    {% elif item.kind == "unprotected" %}
+        <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.vm.name }}" href="{% url 'instances:instance' row.vm.pk %}#backups">{% trans "Back up" %}</a>
+    {% elif item.kind == "expired" %}
+        <form class="attention-actions" method="post" action="{% url 'instances:set_expiry' row.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="days" value="30">{% trans "Keep 30 days more" %}</button></form>
+        <a class="btn btn-sm btn-outline-danger" href="{% url 'instances:destroy' row.pk %}">{% trans "Delete…" %}</a>
+    {% elif item.kind == "services" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'instances:services' row.instance_id %}" data-own-panel="{% trans 'Service checks' %}">{% trans "Review" %}</a>
+    {% elif item.kind == "agents" %}
+        <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#vm-notifications">{% trans "Review" %}</a>
+        {% include "instances/acknowledge.html" with vm=row sign=row.agent_signature %}
+    {% elif item.kind == "disks" %}
+        {% if not row.compute.read_only %}<a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#optimize">{% trans "Remediate" %}</a>{% endif %}
+    {% elif item.kind == "snapshots" %}
+        <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#snapshots">{% trans "Snapshots" %}</a>
+        <form method="post" action="{% url 'acknowledge_snapshots' row.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
+    {% else %}
+        <form method="post" action="{% url 'instances:restart_vm' row.pk %}">{% csrf_token %}{% submission_key %}<button type="submit" class="btn btn-sm btn-outline-primary" data-confirm="{% trans 'Restart the VM? Its guest is asked to shut down and the VM starts with its saved settings. Nothing is forced.' %}">{% trans "Restart to use saved settings" %}</button></form>
+        <a class="btn btn-sm btn-outline-secondary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#vm-notifications">{% trans "See the differences" %}</a>
+    {% endif %}
+    {% if not item.job %}<button type="button" class="btn btn-sm btn-outline-secondary" data-snooze="{{ item.kind }}" data-key="{{ item.key }}" data-title="{{ item.about }} · {{ item.name }}">{% trans "Later" %}</button>{% endif %}
+    </div>
+{% if group.acknowledge %}<input type="hidden" name="id" value="{{ item.id }}" form="acknowledge-{{ group.key }}">{% endif %}
+</li>{% endwith %}

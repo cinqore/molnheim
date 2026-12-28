@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load common_tags %}
+{% load django_bootstrap5 %}
+{% load static %}
+{% load bootstrap_icons %}
+{% load operations %}
+
+{% block title %}{% trans "Jobs" %}{% endblock %}
+
+{% block page_heading %}{% trans "Jobs" %}{% endblock page_heading %}
+{% block page_heading_extra %}{% if request.user.is_superuser %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'operations:week' %}"><i class="bi bi-calendar-week" aria-hidden="true"></i> {% trans "The week ahead" %}</a>{% endif %}{% endblock %}
+
+{% block content %}
+<nav class="object-tabs" aria-label="{% trans 'Job filters' %}">
+    {% for key, title, query in tabs %}
+    <a href="?{{ query }}"{% if tab == key %} aria-current="page"{% endif %}>{{ title }}</a>
+    {% endfor %}
+</nav>
+{% if tab == "scheduled" %}<p class="small text-body-secondary">{% trans "Jobs submitted by backup and VM power schedules." %}</p>{% endif %}
+<div id="job-refresh-error" class="alert alert-warning" role="status" hidden>{% trans "Job status unavailable. Showing the last update and retrying automatically." %}</div>
+<div id="job-updates" data-list data-follow="{{ follow|yesno:'yes,no' }}">
+{% if batch %}
+<section class="card card-body mb-3">
+  <label for="batch-progress">{% blocktrans with done=batch.done total=batch.total failed=batch.failed %}Last bulk operation · {{ done }} of {{ total }} finished · {{ failed }} failed or uncertain{% endblocktrans %}</label>
+  <progress id="batch-progress" class="w-100" value="{{ batch.done }}" max="{{ batch.total }}"></progress>
+</section>
+{% endif %}
+{% if worker_unavailable %}
+    <div class="alert alert-warning shadow-sm">
+        {% bs_icon 'exclamation-triangle' %}
+        {% if worker_last_seen %}{% blocktrans with when=worker_last_seen|when %}The job worker is not running; it was last seen {{ when }}. Jobs wait until it runs again.{% endblocktrans %}{% else %}{% trans "The job worker has not run yet. Jobs wait until it runs." %}{% endif %}
+    </div>
+{% endif %}
+<div class="card mb-3">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <span class="me-auto">{% trans "Jobs" %} <span class="badge text-bg-light border">{{ page.paginator.count }}</span></span>
+        {% if tab == "failed" and unacknowledged %}
+        <form method="post" action="{% url 'operations:acknowledge_all' %}">{% csrf_token %}
+            <button class="btn btn-sm btn-outline-primary" title="{% trans "Failed jobs are then no longer counted in red, for any user" %}">{% trans "Acknowledge all" %}</button>
+        </form>
+        {% endif %}
+        {% if rows or filtered %}
+        <form method="get" class="d-flex flex-grow-1 gap-2 justify-content-end" role="search" data-filter-form>
+            <input type="search" name="q" value="{{ filters.q }}" maxlength="200" class="form-control form-control-sm"
+                   style="max-width:32rem" aria-label="{% trans 'Search all job columns' %}" placeholder="{% trans 'Search all job columns' %}">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            {% for key,value in filters.items %}{% if key != "q" and key != "page" and key != "tab" and key != "sort" %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+            {% if filters.sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+            <button class="btn btn-sm btn-outline-secondary">{% trans "Search" %}</button>
+            {% if filtered %}<a class="btn btn-sm btn-link" href="{% url 'operations:jobs' %}{% if tab != 'all' %}?tab={{ tab }}{% endif %}">{% trans "Clear" %}</a>{% endif %}
+        </form>
+        {% endif %}
+    </div>
+    {% if not rows %}
+        {% trans "No jobs" as title %}
+        {% if filtered %}{% trans "No job matches the filters." as text %}{% url 'operations:jobs' as url %}{% trans "Clear the filters" as label %}{% include "common/empty.html" with icon="search" %}
+        {% elif tab == "all" %}{% trans "VM operations and backup progress will appear here." as text %}{% url 'instances:index' as url %}{% trans "View virtual machines" as label %}{% include "common/empty.html" with icon="list-task" %}
+        {% else %}{% include "common/empty.html" with icon="list-task" %}{% endif %}
+    {% else %}
+        <div class="table-responsive position-relative">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        {% for label, query, direction in headers %}
+                        <th scope="col" class="text-nowrap{% if forloop.last %} text-end text-md-start{% elif not forloop.first %} d-none d-md-table-cell{% endif %}"{% if direction %} aria-sort="{{ direction }}" data-sort-method="none"{% endif %}>
+                            <a class="text-body text-decoration-none" href="?{{ query }}">{{ label }} {% if direction == 'ascending' %}↑{% elif direction %}↓{% else %}<span class="text-body-secondary">↕</span>{% endif %}</a>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for op, row in rows %}
+                        <tr>
+                            <td class="text-break" style="min-width: 12rem;">
+                                <a href="{% url 'operations:job' row.id %}" data-own-panel="{% trans 'Job' %}">{{ row.label }}</a>
+                                {% if op.state in active_states %}
+                                    {% if row.phase or op.progress_total %}
+                                        <div class="small text-body-secondary">
+                                            {{ row.phase }}
+                                            {% if op.progress_total %}
+                                                {% if row.phase %}&middot;{% endif %}
+                                                {% if op.kind in bytes_kinds %}{{ op.progress_done|default:0|binary_size }} / {{ op.progress_total|binary_size }}<small class="d-block text-body-secondary">{{ row.transfer }}</small>{% else %}{{ op.progress_done|default:0 }} / {{ op.progress_total }}{% endif %}
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
+                                    {% if op.progress_total %}
+                                        {% widthratio op.progress_done|default:0 op.progress_total 100 as percent %}
+                                        <div class="progress my-1" style="height: .25rem;" role="progressbar" aria-label="{% trans 'Progress' %}" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100">
+                                            <div class="progress-bar" style="width: {{ percent }}%"></div>
+                                        </div>
+                                    {% endif %}
+                                {% elif op.state == "failed" or op.state == "uncertain" %}
+                                    <div class="small text-body-secondary text-break">{{ row.error }}</div>
+                                {% endif %}
+                                <div class="d-md-none small">{% include "operations/resource_link.html" with url=op.resource_url label=row.resource_label %}</div>
+                                <div class="d-md-none small text-body-secondary">{{ op.created_at|when }}{% if op.started_at %} · {{ op.started_at|duration:op.until }}{% endif %}{% if request.user.is_superuser %} · {{ row.username }}{% endif %}</div>
+                            </td>
+                            <td class="d-none d-md-table-cell">{% include "operations/resource_link.html" with url=op.resource_url label=row.resource_label %}</td>
+                            {% if request.user.is_superuser %}<td class="d-none d-md-table-cell">{{ row.username }}</td>{% endif %}
+                            <td class="small d-none d-md-table-cell">{{ op.created_at|when }}</td>
+                            <td class="small d-none d-md-table-cell">{% if op.started_at %}{{ op.started_at|duration:op.until }}{% else %}—{% endif %}</td>
+                            <td class="text-end text-md-start">{% include "operations/state_badge.html" with state=op.state %}
+                                {% if op.state == "failed" %}
+                                {% if op.resolution %}<div class="small text-body-secondary">{% trans "Acknowledged" %}</div>
+                                {% else %}<form method="post" action="{% url 'operations:acknowledge' op.pk %}" class="mt-1">{% csrf_token %}
+                                    <button class="btn btn-sm btn-outline-secondary text-nowrap">{% trans "Acknowledge" %}</button></form>{% endif %}
+                                {% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+{% if page.has_other_pages %}
+    {% bootstrap_pagination page extra=page_query pages_to_show=5 extra_classes="flex-wrap" %}
+{% endif %}
+</div>
+{% endblock %}
+{% block script %}
+    <script src="{% static 'js/filter_form.js' %}"></script>
+    <script {% if follow %}id="follow-active-jobs"{% endif %} src="{% static 'operations/follow_active.js' %}"></script>
+{% endblock script %}

@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% load static %}
+{% load i18n common_tags %}
+{% load django_bootstrap5 %}
+{% load bootstrap_icons %}
+
+{% block title %}{% trans "Profile" %}{% endblock %}
+
+{% block page_heading %}{% trans "Profile" %}{% endblock page_heading %}
+
+{% block page_header %}{% if not request.in_panel %}{{ block.super }}{% endif %}{% endblock %}{# the panel is headed so #}
+
+{% block content %}
+<div class="page-flat">
+<div class="row g-4">
+    <div class="col-lg-4">
+        <section class="card" aria-labelledby="identity-title">
+            <div class="card-body border-bottom">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h2 class="h4 mb-0 text-break" id="identity-title">{{ user.get_full_name|default:user.username }}</h2>
+                    {% if user.is_superuser %}
+                        <span class="badge text-bg-secondary">{% trans "Superuser" %}</span>
+                    {% elif user.is_staff %}
+                        <span class="badge text-bg-secondary">{% trans "Template editor" %}</span>
+                    {% endif %}
+                </div>
+                {% if user.get_full_name %}<div class="text-body-secondary text-break">{{ user.username }}</div>{% endif %}
+                {% if user.email %}<div class="small text-break mt-2">{{ user.email }}</div>{% endif %}
+                <div class="small text-body-secondary mt-2">{% trans "Last login" %} {{ user.last_login|when|default:_("never") }}</div>
+            </div>
+            <form method="post" class="card-body" aria-label="{% trans 'Edit user info form' %}">
+                {% csrf_token %}
+                {% bootstrap_form profile_form %}
+                <button type="submit" class="btn btn-primary">{% trans "Save profile" %}</button>
+            </form>
+
+            <form method="post" class="card-body border-top" action="{% url 'accounts:logout_others' %}">
+                {% csrf_token %}
+                <button class="btn btn-outline-secondary btn-sm" type="submit">{% trans "Sign out other sessions" %}</button>
+            </form>
+            {# an LDAP user's password is changed in LDAP #}
+            {% if perms.accounts.change_password and user.has_usable_password %}
+                <div class="card-footer">
+                    <a href="{% url 'accounts:change_password' %}" class="btn btn-sm btn-outline-secondary">{% bs_icon 'lock' %} {% trans "Change password" %}</a>
+                </div>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="col-lg-8">
+        <section class="card mb-4">
+            <div class="card-header d-flex flex-wrap align-items-baseline gap-2"><h2 class="h5 mb-0">{% trans "Appearance" %}</h2><span class="autosave-status" id="appearance-saved" role="status"></span></div>
+            <div class="row g-0">
+            <form method="post" class="col-md-6 p-3" data-autosave="appearance-saved" data-saved="{% trans 'Saved' %}" data-failed="{% trans 'Not saved.' %}">{% csrf_token %}
+                <label class="form-label" for="personal-theme">{% trans "My theme" %}</label>
+                <select id="personal-theme" class="form-select" name="personal_theme">
+                    <option value="" data-default="{{ app_settings.BOOTSTRAP_THEME }}">{% trans "Use panel default" %}</option>
+                    <option value="auto"{% if user.userattributes.theme == "auto" %} selected{% endif %}>{% trans "Light or dark, as this computer" %}</option>
+                    {% for theme in personal_themes %}
+                    <option value="{{ theme }}"{% if theme in dark_themes %} data-dark{% endif %}{% if theme == user.userattributes.theme %} selected{% endif %}>{% include "theme_name.html" %}</option>
+                    {% endfor %}
+                </select>
+                <div id="theme-pair" class="row g-2 mt-1"{% if user.userattributes.theme != "auto" %} hidden{% endif %}>
+                    <label class="col-sm-6 small">{% trans "In light mode" %}
+                        <select class="form-select form-select-sm" name="theme_light">{% for theme in light_themes %}<option value="{{ theme }}"{% if theme == theme_choice.0 %} selected{% endif %}>{% include "theme_name.html" %}</option>{% endfor %}</select></label>
+                    <label class="col-sm-6 small">{% trans "In dark mode" %}
+                        <select class="form-select form-select-sm" name="theme_dark">{% for theme in dark_themes %}<option value="{{ theme }}"{% if theme == theme_choice.1 %} selected{% endif %}>{% include "theme_name.html" %}</option>{% endfor %}</select></label>
+                </div>
+                <noscript><button class="btn btn-outline-primary mt-2">{% trans "Save" %}</button></noscript>
+            </form>
+            <form method="post" class="col-md-6 p-3" data-reloads data-autosave="appearance-saved" data-saved="{% trans 'Saved' %}" data-failed="{% trans 'Not saved.' %}">{% csrf_token %}
+                <label class="form-label" for="personal-language">{% trans "Language" %}</label>
+                <select id="personal-language" class="form-select" name="personal_language">
+                <option value="">{% trans "Use panel default" %} ({{ app_settings.PANEL_LANGUAGE }})</option>
+                {% get_available_languages as available %}
+                {% get_language_info_list for available as languages %}
+                {% for lang in languages %}<option lang="{{ lang.code }}" value="{{ lang.code }}"{% if lang.code == user.userattributes.language %} selected{% endif %}>{{ lang.name_local }}</option>{% endfor %}
+                </select>
+                <noscript><button class="btn btn-outline-primary mt-2">{% trans "Save" %}</button></noscript>
+            </form>
+            </div>
+        </section>
+        <section class="card mb-4" id="workspace-preferences">
+            <div class="card-header d-flex flex-wrap align-items-baseline gap-2"><h2 class="h5 mb-0">{% trans "Workspace preferences" %}</h2><span class="autosave-status" id="workspace-saved" role="status"></span></div>
+            <form method="post" class="card-body" data-autosave="workspace-saved" data-saved="{% trans 'Saved' %}" data-failed="{% trans 'Not saved.' %}">{% csrf_token %}<input type="hidden" name="personal_workspace" value="1">
+                <div class="row g-3">
+                    <label class="col-md">{% trans "Display density" %}
+                        <select class="form-select mt-1" id="display-density" name="density">
+                            <option value="comfortable">{% trans "Comfortable" %}</option>
+                            <option value="compact"{% if user.userattributes.density == "compact" %} selected{% endif %}>{% trans "Compact" %}</option>
+                        </select>
+                    </label>
+                    {% if user.is_superuser %}
+                    <label class="col-md">{% trans "VM list" %}
+                        <select class="form-select mt-1" name="vm_layout">
+                            <option value="">{% trans "Use panel default" %}</option>
+                            <option value="grouped"{% if user.userattributes.vm_layout == "grouped" %} selected{% endif %}>{% trans "Group by host" %}</option>
+                            <option value="nongrouped"{% if user.userattributes.vm_layout == "nongrouped" %} selected{% endif %}>{% trans "One list" %}</option>
+                        </select>
+                    </label>
+                    <label class="col-md">{% trans "Group Health results by" %}
+                        <select class="form-select mt-1" name="health_group">
+                            <option value="vm">{% trans "Virtual machine" %}</option>
+                            <option value="finding"{% if user.userattributes.health_group == "finding" %} selected{% endif %}>{% trans "Finding" %}</option>
+                        </select>
+                    </label>
+                    {% endif %}
+                </div>
+                <noscript><button class="btn btn-outline-primary mt-2">{% trans "Save" %}</button></noscript>
+            </form>
+        </section>
+        {% if push_on %}<section class="card mb-4" id="web-push" aria-labelledby="push-title" data-key="{{ push_key }}" data-url="{% url 'push_sign_up' %}"
+            data-insecure="{% trans 'This takes an address with https.' %}" data-none="{% trans 'This browser has no push notifications.' %}" data-apple="{% trans 'On an iPhone or iPad, add the panel to the home screen first (Share, Add to Home Screen) and open it from there.' %}"
+            data-denied="{% trans 'Notifications of this site are blocked in the browser. Allow them in its settings.' %}" data-failed="{% trans 'The browser did not turn them on.' %}">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h2 class="h5 mb-0" id="push-title">{% trans "Notifications in the browser" %}</h2>
+                <button class="btn btn-sm btn-outline-primary" type="button" id="push-on"><i class="bi bi-bell" aria-hidden="true"></i> {% trans "Turn on here" %}</button></div>
+            <div class="card-body small text-body-secondary">{% if user.is_superuser %}{% trans "They come also while no page of the panel is open. Which events, and quiet hours, are set under Administration, Notifications." %}{% else %}{% trans "They come also while no page of the panel is open, about your own VMs. An administrator chooses which events are sent." %}{% endif %}
+                <div class="text-warning-emphasis mt-1" id="push-note" role="status"></div></div>
+            {% if push_devices %}<ul class="list-group list-group-flush">{% for device in push_devices %}<li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-endpoint="{{ device.endpoint }}">
+                <span class="me-auto">{{ device.name }} <span class="badge text-bg-light border" data-this hidden>{% trans "This browser" %}</span> <span class="small text-body-secondary">{{ device.at|when }}</span></span>
+                <form method="post" action="{% url 'push_device' device.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="action" value="test">{% trans "Send a test" %}</button><button class="btn btn-sm btn-outline-danger" name="action" value="remove">{% trans "Remove" %}</button></form></li>{% endfor %}</ul>{% endif %}
+        </section>{% endif %}
+        <section class="card mb-4" id="sshkeys" aria-labelledby="sshkeys-title">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h2 class="h5 mb-0" id="sshkeys-title">{% trans "SSH keys" %} <span class="badge text-bg-light border">{{ publickeys|length }}</span></h2>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-ssh-key" aria-expanded="false" aria-controls="add-ssh-key">
+                    {% bs_icon 'plus-lg' %} {% trans "Add SSH key" %}
+                </button>
+            </div>
+            <div class="card-body small text-body-secondary">{% trans "Offered when you create a VM and on a VM's Console tab." %}</div>
+            <div class="list-group list-group-flush">{% include "ssh_key_list.html" %}</div>
+            <div class="collapse" id="add-ssh-key">
+                <form method="post" action="{% url 'accounts:ssh_key_create' %}" class="card-body border-top" aria-label="{% trans 'Add key to user form' %}">
+                    {% csrf_token %}
+                    {% bootstrap_form ssh_key_form %}
+                    <button type="submit" class="btn btn-primary">{% trans "Add" %}</button>
+                </form>
+            </div>
+        </section>
+
+        {% if otp_enabled %}
+        <section class="card mb-4" id="two-factor" aria-labelledby="two-factor-title">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h2 class="h5 mb-0" id="two-factor-title">{% trans "Two-factor sign-in" %} {% if has_otp %}<span class="badge text-bg-success">{% trans "On" %}</span>{% endif %}</h2>
+                {% if not has_otp %}<a href="{% url 'accounts:otp_enroll' %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-shield-lock" aria-hidden="true"></i> {% trans "Set up" %}</a>{% endif %}</div>
+            <div class="card-body small text-body-secondary">{% if not has_otp %}{% trans "The panel then asks for a code from an app when you sign in with your password: Google Authenticator, 1Password, Microsoft Authenticator, Bitwarden or any other that shows six digits." %}
+                {% else %}{% trans "The panel asks for a code of your authenticator app when you sign in with your password." %}
+                <div class="mt-1{% if codes_left < 3 %} text-warning-emphasis{% endif %}">{% blocktrans count counter=codes_left %}{{ counter }} recovery code left for when you lose the app.{% plural %}{{ counter }} recovery codes left for when you lose the app.{% endblocktrans %}</div>
+                <form method="post" action="{% url 'accounts:otp_change' %}" class="d-flex flex-wrap align-items-end gap-2 mt-3">{% csrf_token %}
+                    <div><label class="form-label mb-1" for="otp-code">{% trans "Code of the app, or a recovery code" %}</label><input class="form-control form-control-sm font-monospace" id="otp-code" name="code" maxlength="16" autocomplete="one-time-code" required></div>
+                    <button class="btn btn-sm btn-outline-secondary" name="action" value="codes">{% trans "New recovery codes" %}</button>
+                    <button class="btn btn-sm btn-outline-danger" name="action" value="off">{% trans "Turn off" %}</button></form>{% endif %}</div>
+        </section>
+        {% endif %}
+        {% if passkeys_on or passkeys %}<section class="card mb-4" id="passkeys" aria-labelledby="passkeys-title">
+            <div class="card-header"><h2 class="h5 mb-0" id="passkeys-title">{% trans "Passkeys" %} <span class="badge text-bg-light border">{{ passkeys|length }}</span></h2></div>
+            <div class="card-body small text-body-secondary">{% trans "Sign in with this device's fingerprint, face or PIN, or with a security key, instead of the password and the one-time code. It needs the panel's address to be a name with HTTPS." %}</div>
+            <div class="list-group list-group-flush">{% include "passkey_list.html" %}</div>
+            <div class="card-body border-top" {% if passkeys_on %}data-passkey{% endif %} hidden data-options="{% url 'accounts:passkey_options' %}" data-done="{% url 'accounts:passkey_add' %}"
+                 data-failed="{% trans "The passkey could not be added. Try again." %}" data-stopped="{% trans "No passkey was added." %}" data-known="{% trans "This device or key has a passkey here already." %}">{% csrf_token %}
+                <div class="input-group"><input class="form-control" name="passkey_name" maxlength="64" placeholder="{% trans "Name, such as Work laptop" %}" aria-label="{% trans "Name of the passkey" %}">
+                    <button type="button" class="btn btn-outline-primary">{% trans "Add a passkey" %}</button></div>
+                <div class="small text-danger mt-1" role="status"></div>
+            </div>
+        </section>{% endif %}
+        {% if single_sign_on %}
+        <section class="card mb-4" id="single-sign-on"><div class="card-body d-flex flex-wrap align-items-center gap-2">
+            <h2 class="h5 mb-0">{% trans "Single sign-on" %}</h2>
+            {% if identity %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>
+            <form method="post" action="{% url 'accounts:oidc_unlink' %}" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Disconnect" %}</button></form>
+            {% else %}<a class="btn btn-sm btn-outline-primary ms-auto" target="_top" href="{% url 'accounts:oidc_link' %}">{% trans "Connect" %}</a>{% endif %}
+        </div></section>
+        {% endif %}
+
+        <section class="card" id="apitokens" aria-labelledby="apitokens-title">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h2 class="h5 mb-0" id="apitokens-title">{% trans "API tokens" %} <span class="badge text-bg-light border">{{ api_tokens|length }}</span></h2>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#create-api-token" aria-expanded="false" aria-controls="create-api-token">
+                    {% bs_icon 'plus-lg' %} {% trans "Create an API token" %}
+                </button>
+            </div>
+            <div class="card-body small text-body-secondary">{% trans "A token lets a script use the REST API as you, without your password. Delete one that you no longer use, or that may have leaked." %}<details class="mt-1"><summary>{% trans "How it works" %}</summary>{% blocktrans %}Send it as <code>Authorization: Token &lt;token&gt;</code>. It works without a one-time code too, and a password change does not delete it.{% endblocktrans %}</details></div>
+            {% if request.is_secure %}<a class="mx-3 my-2" target="_top" href="{% url 'accounts:pair' %}">{% trans "Pair a device" %}</a>{% endif %}
+            <div class="list-group list-group-flush">{% include "api_token_list.html" %}</div>
+            <div class="collapse" id="create-api-token">
+                <form method="post" action="{% url 'accounts:api_token_create' %}" class="card-body border-top" aria-label="{% trans 'Create an API token' %}">
+                    {% csrf_token %}
+                    {% bootstrap_form api_token_form %}
+                    <button type="submit" class="btn btn-primary">{% trans "Create" %}</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+</div>
+{% endblock %}
+{% block script %}<script src="{% static 'js/autosave.js' %}"></script><script src="{% static 'js/passkeys.js' %}"></script><script src="{% static 'js/web_push.js' %}"></script>{% endblock %}
