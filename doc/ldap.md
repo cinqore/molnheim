@@ -3,6 +3,8 @@
 
 An LDAP user is authenticated by LDAP and authorized through the Molnheim permissions. This is a minimal config; see the [django-auth-ldap documentation](https://django-auth-ldap.readthedocs.io) for more.
 
+The easiest way is **Administration → Sign-in methods**, see [Sign-in methods](sign-in.md). This page is for LDAP in the server's configuration.
+
 The container includes the LDAP libraries. Start with [environment settings](#from-the-environment) for Active Directory.
 
 ## Configure

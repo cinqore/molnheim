@@ -34,7 +34,8 @@ from operations import claims, webpush
 from operations.utils import busy_message
 
 from accounts.forms import ApiTokenForm, EmailOTPForm, ProfileForm, UserSSHKeyForm
-from accounts.models import ApiToken, ExternalIdentity, Passkey, RecoveryCode, User, UserAttributes, UserInstance, UserSSHKey
+from accounts.methods import connections
+from accounts.models import ApiToken, Passkey, RecoveryCode, User, UserAttributes, UserInstance, UserSSHKey
 
 from . import forms, otp
 from .gate import needs_otp
@@ -93,7 +94,6 @@ def _save_preference(request, kind):
 
 def profile(request):
     from appsettings.context_processors import DARK, DARK_THEMES, LIGHT, THEMES
-    from django.conf import settings
 
     if request.method == "POST" and (kind := next((k for k in PREFERENCES if k in request.POST), None)):
         return _save_preference(request, kind)
@@ -129,8 +129,7 @@ def profile(request):
             "publickeys": publickeys,
             "profile_form": profile_form,
             "personal_themes": THEMES, "passkeys_on": switched_on("PASSKEYS"), "push_on": switched_on("BROWSER_NOTIFICATIONS"), "push_key": webpush.public_key(), "push_devices": request.user.push_devices.all(),
-            "passkeys": Passkey.objects.filter(user=request.user), "single_sign_on": bool(settings.OIDC),
-            "identity": bool(settings.OIDC) and ExternalIdentity.objects.filter(user=request.user, issuer__startswith=settings.OIDC["issuer"].rstrip("/")).exists(),
+            "passkeys": Passkey.objects.filter(user=request.user), "connections": connections(request.user),
             "light_themes": [theme for theme in THEMES if theme not in DARK_THEMES],
             "dark_themes": [theme for theme in THEMES if theme in DARK_THEMES],
             "theme_choice": (own and own.theme_light or LIGHT, own and own.theme_dark or DARK),

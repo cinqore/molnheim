@@ -1,4 +1,4 @@
-"""Cluster discovery is read-only on the hypervisors. Only explicit jobs write probes."""
+"""The shared storage of a cluster: reading it changes nothing on the hypervisors. Jobs and storages.shares write a small file to test it."""
 import hashlib
 import json
 import secrets
@@ -50,13 +50,11 @@ def discover(cluster, hosts):
         except libvirtError:
             offline.append(host)
             inventories.append({})
-    rows, candidates = [], []
+    rows, candidates, apart = [], [], []
     names = set(records).union(backup_names, media_names, *inventories)
     for name in sorted(names):
         record = records.get(name)
         role = name in backup_names or name in media_names
-        if record and record.mode == "local" and not role:
-            continue
         pools = [inv.get(name) for inv in inventories]
         first = next((p for p in pools if p), None)
         ready = len(hosts) > 1 and matching(pools)
@@ -66,6 +64,11 @@ def discover(cluster, hosts):
                    and first.get("source_id") and all(p and signature(p) == signature(first) for p in pools))
         if network and not record:
             record = PoolSharing.objects.get_or_create(cluster=cluster, name=name, defaults={"evidence": current})[0]
+        if record and "apart" in record.evidence:  # tested: each host has its own (storages.shares)
+            if not (role or network) and record.evidence["apart"] == current:
+                apart.append(name)
+                continue
+            record.evidence = {}
         known = role or network or (record and (record.mode == "shared" or record.evidence))
         probe = ready and first["type"] in FILE_POOL_TYPES and not any(h.read_only for h in hosts)
         row = dict(name=name, pool=first, verified=verified, checked=record.checked if verified else None,
@@ -108,16 +111,15 @@ def discover(cluster, hosts):
         healthy = ready and not any(issue for host, pool, issue in cells)
         shared = bool(healthy and (verified or network))
         # what is wrong with the pool as a whole; what is with one host is told in its column
-        row["note"] = _("Another host is needed to verify sharing") if len(hosts) == 1 else _("Verify the shared mount") if healthy and not shared else ""
+        row["note"] = _("Another host is needed to verify sharing") if len(hosts) == 1 else _("Not tested yet") if healthy and not shared else ""
         changed = any(key in expected and expected[key] != value for key, value in current.items())
         row.update(cells=cells, shared=shared, healthy=healthy,
                    eligible=bool(ready and not changed and not expected.get("failed") and (network or verified) and len(views) <= 1 and
                                  first["type"] in ("dir", "netfs") and len(name) <= 128))
-        if not offline and record and record.mode != "local":
+        if not offline and record:
             row["repair"] = repair_plan(hosts, pools, expected)
         rows.append(row)
-    local = [r.name for r in records.values() if r.mode == "local" and r.name in names]
-    return dict(rows=rows, candidates=candidates, offline=offline, local=local,
+    return dict(rows=rows, candidates=candidates, offline=offline, apart=apart,
                 backup_names=sorted(backup_names), media_names=sorted(media_names))
 
 
@@ -218,7 +220,7 @@ def configure(cluster, hosts, params, ctx):
         inventories.append(conn.get_storages_info())
     before = [next((p for p in pools if p["name"] == name), None) for pools in inventories]
     if repairing:
-        original = PoolSharing.objects.filter(cluster=cluster, name=name).exclude(mode="local").first()
+        original = PoolSharing.objects.filter(cluster=cluster, name=name).first()
         plan = original and repair_plan(hosts, before, original.evidence)
         if not plan or plan["revision"] != data.get("revision") or params["role"]:
             raise OperationError(gettext_noop("Storage changed. Refresh the cluster and review the repair again."))
@@ -241,9 +243,6 @@ def configure(cluster, hosts, params, ctx):
     if params["role"]:
         assign(cluster, hosts, connections, name, params["role"], ctx)
         return
-    from .models import managed_pool
-    if params["mode"] == "local" and managed_pool(hosts[0], name):
-        raise OperationError(gettext_noop("Choose a different cluster backup or media pool first."))
     ctx.record_intent()
     record, _ = PoolSharing.objects.get_or_create(cluster=cluster, name=name)
     if repairing:
@@ -259,8 +258,6 @@ def configure(cluster, hosts, params, ctx):
         record.checked = None
         record.evidence = {}
         record.save()
-    if record.mode == "local":
-        return
     for host, conn in missing:
         ctx.set_phase(f"{host.name} · {name}")
         kind = data["stg_type"]
@@ -338,12 +335,11 @@ def assign(cluster, hosts, connections, name, role, ctx):
         raise OperationError(gettext_noop("Select an active shared file pool."))
     record = PoolSharing.objects.filter(cluster=cluster, name=name).first()
     current = evidence(hosts, pools)
-    if (record and record.mode == "local") or (pools[0]["type"] == "dir" and
-            not (record and record.checked and record.evidence == current)):
-        raise OperationError(gettext_noop("Verify shared storage first."))
+    if pools[0]["type"] == "dir" and not (record and record.checked and record.evidence == current):
+        raise OperationError(gettext_noop("The hosts are not known to share this pool."))
     if record and (record.evidence.get("failed") or any(
             key in record.evidence and record.evidence[key] != value for key, value in current.items())):
-        raise OperationError(gettext_noop("Verify shared storage first."))
+        raise OperationError(gettext_noop("The hosts are not known to share this pool."))
     ids = [target_pool(c, name, p.get("pool_uuid")).UUIDString() for c, p in zip(connections, pools)]
     ctx.record_intent()
     check_access(cluster, hosts, connections, name)

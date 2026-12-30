@@ -40,6 +40,12 @@ class PoolTests(Fixture):
             spare.refuse_start(self.a, self.domain("small", 1))
         spare.refuse_start(self.a, self.domain("web", 4))  # itself again
 
+    def test_the_overview_of_a_cluster_shows_what_it_has_together(self):
+        self.enterContext(patch("computes.views.read_hosts", side_effect=lambda hosts, *args, **more: [vars(host).update(read_uuid="", shown_capacity=None) for host in hosts]))
+        page = self.client.get(reverse("computes"), {"customer": self.cluster.customer, "site": self.cluster.datacenter, "cluster": self.cluster.name})
+        self.assertContains(page, "Capacity in detail")
+        self.assertContains(page, 'class="ring-on"')
+
     def test_the_pages_of_the_pool_and_of_a_group(self):
         self.mode("running")
         self.enterContext(patch("computes.views.read_hosts"))

@@ -37,10 +37,10 @@
   <div data-with-group class="mt-3"><div class="mb-3"><label class="form-label" for="rg-name">{% trans "Name of the group" %}</label><input class="form-control" id="rg-name" name="group_name" value="{{ board.name }}" maxlength="40" autocomplete="off"></div>
   {% include "computes/redundancy_board.html" with edit=True wizard=True %}
   <h3 class="rg-heading">{% trans "Virtual machines" %}</h3>{% include "computes/redundancy_vms.html" with wizard=True %}
-  <h3 class="rg-heading">{% trans "Room for the VMs" %}</h3>{% include "computes/redundancy_room.html" %}{% include "computes/redundancy_failover.html" %}</div>
+  <h3 class="rg-heading">{% trans "Failover policies" %}</h3>{% include "computes/redundancy_policies.html" with wizard=True %}</div>
 </section>
-<section class="card card-body mb-3" data-step="{% trans 'Resource pool' %}">
-  <h2 class="h5">{% trans "Resource pool" %}</h2>
+<section class="card card-body mb-3" data-step="{% trans 'Capacity' %}">
+  <h2 class="h5">{% trans "Capacity" %}</h2>
   <p class="text-body-secondary mb-3">{% trans "VMs, the redundancy group and the hosts themselves take from one account. Counting all VMs is the safest." %}</p>
   {% if wrong.pool %}<div class="alert alert-danger py-2 is-invalid">{{ wrong.pool }}</div>{% endif %}
   {% include "computes/pool_fields.html" %}

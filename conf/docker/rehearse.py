@@ -33,7 +33,7 @@ def look(expected):
     if boss is None:
         return [*wrong, "no superuser can sign in"]
     client = Client(raise_request_exception=False, HTTP_HOST="localhost", HTTP_X_FORWARDED_PROTO="https")
-    client.force_login(boss, backend="django.contrib.auth.backends.ModelBackend")
+    client.force_login(boss, backend="accounts.methods.Backend")
     opened = 0
     for name in PAGES:
         status = client.get(reverse(name)).status_code

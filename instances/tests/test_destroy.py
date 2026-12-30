@@ -39,6 +39,19 @@ class DestroyOrderTestCase(TransactionTestCase):
             patch(target, return_value=self.proxy).start()
         self.addCleanup(patch.stopall)
 
+    def test_the_open_page_of_a_deleted_vm_leads_to_the_list(self):
+        self.queue()
+        url = reverse("instances:instance", args=[self.instance.pk])
+        self.instance.delete()
+        self.assertEqual(self.client.get(url).status_code, 404)  # the job has not ended yet: the page asks again
+        Operation.objects.update(state=Operation.SUCCEEDED)
+        self.assertEqual(self.client.get(url + "?fragment=job-status").status_code, 404)
+        page = self.client.get(url, follow=True)
+        self.assertEqual(page.redirect_chain[0][0].split("?")[0], reverse("instances:index"))
+        self.assertContains(page, "destroy-vm was deleted.")
+        self.client.force_login(get_user_model().objects.create_user("other"))
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def queue(self, **data):
         self.client.post(reverse("instances:destroy", args=[self.instance.id]),
                          {"submission_key": "key-destroy01", **data})

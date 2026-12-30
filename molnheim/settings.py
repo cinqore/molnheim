@@ -210,7 +210,8 @@ else:
 AUTHENTICATION_BACKENDS = [
     # first: refuses logins that are locked out
     "axes.backends.AxesStandaloneBackend",
-    "django.contrib.auth.backends.ModelBackend",
+    # the users of the panel, and the sign-in methods that Administration manages (doc/sign-in.md)
+    "accounts.methods.Backend",
 ]
 
 AUTH_PASSWORD_VALIDATORS = [

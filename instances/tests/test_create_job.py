@@ -85,6 +85,12 @@ class CreateJobTestCase(TransactionTestCase):
         settings.save()
         with self.assertRaises(OperationError):
             _installation_media(self.conn, data, self.compute)
+        # the cluster has none of its own: that of the host counts, as on the Storage page
+        settings.delete()
+        with self.assertRaises(OperationError):
+            _installation_media(self.conn, data, self.compute)
+        self.compute.iso_pool = "media"
+        _installation_media(self.conn, data, self.compute)
 
     def test_the_api_takes_secure_boot_and_a_tpm(self):
         url = f"/api/v1/computes/{self.compute.pk}/instances/create/x86_64/pc/"

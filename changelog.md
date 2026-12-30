@@ -24,6 +24,7 @@ The first release of Molnheim. This is what it can do.
 - Manage KVM hosts over SSH, in organizations, sites and clusters.
 - Add a host with a command to copy, and approve its key in the browser.
 - Manage storage pools, volumes and ISO files, and download an image from an address.
+- Find out by itself which pools the hosts of a cluster share.
 - Manage networks, interfaces, filters and secrets.
 - See the networks, VLANs and ports of a cluster as a map.
 - Move a running VM to another host, with its disks when the hosts share no storage.
@@ -44,12 +45,12 @@ The first release of Molnheim. This is what it can do.
 
 ### When something fails
 
-- Put hosts in redundancy groups, with a DR site if you have one. The same hosts can be in several, each with its own VMs and rules, such as whether room is always kept. When a host is lost, the panel switches it off through its BMC and starts its redundant VMs on the others.
+- Put hosts in redundancy groups, with failover policies that say what happens if a host or a VM crashes. A DR site takes over if both sides crash. The same hosts can be in several, each with its own VMs and rules, such as whether room is always kept. When a host is lost, the panel switches it off through its BMC and starts its redundant VMs on the others.
 - Start VMs again when they crash or freeze.
 - Set the order in which VMs start.
 - Keep VMs together, apart, or on certain hosts with rules.
 - Shut VMs down in order when a UPS runs low, and start them when the power is back.
-- Count memory, processors and storage of a cluster in one resource pool, and refuse what does not fit.
+- See a cluster as one pool of memory, processors and storage, and refuse what does not fit.
 - Give a VM group a share of that pool, and try out what would happen with more VMs or fewer hosts.
 - Check whether a cluster is ready to lose a host, and try a failover with one VM.
 - Print a recovery plan or get it by e-mail.
@@ -78,7 +79,8 @@ The first release of Molnheim. This is what it can do.
 
 - Give users and groups roles, for one VM, a VM group or a cluster, with an end date if you like.
 - Let users make their own VMs within a quota.
-- Sign in with a password, two-factor codes, passkeys, LDAP or OpenID Connect.
+- Sign in with a password, two-factor codes or passkeys, or with LDAP, Active Directory or OpenID Connect, set up, tested and turned on and off in Administration.
+- Give roles by the groups of your directory or provider.
 - See your own VMs, their last backup and what is left of your quota on the dashboard.
 - Read who changed what, when and from where.
 - Use the REST API with personal tokens, also to put VMs in redundancy groups.

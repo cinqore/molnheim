@@ -6,6 +6,8 @@ from django.utils.translation import gettext_lazy as _
 from instances.models import Instance
 from knox.models import AbstractAuthToken
 
+from molnheim.sealed import SealedField
+
 from .rights import VM_RIGHTS, in_vm_group
 
 
@@ -147,8 +149,25 @@ class ApiToken(AbstractAuthToken):
         ordering = ["-created"]
 
 
+class SignInMethod(models.Model):
+    """A way to sign in that Administration manages (accounts.methods): its kind there, and its settings, the password or secret of which is kept encrypted.
+    The internal users have the one row of their kind."""
+    kind = models.CharField(max_length=16)
+    name = models.CharField(_("name"), max_length=64, unique=True)
+    enabled = models.BooleanField(default=True)
+    config = models.JSONField(default=dict)
+    secret = SealedField(max_length=512, blank=True, default="")
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(fields=["kind"], condition=models.Q(kind="internal"), name="one_internal_method")]
+
+    def __str__(self):
+        return self.name
+
+
 class ExternalIdentity(models.Model):
-    """The person of a single sign-on provider an account belongs to (accounts.oidc)."""
+    """The person of a single sign-on provider an account belongs to (accounts.oidc), or the entry of an LDAP server (accounts.directory), whose issuer is ldap:<method>."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="identities")
     issuer = models.CharField(max_length=255)
     subject = models.CharField(max_length=255)

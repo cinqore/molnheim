@@ -3,6 +3,7 @@ from django.db import connection
 from django.test import TestCase, override_settings
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django_otp.oath import TOTP
@@ -102,7 +103,7 @@ class CodeKeyMigrationTests(TransactionTestCase):
         TOTPDevice.objects.create(user=get_user_model().objects.create_user("ann"), name="panel")
         TOTPDevice.objects.update(key=plain)
         before, after = [("accounts", "0027_two_factor_and_push")], [("accounts", "0028_sealed_code_keys")]
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(after))
+        self.addCleanup(call_command, "migrate", "accounts", verbosity=0)  # to the newest again
         MigrationExecutor(connection).migrate(before)
         self.assertEqual(raw("otp_totp_totpdevice", "key"), [plain])
         MigrationExecutor(connection).migrate(after)

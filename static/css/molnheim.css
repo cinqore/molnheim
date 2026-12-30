@@ -1898,11 +1898,17 @@ code { color:inherit; }
 .rg-card.may-take { border-style:dashed; border-color:var(--bs-primary); }
 .rg-card.is-over { background:var(--bs-primary-bg-subtle); }
 .rg-go:hover, .rg-go:focus-visible, .rg-go.show { background:var(--bs-tertiary-bg); color:var(--bs-body-color); }
-.rg-fold { margin-top:1.5rem; padding:.85rem 1rem; border:1px solid var(--bs-border-color); border-radius:var(--radius-lg); }
-.rg-fold > summary { list-style-position:outside; margin-left:1rem; }
-.rg-fold > summary .rg-heading { display:inline; margin:0; }
-.rg-fold > summary > span { display:block; }
-.rg-fold[open] > summary > span { display:none; }
+.rg-policies { border:1px solid var(--bs-border-color); border-radius:var(--radius-lg); }
+.rg-policies > div { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; gap:.35rem 1rem; padding:.6rem 1rem; }
+.rg-policies > div[hidden] { display:none; }
+.rg-policies > div + div { border-top:1px solid var(--bs-border-color); }
+.rg-policies b { display:block; font-weight:600; }
+.rg-policies small { display:block; color:var(--bs-secondary-color); }
+.rg-then { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .5rem; & .form-select { flex:1 1 12rem; width:auto; min-width:0; } & input { width:5rem; } }
+@media (max-width:575.98px) { .rg-policies > div { grid-template-columns:minmax(0,1fr); } }
+.rg-lean .source-option:not(:has(input:checked)) .small { display:none; }
+.rg-modes + .rg-board { margin-top:1rem; }
+.rg-lean .source-option { padding-block:.6rem; }
 .rg-top > :first-child { flex:1 1 20rem; min-width:0; }
 .save-bar { position:sticky; bottom:0; z-index:2; display:flex; align-items:center; justify-content:flex-end; gap:1rem; padding:.75rem 0; border-top:1px solid var(--bs-border-color); background:var(--bs-body-bg); box-shadow:0 2rem 0 var(--bs-body-bg); }
 
@@ -2138,3 +2144,5 @@ code { color:inherit; }
 }
 [data-filter-form] > .ts-wrapper { width:min(26rem,90vw); }
 [data-find-rows] [hidden] { display:none !important; } /* a row may be a flex box */
+.mapping-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto; align-items:center; gap:.5rem; }
+@media (max-width:575.98px) { .mapping-row { grid-template-columns:minmax(0,1fr) auto; & > .bi { display:none; } & > input { grid-column:1 / -1; } } }

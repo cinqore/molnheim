@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans "Resource pool" %}{% endblock %}
-{% block panel_title %}{% trans "Resource pool" %}{% endblock %}
-{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{% trans "Resource pool" %}</span>{% endblock %}
+{% block title %}{% trans "Capacity" %}{% endblock %}
+{% block panel_title %}{% trans "Capacity" %}{% endblock %}
+{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{% trans "Capacity" %}</span>{% endblock %}
 {% block content %}
 <form method="post" class="host-form">{% csrf_token %}
 {% include "computes/pool_fields.html" %}

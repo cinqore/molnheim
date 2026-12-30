@@ -3,6 +3,7 @@ import math
 from contextlib import contextmanager
 from datetime import timedelta
 
+from accounts.methods import mapped_to
 from accounts.lockout import client_ip, locked_usernames
 from accounts.rights import CATALOG, RIGHT_NAMES, create_places, manages, sees_all, sources, visible_vms, vm_rights
 from accounts.models import GroupQuota, Instance, Role, UserAttributes, UserInstance
@@ -204,7 +205,7 @@ def group_update(request, pk):
         "admin/group_form.html",
         {
             "form": form, "attributes_form": quota_form,
-            "group": group,
+            "group": group, "mapped": mapped_to(group),
             "seen": form_seen(group_snapshot(group)),
             "title": _("Update group"),
         },

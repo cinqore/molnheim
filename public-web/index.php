@@ -162,7 +162,7 @@ page_start('index.php', 'Molnheim: a web panel for KVM hosts', 'Molnheim is a se
   <div class="wide">
     <div>
       <h2>A host fails, and its VMs start on another</h2>
-      <p>Drag your hosts to A and B: B stands by for A, or both carry VMs. You see at once whether one side has room for all of the other. A DR site can wait behind them, and takes VMs only when neither can.</p>
+      <p>Drag your hosts to A and B: B stands by for A, or both carry VMs. You see at once whether one side has room for all of the other. A DR site can stand behind them, and takes over if both crash. Then say what happens if a host crashes, if a VM crashes or if one freezes.</p>
       <p>Add the VMs that matter. When a host is lost, Molnheim makes sure through its BMC that it is off, and starts them on the others in the order you chose. The VMs do stop for that time: it is a restart, not a move without a gap.</p>
       <p>It takes shared storage and a BMC in each host. The readiness check asks all of it beforehand and lists what to fix first.</p>
     </div>
@@ -178,7 +178,7 @@ page_start('index.php', 'Molnheim: a web panel for KVM hosts', 'Molnheim is a se
       <p>Let Molnheim only tell you when it runs short, or refuse the VM that no longer fits. A department can have a share of its own, so that it cannot take the room of the others.</p>
       <p>Planning something bigger? Try twenty more VMs or one host less, and see what is left before you change anything.</p>
     </div>
-    <figure class="screen"><?= screenshot('pool', 'The resource pool of a cluster: memory and processors that are free, and what each of its four hosts has left', '(min-width: 62rem) 46rem, 94vw') ?></figure>
+    <figure class="screen"><?= screenshot('pool', 'The capacity of a cluster: memory and processors that are free, and what each of its four hosts has left', '(min-width: 62rem) 46rem, 94vw') ?></figure>
   </div>
 </section>
 
@@ -187,7 +187,7 @@ page_start('index.php', 'Molnheim: a web panel for KVM hosts', 'Molnheim is a se
     <h2>Give people their own machines, and nothing more</h2>
     <div class="columns">
       <p>Roles decide what someone may do with a VM: open its console, start it, take snapshots, back it up. Give a role to a person or a group, for one VM or a whole folder, and set a date when it ends.</p>
-      <p>Sign in with a password and an authenticator app, a passkey, LDAP or your own OpenID Connect provider. Every change is written to a log with who made it, and from where.</p>
+      <p>Sign in with a password and an authenticator app, a passkey, LDAP or your own OpenID Connect provider, whose groups can give the roles. Every change is written to a log with who made it, and from where.</p>
       <p>There is a REST API with personal tokens, and Prometheus can read hosts, VMs, storage and backups. The panel speaks English, Swedish, German, French, Turkish, Ukrainian and Chinese.</p>
     </div>
   </div>

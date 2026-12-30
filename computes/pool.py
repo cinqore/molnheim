@@ -148,9 +148,9 @@ def refuse(host, uuid, need, cpus=0, leaving=False):
         if not most or not asked or asked <= left or uuid in row["on"] and asked <= had[at]:
             continue
         if at:
-            raise util.OperationError(gettext_noop("The resource pool of %(cluster)s has %(left)s vCPUs left on %(host)s, and the VM takes %(need)s."),
+            raise util.OperationError(gettext_noop("The cluster %(cluster)s has %(left)s vCPUs left on %(host)s, and the VM takes %(need)s."),
                                       cluster=cluster.name, host=host.name, left=max(0, int(left)), need=asked)
-        raise util.OperationError(gettext_noop("The resource pool of %(cluster)s has %(left)s GiB of memory left on %(host)s, and the VM takes %(need)s GiB."),
+        raise util.OperationError(gettext_noop("The cluster %(cluster)s has %(left)s GiB of memory left on %(host)s, and the VM takes %(need)s GiB."),
                                   cluster=cluster.name, host=host.name, left=f"{max(0, left) / 2**20:.1f}", need=f"{asked / 2**20:.1f}")
     if uuid and uuid not in row["on"]:
         held[uuid] = {"host": host.pk, "need": need, "until": now + PROMISED}
@@ -367,6 +367,19 @@ def of_groups(cluster, members):
     return found
 
 
+def together(cluster, members):
+    """What the cluster's hosts have together, for pool_totals.html: account(), with the rings, when it is full, and store: its storage pools, each volume once."""
+    from instances import forecast
+
+    found = account(cluster, members)
+    for one in ("memory", "cpus") if found["total"] else ():
+        found["total"][one]["ring"] = _ring(found["total"][one]["parts"])
+    pools = [volume[0] for volume in forecast.volumes(forecast.pools(members))]
+    size, used = (sum(pool[name] for pool in pools) for name in ("capacity", "used"))
+    return {**found, "counts_off": cluster.account["mode"] == ALL, "ahead": ahead(cluster),
+            "store": {"size": size, "used": used, "free": max(0, size - used), "count": len(pools), "ring": _ring([("on", _part(used, size))])} if size else None}
+
+
 def _gib(kib):
     return f"{kib / 2**20:.1f}"
 
@@ -538,9 +551,7 @@ def page(request):
 
     navigation, cluster = availability._cluster(request)
     members = focus.members(cluster)
-    found = account(cluster, members)
-    for one in ("memory", "cpus") if found["total"] else ():
-        found["total"][one]["ring"] = _ring(found["total"][one]["parts"])
+    found = together(cluster, members)
     storage = [{**pool, "share": min(100, _part(pool["used"], pool["capacity"])), "promise": min(100, _part(pool["promised"], pool["capacity"])) - min(100, _part(pool["used"], pool["capacity"])),
                 "over": max(0, pool["promised"] - pool["capacity"])} for pool in cluster.pool_seen.get("storage", ())]
     from instances import forecast
@@ -552,7 +563,6 @@ def page(request):
     over = _exceeded(had)
     return render(request, "computes/pool.html", {
         **navigation, **found, "cluster": cluster, "account": cluster.account, "mode": next(row for row in MODES if row[0] == cluster.account["mode"]), "strict": cluster.account["mode"] != TELL,
-        "counts_off": cluster.account["mode"] == ALL, "ahead": ahead(cluster),
         "shares": [(path, {**share, "left": share["most"] - share["memory"], "over": path in over, "share": min(100, _part(share["memory"], share["most"])), "cpu_share": min(100, _part(share["cpus"], share["most_cpus"]))})
                    for path, share in had.items()], "wrong": [words(one) for one in conflicts(cluster, members, found)], "storage": storage,
         "storage_at": timezone.datetime.fromtimestamp(cluster.pool_seen["at"], timezone.get_current_timezone()) if cluster.pool_seen.get("storage") else None})
@@ -648,7 +658,7 @@ def settings(request, pk):
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             return redirect(same_origin_referer(request, request.path))
-        with audit(request, None, f"Cluster {cluster}", f"resource pool: {asked['mode']}, {asked['own']} GiB for each host, {asked['cpu']:g} vCPUs a CPU, disks to {asked['disk']} %"):
+        with audit(request, None, f"Cluster {cluster}", f"capacity: {asked['mode']}, {asked['own']} GiB for each host, {asked['cpu']:g} vCPUs a CPU, disks to {asked['disk']} %"):
             Cluster.objects.filter(pk=cluster.pk).update(pool=asked)
         messages.success(request, _("Saved."))
         return redirect(address(cluster))

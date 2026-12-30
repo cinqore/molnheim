@@ -9,7 +9,7 @@ Users can sign in with an OpenID Connect provider such as Keycloak, Authentik, M
 https://<panel>/accounts/oidc/callback/
 ```
 
-Then set these in `.env` and recreate the container:
+Add it under **Administration → Sign-in methods**, see [Sign-in methods](sign-in.md). Or set these in `.env` and recreate the container:
 
 | Variable | Meaning |
 | --- | --- |

@@ -84,9 +84,9 @@ If libvirt warns `Host SMBIOS information is not available`, install `dmidecode`
 
 ## Organization, site and cluster
 
-A host belongs to an organization, a site and a cluster, chosen in its form. A new host goes into the default cluster of the panel until you choose another. VMs move between the hosts of one cluster, and balancing, redundancy and the resource pool are the cluster's.
+A host belongs to an organization, a site and a cluster, chosen in its form. A new host goes into the default cluster of the panel until you choose another. VMs move between the hosts of one cluster, and balancing, redundancy and capacity are the cluster's.
 
-On a cluster's **Storage** page, **New pool** makes a storage pool on all its hosts at once. A pool in a folder of each host is not shared storage: for that use NFS, Ceph or a cluster file system. If one host fails, the pools made on the others stay. Choose there too which pool holds the ISO images.
+On a cluster's **Storage** page, **New pool** makes a storage pool on all its hosts at once. A pool in a folder of each host is not shared storage: for that use NFS, Ceph or a cluster file system. If one host fails, the pools made on the others stay. Molnheim finds out by itself which pools the hosts share: it writes a small file on one host and looks for it on the others, within half an hour of a change and then once a week. The same name and path alone prove nothing, as a folder of each host has them too. **Test now** is there when a pool does not pass. Choose there too which pool holds the ISO images.
 
 ## Import a VM from VMware
 

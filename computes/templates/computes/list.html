@@ -23,6 +23,11 @@
 {% elif not computes %}
     {% trans "There are no hosts yet" as title %}{% trans "Connect a KVM host to see its resources and manage virtual machines." as text %}{% url 'add_host' as url %}{% trans "Add host" as label %}{% include "common/empty.html" with icon="hdd-rack" %}
 {% else %}
+    {% if whole.total %}
+    {# the cluster is one: what its hosts have together, and what is left of it #}
+    <p class="fleet-line mb-3"><span><strong{% if totals.connected < totals.hosts %} class="text-danger-emphasis"{% endif %}>{{ totals.connected }} / {{ totals.hosts }}</strong> {% trans "hosts online" %}</span> <span><strong>{{ totals.running }} / {{ totals.vms }}</strong> {% trans "VMs running" %}</span> <a class="ms-auto" href="{% url 'resources' %}?{{ physical_query }}">{% trans "Capacity in detail" %}</a></p>
+    {% include "computes/pool_totals.html" with total=whole.total store=whole.store ahead=whole.ahead counts_off=whole.counts_off %}
+    {% else %}
     {# the totals of the hosts the panel reaches #}
     <div class="row row-cols-2 row-cols-lg-4 g-3 mb-4 host-page">
         <div class="col">
@@ -54,6 +59,7 @@
             </div></div>
         </div>
     </div>
+    {% endif %}
 
     {% include 'common/tag_filter.html' %}
     {# position-relative: the hidden status texts are positioned within it, not the page #}

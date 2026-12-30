@@ -23,11 +23,12 @@ API_TEXT = {
 
 def needs_otp(user):
     """Whether the settings or a role of the user ask for a one-time code they have not set up."""
-    if (not user.has_usable_password() and ExternalIdentity.objects.filter(user=user).exists()
-            and "django_auth_ldap.backend.LDAPBackend" not in settings.AUTHENTICATION_BACKENDS):
-        return False  # signs in with single sign-on only: the second factor is the provider's
     if not switched_on("TWO_FACTOR"):
         return False
+    if not user.has_usable_password() and "django_auth_ldap.backend.LDAPBackend" not in settings.AUTHENTICATION_BACKENDS:
+        issuers = list(ExternalIdentity.objects.filter(user=user).values_list("issuer", flat=True))
+        if issuers and all(issuer.startswith("http") for issuer in issuers):
+            return False  # signs in with single sign-on only: the second factor is the provider's
     who = getattr(app_settings, "TWO_FACTOR_REQUIRED", "nobody")
     asked = who == "everyone" or who == "administrators" and user.is_superuser
     return ((asked or Role.objects.filter(require_otp=True, groups__user=user).exists())

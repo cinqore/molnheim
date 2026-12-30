@@ -24,6 +24,12 @@ def storage_for(host):
                                              cluster__name=host.cluster).first()
 
 
+def media_pool(host):
+    """The name of the pool whose ISO images its VMs are offered: the cluster's media pool, or else the host's own, as the Storage page shows it."""
+    settings = storage_for(host)
+    return settings.media if settings and settings.media else host.iso_pool
+
+
 def managed_pool(host, name):
     settings = storage_for(host)
     return bool(settings and (settings.media == name or (

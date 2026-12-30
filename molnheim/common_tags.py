@@ -53,6 +53,7 @@ ADMINISTRATION = [
     ]),
     (gettext_lazy("Access"), [
         ("users", "manage_users", "admin:user_list", "people", gettext_lazy("Users and access")),
+        ("signin", None, "admin:sign_in_list", "box-arrow-in-right", gettext_lazy("Sign-in methods")),  # superusers only
         ("logs", "read_logs", "admin:logs", "card-list", gettext_lazy("Logs")),
     ]),
     (pgettext_lazy("a group of the Administration pages", "Connections"), [
@@ -136,6 +137,8 @@ def section_of(match):
     """The page of Administration a view belongs to, or ""."""
     if match.view_name.startswith(("admin:user_", "admin:group_", "admin:role_")):
         return "users"
+    if match.view_name.startswith("admin:sign_in_"):
+        return "signin"
     if match.view_name.startswith("admin:tag_"):
         return "tags"
     if match.view_name.startswith("notify:"):

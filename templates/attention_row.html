@@ -121,7 +121,7 @@
     {% elif item.kind == "panel" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:panel' %}">{% trans "Open" context "verb" %}</a>
     {% elif item.kind == "pool" or item.kind == "share" %}
-        <a class="btn btn-sm btn-outline-primary" href="{{ row.url }}">{% trans "Resource pool" %}</a>
+        <a class="btn btn-sm btn-outline-primary" href="{{ row.url }}">{% trans "Capacity" %}</a>
     {% elif item.kind == "unequal" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'availability' %}?site={{ row.host.site_name|urlencode }}&amp;customer={{ row.host.customer|urlencode }}&amp;cluster={{ row.host.cluster|urlencode }}#redundancy">{% trans "Redundancy groups" %}</a>
     {% elif item.kind == "together" %}

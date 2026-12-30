@@ -37,8 +37,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from molnheim.common_tags import binary_size
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, gettext_noop
+from django.utils.translation import gettext_lazy, gettext_noop, ngettext
 from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters
 from passlib.exc import PasswordValueError
@@ -46,6 +47,7 @@ from passlib.hash import sha512_crypt
 from libvirt import VIR_DOMAIN_PAUSED, VIR_ERR_NO_DOMAIN, libvirtError
 from logs.audit import audit_vm
 from operations import claims, jobs
+from operations.models import Operation
 from operations.utils import HOST_BUSY, busy_message, summary
 from molnheim.middleware import error_text, panel_page, panel_steps, same_origin_referer
 from vrtManager import util
@@ -472,8 +474,25 @@ def _order_links(request, vm):
     return {"order_url": address(cluster), "order_add": reverse("cover_add", args=[cluster.pk, "order"]) + f"?vm={vm.pk}"} if cluster else {}
 
 
+def after_delete(request, pk):
+    """Where the page of a VM that a job of the panel deleted leads, or None: it may be open still, and reads itself again when the job ends."""
+    if Instance.objects.filter(pk=pk).exists():
+        return None
+    job = Operation.objects.filter(kind="instance.delete", params__instance=pk, state=Operation.SUCCEEDED).first()
+    if job is None or not (sees_all(request.user) or job.user_id == request.user.pk):
+        return None
+    name, days = job.intent["name"], job.params.get("keep_days")
+    messages.success(request, ngettext("%(name)s was deleted. The wastebasket keeps it for %(days)s day.", "%(name)s was deleted. The wastebasket keeps it for %(days)s days.", days)
+                     % {"name": name, "days": days} if days else _("%(name)s was deleted.") % {"name": name})
+    host = Compute.objects.filter(pk=job.intent["compute"]).first()
+    place = {"customer": host.customer, "site": host.site_name, "cluster": host.cluster} if host and host.cluster else {}
+    return redirect(reverse("instances:index") + ("?" + urlencode(place) if place else ""))
+
+
 @panel_page
 def instance(request, pk):
+    if "fragment" not in request.GET and (gone := after_delete(request, pk)):
+        return gone
     if request.GET.get("fragment") == "snapshots":
         vm = get_instance(request.user, pk, perm_type="snapshot")
         if vm.is_template:

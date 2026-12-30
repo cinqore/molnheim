@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import sign_in, views
 
 urlpatterns = [
     path("health/", views.system_health, name="health"),
@@ -20,6 +20,14 @@ urlpatterns = [
     path("users/<int:pk>/delete/", views.user_delete, name="user_delete"),
     path("users/<int:pk>/block/", views.user_block, name="user_block"),
     path("users/<int:pk>/unblock/", views.user_unblock, name="user_unblock"),
+    path("sign-in/", sign_in.sign_in_list, name="sign_in_list"),
+    path("sign-in/new/<slug:kind>/", sign_in.sign_in_form, name="sign_in_new"),
+    path("sign-in/new/<slug:kind>/try/", sign_in.sign_in_try, name="sign_in_try_new"),
+    path("sign-in/internal/switch/", sign_in.sign_in_switch, name="sign_in_switch_internal"),
+    path("sign-in/<int:pk>/", sign_in.sign_in_form, name="sign_in_change"),
+    path("sign-in/<int:pk>/try/", sign_in.sign_in_try, name="sign_in_try"),
+    path("sign-in/<int:pk>/switch/", sign_in.sign_in_switch, name="sign_in_switch"),
+    path("sign-in/<int:pk>/delete/", sign_in.sign_in_delete, name="sign_in_delete"),
     path("logs/", views.logs, name="logs"),
     path("logs/export.xlsx", views.logs_export, name="logs_export"),
     path("removed-vms/", views.tombstone_list, name="tombstone_list"),

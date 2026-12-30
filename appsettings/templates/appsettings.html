@@ -38,6 +38,7 @@
         </div>
 </section>
 {% endif %}
+    {% if selected == "login" and request.user.is_superuser %}<p class="text-body-secondary">{% trans "LDAP, Active Directory and single sign-on are set up under" %} <a href="{% url 'admin:sign_in_list' %}">{% trans "Sign-in methods" %}</a>.</p>{% endif %}
     {% for heading, settings in sections %}
     <section class="card mb-3" aria-labelledby="settings-heading-{{ forloop.counter }}">
         <div class="card-header"><h2 class="h5 mb-0" id="settings-heading-{{ forloop.counter }}">{% if heading %}{% trans heading %}{% else %}{{ group_title }}{% endif %}</h2></div>

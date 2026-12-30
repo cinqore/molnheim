@@ -1,0 +1,11 @@
+{# which roles the groups of a directory or provider give: a line each, sign_in_method.js adds more #}
+{% load i18n %}<div class="mb-3" role="group" aria-labelledby="mapping-title">
+<div class="form-label" id="mapping-title">{% trans "What groups there give" %}</div>
+<div class="d-grid gap-2" id="mapping">{% for row in form.lines %}<div class="mapping-row">
+<input class="form-control" name="map_from" value="{{ row.from }}" list="there" maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{% trans 'Group there' %}" placeholder="{% if method.kind == 'ldap' %}CN=operators,OU=Groups,DC=example,DC=com{% else %}{% trans 'Group there' %}{% endif %}">
+<i class="bi bi-arrow-right" aria-hidden="true"></i>
+<select class="form-select" name="map_to" aria-label="{% trans 'What it gives' %}"><option value="">{% trans "Choose a group with its roles…" %}</option>{% for key, title in form.targets %}<option value="{{ key }}"{% if key == row.to %} selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+<button type="button" class="btn btn-outline-secondary" data-drop aria-label="{% trans 'Remove this line' %}"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>{% endfor %}</div>
+<datalist id="there"></datalist>
+<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="mapping-more"><i class="bi bi-plus-lg" aria-hidden="true"></i> {% trans "Add a line" %}</button>
+<div class="form-text">{% trans "Set again at each sign-in: who leaves the group there loses what it gave. A group of the panel holds roles and the part of the inventory they are for." %} <a href="{% url 'admin:group_list' %}">{% trans "Groups" %}</a>{% if method.kind == "ldap" %}<br>{% trans "Test below fetches the names of the groups, to choose from as you write." %}{% endif %}</div></div>

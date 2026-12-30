@@ -18,7 +18,7 @@ from computes.models import Cluster, Compute
 from molnheim.middleware import error_text
 from operations import claims, jobs
 from operations.utils import busy_message
-from storages.models import managed_pool, storage_for
+from storages.models import managed_pool, media_pool
 from vmbackups.models import BackupTargetPool
 from vrtManager import util
 from vrtManager.create import cpu_choices, wvmCreate
@@ -111,10 +111,10 @@ class OwnVMForm(forms.Form):
 
 def media(compute, conn):
     """[(pool, ISO image)] of the cluster's media pool."""
-    chosen = storage_for(compute)
-    if not chosen or not chosen.media or chosen.media not in conn.get_storages(only_actives=True):
+    chosen = media_pool(compute)
+    if chosen not in conn.get_storages(only_actives=True):
         return []
-    return [(chosen.media, name) for name in sorted(conn.get_storage(chosen.media).listVolumes())
+    return [(chosen, name) for name in sorted(conn.get_storage(chosen).listVolumes())
             if name.lower().endswith(".iso") and not name.lower().startswith("cidata-")]
 
 

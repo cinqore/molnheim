@@ -162,12 +162,15 @@
                 <div class="small text-danger mt-1" role="status"></div>
             </div>
         </section>{% endif %}
-        {% if single_sign_on %}
-        <section class="card mb-4" id="single-sign-on"><div class="card-body d-flex flex-wrap align-items-center gap-2">
-            <h2 class="h5 mb-0">{% trans "Single sign-on" %}</h2>
-            {% if identity %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>
-            <form method="post" action="{% url 'accounts:oidc_unlink' %}" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Disconnect" %}</button></form>
-            {% else %}<a class="btn btn-sm btn-outline-primary ms-auto" target="_top" href="{% url 'accounts:oidc_link' %}">{% trans "Connect" %}</a>{% endif %}
+        {% if connections %}
+        <section class="card mb-4" id="single-sign-on"><div class="card-body">
+            <h2 class="h5">{% trans "Single sign-on" %}</h2>
+            {% for one in connections %}
+            <div class="d-flex flex-wrap align-items-center gap-2 py-1"><span class="text-break">{{ one.name }}</span>
+            {% if one.joined %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>
+            <form method="post" action="{{ one.disconnect }}" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" aria-label="{% blocktrans with name=one.name %}Disconnect {{ name }}{% endblocktrans %}">{% trans "Disconnect" %}</button></form>
+            {% else %}<a class="btn btn-sm btn-outline-primary ms-auto" target="_top" href="{{ one.connect }}" aria-label="{% blocktrans with name=one.name %}Connect {{ name }}{% endblocktrans %}">{% trans "Connect" %}</a>{% endif %}</div>
+            {% endfor %}
         </div></section>
         {% endif %}
 

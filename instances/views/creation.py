@@ -197,10 +197,10 @@ def create_instance(request, compute_id, arch, machine):
         networks = sorted(conn.get_networks())
         default_nic_type = app_settings.INSTANCE_NIC_DEFAULT_TYPE
         storages = sorted(conn.get_storages(only_actives=True))
-        from storages.models import storage_for
-        media = storage_for(compute)
-        context["media_pool"] = media.media if media and media.media in storages else ""
-        context["media_configured"] = bool(media and media.media)
+        from storages.models import media_pool
+        media = media_pool(compute)
+        context["media_pool"] = media if media in storages else ""
+        context["media_configured"] = media != "iso"  # what a host has that nobody set
         from ..own_vm import likely_pool
         pool_facts = conn.pool_facts()
         default_cdrom = app_settings.INSTANCE_CDROM_ADD

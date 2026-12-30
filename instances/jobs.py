@@ -34,6 +34,7 @@ from accounts.models import UserInstance, UserSSHKey
 from appsettings.settings import app_settings
 from computes import pool as resource_pool
 from computes import apart, automation, bmc, compare, drills, elsewhere, focus, frozen, lost, patch_rounds, plan_mail, ready, rescue, spare
+from storages import shares
 from computes.models import Compute
 from computes.reach import Reach
 from instances import addresses, days, setup, snooze, summary, utils
@@ -990,10 +991,9 @@ def _extra_disks(data):
 
 
 def _installation_media(conn, data, compute):
-    from storages.models import storage_for
-    settings = storage_for(compute)
+    from storages.models import media_pool
     pool, _sep, name = data["iso"].partition("/")
-    if not settings or not settings.media or pool != settings.media:
+    if pool != media_pool(compute):
         raise util.OperationError(_("Choose an ISO from this cluster’s media pool."))
     if (data["add_cdrom"] == "None" or pool not in conn.get_storages(only_actives=True)
             or not name.lower().endswith(".iso") or "/" in name):
@@ -2426,6 +2426,7 @@ register_periodic(automation.run)
 register_periodic(rescue.run)
 register_periodic(apart.sync)
 register_periodic(elsewhere.run)
+register_periodic(shares.run)
 register_periodic(bmc.run)
 register_periodic(heartbeat.run)
 register_periodic(release.run)

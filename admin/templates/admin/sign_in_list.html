@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "Sign-in methods" %}{% endblock %}
+{% block page_heading %}{% trans "Sign-in methods" %}{% endblock page_heading %}
+
+{% block page_heading_extra %}
+<div class="dropdown">
+    <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg" aria-hidden="true"></i> {% trans "Add a method" %}</button>
+    <ul class="dropdown-menu dropdown-menu-end shadow">
+        {% for kind in kinds %}<li><a class="dropdown-item" href="{% url 'admin:sign_in_new' kind.slug %}"><i class="bi bi-{{ kind.icon }} me-1" aria-hidden="true"></i> {{ kind.title }}</a></li>{% endfor %}
+    </ul>
+</div>
+{% endblock page_heading_extra %}
+
+{% block content %}
+<p class="text-body-secondary">{% trans "How users prove who they are. A user who has no password here is asked for by the methods that are on; what they may do is set by their groups in the panel." %}</p>
+<div class="table-responsive mb-4">
+<table class="table align-middle table-stack">
+    <thead><tr><th>{% trans "Method" %}</th><th>{% trans "Where" %}</th><th class="text-end">{% trans "Users" %}</th><th>{% trans "State" %}</th><th></th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+        <td class="stack-first"><i class="bi bi-{{ row.kind.icon }} me-1 text-body-secondary" aria-hidden="true"></i>
+            {% if row.kind.many %}<a class="fw-semibold" href="{% url 'admin:sign_in_change' row.method.pk %}">{{ row.name }}</a>
+            <div class="small text-body-secondary">{{ row.kind.title }}</div>{% else %}<span class="fw-semibold">{{ row.name }}</span>
+            <div class="small text-body-secondary">{{ row.kind.about }}</div>{% endif %}</td>
+        <td data-label="{% trans 'Where' %}" class="text-break">{% if row.kind.many %}{{ row.told }}{% else %}{% trans "This panel" %}{% endif %}</td>
+        <td data-label="{% trans 'Users' %}" class="text-end">{% if row.kind.many %}{{ row.users }}{% else %}{{ row.told }}{% endif %}</td>
+        <td data-label="{% trans 'State' %}" class="text-nowrap">{% if row.method.enabled %}<span class="vm-state vm-state-success">{% trans "On" %}</span>{% else %}<span class="vm-state vm-state-secondary">{% trans "Off" %}</span>{% endif %}</td>
+        <td class="text-end text-nowrap">
+            <form method="post" class="d-inline" action="{% if row.kind.many %}{% url 'admin:sign_in_switch' row.method.pk %}{% else %}{% url 'admin:sign_in_switch_internal' %}{% endif %}">{% csrf_token %}
+                {% if row.method.enabled %}<button class="btn btn-sm btn-outline-secondary" name="on" value="0" aria-label="{% blocktrans with name=row.name %}Turn off {{ name }}{% endblocktrans %}"
+                    data-confirm="{% if row.kind.many %}{% trans "Turn it off? Those who have no other way in are signed out at once." %}{% else %}{% trans "Turn it off? Users with a password here are signed out and cannot sign in. Administrators with a password still can, so that there is always a way in." %}{% endif %}">{% trans "Turn off" %}</button>
+                {% else %}<button class="btn btn-sm btn-outline-primary" name="on" value="1" aria-label="{% blocktrans with name=row.name %}Turn on {{ name }}{% endblocktrans %}">{% trans "Turn on" %}</button>{% endif %}
+            </form></td>
+    </tr>
+    {% endfor %}
+    {% for kind, name, told in configured %}
+    <tr>
+        <td class="stack-first"><i class="bi bi-{{ kind.icon }} me-1 text-body-secondary" aria-hidden="true"></i> <span class="fw-semibold">{{ name }}</span><div class="small text-body-secondary">{{ kind.title }}</div></td>
+        <td data-label="{% trans 'Where' %}" class="text-break">{{ told }}</td>
+        <td></td>
+        <td data-label="{% trans 'State' %}"><span class="vm-state vm-state-success">{% trans "On" %}</span></td>
+        <td class="small text-body-secondary text-md-end">{% trans "Set in the server's configuration (.env)" %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<p class="small text-body-secondary">{% trans "Passkeys, two-factor sign-in and the lock after wrong passwords hold for every method." %} <a href="{% url 'appsettings' %}?section=login">{% trans "Settings" %}</a></p>
+{% endblock content %}

@@ -25,6 +25,7 @@ from computes.ssh import trusted_host
 from computes.validators import validate_hostname, validate_login
 from appsettings.settings import switched_on
 
+from .methods import buttons
 from .models import Passkey, UserAttributes
 
 
@@ -87,8 +88,7 @@ def finish_setup(form, pending, path):
 @method_decorator([login_not_required, sensitive_post_parameters(), never_cache, csrf_protect], name="dispatch")
 class SetupLoginView(LoginView):
     def get_context_data(self, **kwargs):
-        return super().get_context_data(**kwargs, single_sign_on=bool(settings.OIDC),
-                                        single_sign_on_name=settings.OIDC.get("name") or _("single sign-on"),
+        return super().get_context_data(**kwargs, single_sign_on=buttons(),
                                         has_passkeys=switched_on("PASSKEYS") and Passkey.objects.exists())
 
     def dispatch(self, request, *args, **kwargs):

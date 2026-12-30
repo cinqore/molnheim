@@ -167,3 +167,46 @@ class ClusterStorageTests(TestCase):
         with self.assertRaises(OperationError):
             self.submit(role="backup", pool="gfs")
         self.assertFalse(ClusterStorage.objects.exists())
+
+    def test_the_panel_finds_out_by_itself(self):
+        from storages import shares
+
+        for conn in self.conns.values():
+            conn.upload_volume.reset_mock()
+        with patch.object(shares.time, "sleep"), patch.object(shares, "sees", return_value=[]) as sees:
+            shares.look(self.cluster, self.hosts)
+            self.assertEqual(sorted(call.args[1] for call in sees.call_args_list), ["gfs", "images"])  # not the one of one host
+            sees.reset_mock()
+            shares.look(self.cluster, self.hosts)
+            sees.assert_not_called()  # nothing changed
+        found = discover(self.cluster, self.hosts)
+        self.assertEqual([(row["name"], row["shared"]) for row in found["rows"]], [("gfs", True), ("images", True)])
+        self.assertNotContains(self.client.get(self.url + "&matrix=1"), "Test now")
+
+    def test_a_folder_of_each_host_is_not_shared(self):
+        from storages import shares
+
+        with patch.object(shares, "sees", return_value=[1]):
+            shares.look(self.cluster, self.hosts)
+        found = discover(self.cluster, self.hosts)
+        self.assertEqual((found["apart"], [row["name"] for row in found["rows"]]), (["gfs"], ["images"]))
+        self.assertEqual(self.issue("images", "kvm2"), "Shared file not accessible")  # network storage that is not there
+        page = self.client.get(self.url + "&matrix=1")
+        self.assertContains(page, "Each host has its own")
+        self.assertContains(page, "Test now")
+        with patch.object(shares, "sees", return_value=[]) as sees:  # what failed is asked again, the folder is not
+            shares.look(self.cluster, self.hosts)
+        self.assertEqual([call.args[1] for call in sees.call_args_list], ["images"])
+        self.assertEqual(self.issue("images", "kvm2"), "")
+
+    def test_what_one_host_writes_the_others_must_read(self):
+        from storages import shares
+
+        written = {}
+        self.a.upload_volume.side_effect = lambda pool, name, data: written.update(data=data) or Mock()
+        self.b._find_volume.side_effect = [None, Mock(**{"info.return_value": [0, 64]})]  # an old list of the folder first
+        self.b.download_volume.side_effect = lambda volume: written["data"]
+        with patch.object(shares.time, "sleep"):
+            self.assertEqual(shares.sees([self.a, self.b], "images"), [])
+            self.b._find_volume.side_effect = lambda *args: None
+            self.assertEqual(shares.sees([self.a, self.b], "images"), [1])

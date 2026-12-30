@@ -1389,7 +1389,8 @@ class SeveralGroupsTests(RuleFixture):
     def test_no_room_offers_the_other_choice(self):
         self.guests[self.a.pk]["db"] = 14
         url = reverse("cluster_redundancy", args=[self.cluster.pk]) + "?group=Must&only=vms"
-        hidden = '<div hidden><h2 class="rg-heading">Room for the VMs</h2>'
+        self.assertContains(self.client.get(reverse("cluster_redundancy", args=[self.cluster.pk])), "If A and B both crash")
+        hidden = '<div hidden><h2 class="rg-heading">Failover policies</h2>'
         with patch("computes.views.read_hosts"):
             self.assertContains(self.client.get(url), hidden)
             page = self.client.post(url, {"group_name": "Must", "mode": "spread", f"at-{self.a.pk}": "a", f"at-{self.b.pk}": "b", "vms": "chosen", "vm": [self.vms["web"].pk, self.vms["db"].pk], "room": "on",

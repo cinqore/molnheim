@@ -274,7 +274,8 @@ def computes(request):
     if navigation.get("active_cluster"):
         if request.user.is_superuser:
             cluster = Cluster.objects.get(pk=navigation["active_cluster"])
-            navigation["summary"] = availability.summary(cluster, focus.members(cluster))
+            members = focus.members(cluster)
+            navigation |= {"cluster": cluster, "summary": availability.summary(cluster, members), "whole": pool.together(cluster, members)}
     return render(request, "computes/list.html",
                   {**navigation, "computes": computes, "clusters": cluster_groups(computes), "totals": totals, "job_resource": claims.bulk_migrate_key(),
                    "tags": Tag.counts(computes), "pies": pies.address(levels.scope(request)) if navigation.get("active_cluster") and totals["vms"] else "",

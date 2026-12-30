@@ -90,6 +90,7 @@
             <div class="col-lg-3">
                 <h2 class="h6 fw-semibold mb-1">{% trans "Members" %}</h2>
                 <p class="small text-body-secondary mb-0">{% trans "Who gets these roles." %}</p>
+                {% for method, there in mapped %}<p class="small text-body-secondary mt-2 mb-0 text-break">{% blocktrans with name=method.name %}Members of {{ there }} at {{ name }} are put here when they sign in, and taken out when they leave it.{% endblocktrans %}</p>{% endfor %}
             </div>
             <fieldset class="col-lg-9 form-section-fields">
                 <legend class="visually-hidden">{% trans "Members" %}</legend>

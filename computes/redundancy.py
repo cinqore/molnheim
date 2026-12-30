@@ -350,7 +350,7 @@ def sides(data, hosts):
 
 def blank(cluster):
     """A group before anything is chosen."""
-    return {"name": _("Main group"), "mode": SPREAD, "same": False, "both": False, "everyone": False, "room": True, "sides": [{"hosts": []}, {"hosts": []}],
+    return {"name": _("Main group"), "mode": SPREAD, "same": False, "both": True, "everyone": False, "room": True, "sides": [{"hosts": []}, {"hosts": []}],
             "behaviour": {name: getattr(cluster, name) for name in BEHAVIOUR}}
 
 

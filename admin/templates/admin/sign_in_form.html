@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load i18n static django_bootstrap5 %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block page_heading %}{{ title }}{% endblock page_heading %}
+
+{% block content %}
+<p class="text-body-secondary">{{ kind.about }}{% if method.pk %} {% blocktrans count counter=users %}{{ counter }} user signs in with it.{% plural %}{{ counter }} users sign in with it.{% endblocktrans %}{% endif %}</p>
+{% if no_ldap %}<div class="alert alert-warning">{% trans "The LDAP packages are not installed (conf/requirements-ldap.txt)." %}</div>{% endif %}
+{% if callback %}<div class="alert alert-info">{% trans "Register the panel at the provider as a confidential web client with this redirect address:" %} <code class="text-break user-select-all">{{ callback }}</code></div>{% endif %}
+<form method="post" id="sign-in-method" autocomplete="off">{% csrf_token %}
+    {% bootstrap_form_errors form type="non_fields" %}
+    {% bootstrap_field form.name %}
+    {% for title, text, fields in form.shown %}
+    <fieldset class="border-top pt-3 mt-3"><legend class="h6">{{ title }}</legend>
+        {% if text %}<p class="small text-body-secondary">{{ text }}</p>{% endif %}
+        {% for field in fields %}{% if field.name == "mirror_groups" %}{% include "admin/sign_in_mapping.html" %}{% endif %}{% bootstrap_field field %}{% endfor %}
+    </fieldset>
+    {% endfor %}
+    <fieldset class="border-top pt-3 mt-3"><legend class="h6">{% trans "Test" %}</legend>
+        <p class="small text-body-secondary">{% trans "Asks the server with what is written above. Nothing is saved." %}</p>
+        <div class="d-flex flex-wrap gap-2 align-items-end">
+            {% if kind.password %}<div><label class="form-label" for="who">{% trans "Look for a user (optional)" %}</label><input class="form-control" id="who" maxlength="150" autocapitalize="none" data-forget></div>{% endif %}
+            <button type="button" class="btn btn-outline-primary" id="try" data-lost="{% trans 'The panel does not answer. Try again.' %}" data-url="{% if method.pk %}{% url 'admin:sign_in_try' method.pk %}{% else %}{% url 'admin:sign_in_try_new' method.kind %}{% endif %}">{% trans "Test" %}</button>
+        </div>
+        <ul class="list-unstyled mt-3 mb-0" id="tried" role="status"></ul>
+    </fieldset>
+    <div class="d-flex flex-wrap justify-content-end gap-2 border-top pt-3 mt-3">
+        {% if method.pk %}<a class="btn btn-outline-danger me-auto" href="{% url 'admin:sign_in_delete' method.pk %}">{% trans "Delete" %}</a>{% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'admin:sign_in_list' %}">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% if method.pk %}{% trans "Save" %}{% else %}{% trans "Add" %}{% endif %}</button>
+    </div>
+</form>
+{% endblock content %}
+
+{% block script %}<script src="{% static 'js/sign_in_method.js' %}"></script>{% endblock script %}

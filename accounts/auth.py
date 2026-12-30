@@ -8,7 +8,8 @@ from drf_spectacular.contrib.knox_auth_token import KnoxTokenScheme
 from knox.auth import TokenAuthentication as KnoxTokenAuthentication
 from rest_framework import exceptions
 
-from accounts.gate import API_TEXT, barred
+from accounts.gate import API_TEXT, EXPIRED, barred
+from accounts.methods import closed
 
 # a token's last use is written at most once a minute, not on every request
 LAST_USED_EVERY = timedelta(minutes=1)
@@ -26,6 +27,8 @@ class TokenAuthentication(KnoxTokenAuthentication):
 
     def validate_user(self, auth_token):
         user, token = super().validate_user(auth_token)
+        if closed(user):
+            raise exceptions.AuthenticationFailed(API_TEXT[EXPIRED])
         if why := barred(user):  # as the pages do (accounts.middleware)
             raise exceptions.AuthenticationFailed(API_TEXT[why])
         now = timezone.now()

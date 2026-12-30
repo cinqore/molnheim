@@ -126,7 +126,7 @@ def cluster_storage(request, cluster, hosts, navigation):
             if not form.is_valid():
                 return render(request, "storage_pools.html", context)
             data = form.cleaned_data
-            if data["stg_type"] not in ("dir", "netfs", "rbd") or role or mode == "local":
+            if data["stg_type"] not in ("dir", "netfs", "rbd") or role:
                 return HttpResponseBadRequest()
             name = data["name"]
             ceph_uuid = data.pop("secret")
@@ -204,11 +204,9 @@ def storages(request, compute_id):
         for pool in storages:
             pool["managed"] = managed_pool(compute, pool["name"])
             record = records.get(pool["name"])
-            if record and record.mode == "local":
-                pool["sharing"] = _("Local")
-            elif record and record.evidence and set(record.evidence) == {str(h.pk) for h in members}:
+            if record and record.evidence and set(record.evidence) - {"failed"} == {str(h.pk) for h in members}:
                 from .sharing import evidence
-                if pool.get("status") and evidence([compute], [pool])[str(compute.pk)] == record.evidence.get(str(compute.pk)):
+                if pool.get("status") and "failed" not in record.evidence and evidence([compute], [pool])[str(compute.pk)] == record.evidence.get(str(compute.pk)):
                     pool["sharing"] = _("Shared")
                 else:
                     pool["sharing"] = _("Check sharing")
