@@ -4,6 +4,7 @@ Administration manages. Those of the environment (MOLNHEIM_LDAP_*, MOLNHEIM_OIDC
 A name and a password go through Backend, which asks the methods that may know the user; a kind with pages of its own (open is set) has a button on the sign-in
 page instead. A new kind subclasses Kind or ByPassword, is listed in kinds(), and has a form for its settings in accounts.method_forms."""
 import logging
+import re
 
 from django.conf import settings
 from django.contrib.auth.backends import ModelBackend
@@ -41,8 +42,10 @@ class Kind:
         """[(True, None or False: how it went, text)], one row a step; name: a user to look for. Nothing is saved."""
         return []
 
+    lists_groups = cut = False
+
     def groups(self, method):
-        """The names of the server's groups, to choose from in the form; [] where it cannot tell."""
+        """[(the name, what is written about it)] of the server's groups, to choose from in the form; [] where it cannot tell (lists_groups)."""
         return []
 
     def told(self, method):
@@ -148,12 +151,22 @@ def follow(user, conf, has, names, why):
         write("-", "-", "-", f"User {user.username}: change {', '.join(changed)}: {why}"[:900], True)
 
 
-def title_of(key):
-    if key == SUPERUSER:
-        return gettext("Superuser")
-    if key == EDITOR:
-        return gettext("Template editor")
-    return Group.objects.filter(pk=key).values_list("name", flat=True).first() or "–"
+SAME = "same"  # in a form: the group of the panel with the same name, made when there is none
+
+
+def short_name(there):
+    """ops of CN=ops,OU=Groups,DC=example,DC=com, and of ops."""
+    first = re.match(r"\s*(?:cn|ou)\s*=\s*((?:\\.|[^,\\])+)", there, re.IGNORECASE)
+    return re.sub(r"\\(.)", r"\1", first.group(1) if first else there).strip()[:150]
+
+
+def title_of(row):
+    """What a line of the mapping gives, in words."""
+    if row["to"] in (SUPERUSER, EDITOR):
+        return gettext("Superuser") if row["to"] == SUPERUSER else gettext("Template editor")
+    if row["to"] == SAME:
+        return short_name(row["from"])
+    return Group.objects.filter(pk=row["to"]).values_list("name", flat=True).first() or "–"
 
 
 def mapped_to(group):
@@ -185,7 +198,13 @@ def connections(user):
         issuers = kind.issuers(method) if method else issuers_like(settings.OIDC["issuer"])
         address = (lambda which: reverse(which, args=[method.pk])) if method else (lambda which: reverse(which.removesuffix("_with")))
         rows.append({"name": name, "joined": ExternalIdentity.objects.filter(issuers, user=user).exists(), "connect": address(kind.connect),
-                     "disconnect": address(kind.disconnect)})
+                     "disconnect": address(kind.disconnect), "by_password": False})
+    if user.has_usable_password():  # else it is where the account comes from
+        known = kinds()
+        for method in SignInMethod.objects.filter(enabled=True):
+            if isinstance(kind := known.get(method.kind), ByPassword):
+                rows.append({"name": method.name, "joined": ExternalIdentity.objects.filter(kind.issuers(method), user=user).exists(), "by_password": True,
+                             "connect": reverse("accounts:directory_join", args=[method.pk]), "disconnect": reverse("accounts:directory_leave", args=[method.pk])})
     return rows
 
 
@@ -232,7 +251,8 @@ class Backend(ModelBackend):
         if not name or not password:
             return None
         known = kinds()
-        user = named(name)
+        user = named(name) or by_email(name)
+        name = user.username if user else name
         for method in [internal(), *SignInMethod.objects.filter(enabled=True).exclude(kind="internal")]:
             kind = known.get(method.kind)
             # a password goes to no server that has nothing to do with the user
@@ -248,6 +268,12 @@ def named(name):
     return User.objects.filter(username=name).first() or User.objects.filter(username__iexact=name).first()
 
 
+def by_email(address):
+    """The user of an e-mail address, when it is of one alone."""
+    users = User.objects.filter(email__iexact=address)[:2] if "@" in address else ()
+    return users[0] if len(users) == 1 else None
+
+
 class ByPassword(Kind):
     """A kind that asks a server about a name and a password. An account belongs to the method by its identity, <kind>:<method>: a panel user who has the name
     already is taken over only where the method says so, and never an administrator who has a password here."""
@@ -259,9 +285,13 @@ class ByPassword(Kind):
     def issuers(self, method):
         return Q(issuer=self.issuer(method))
 
+    def proves(self, method, name, password):
+        """Who the server says it is (the subject of the identity) when the password is right and they may use the panel, else None. Makes and changes nothing."""
+        raise NotImplementedError
+
     def may_know(self, method, user, name):
-        if user is None:
-            return bool(method.config.get("create_users", True))
+        if user is None:  # an address that the panel does not know may be of a user it knows by name: the server tells the name
+            return "@" in name or bool(method.config.get("create_users", True))
         if ExternalIdentity.objects.filter(self.issuers(method), user=user).exists():
             return True
         return bool(method.config.get("link_existing")) and not (user.is_superuser and user.has_usable_password())
@@ -279,7 +309,7 @@ class ByPassword(Kind):
         """The rows of try_out about the panel's own side of a user."""
         user = named(name)
         if user and not self.may_know(method, user, name):
-            return [(False, gettext("But the panel has a user of that name already, who is not theirs."))]
+            return [(None, gettext("The panel has a user of that name already, with a password of its own. To sign in with this one too, they choose Connect on their profile once it is added."))]
         if user is None and not method.config.get("create_users", True):
             return [(False, gettext("But the panel has no account for them, and makes none."))]
         return []

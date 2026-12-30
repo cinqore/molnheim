@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Molnheim 0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 20:09+0000\n"
+"POT-Creation-Date: 2026-12-30 20:42+0000\n"
 "PO-Revision-Date: 2026-12-22 20:52+0100\n"
 "Last-Translator: Molnheim\n"
 "Language-Team: fr\n"
@@ -16,6 +16,38 @@ msgstr ""
 #: accounts/auth.py:22
 msgid "HTTPS required."
 msgstr "HTTPS est requis."
+
+#: accounts/connect.py:38
+#, python-format
+msgid ""
+"%(name)s does not know you by this name and password, or you may not use the "
+"panel with it."
+msgstr ""
+"%(name)s ne vous reconnaît pas avec ce nom et ce mot de passe, ou vous ne "
+"pouvez pas utiliser le panneau avec."
+
+#: accounts/connect.py:40 accounts/oidc.py:277
+msgid "Another user of the panel is connected to this sign-in."
+msgstr "Un autre utilisateur du panneau est associé à cette connexion."
+
+#: accounts/connect.py:44
+#, python-format
+msgid "Connected: you can now sign in with your password of %(name)s too."
+msgstr ""
+"Associé : vous pouvez maintenant aussi vous connecter avec votre mot de passe"
+" de %(name)s."
+
+#: accounts/connect.py:52
+msgid ""
+"Without it you could not sign in: the account has no password in the panel."
+msgstr ""
+"Sans cela, vous ne pourriez pas vous connecter : le compte n'a pas de mot de "
+"passe dans le panneau."
+
+#: accounts/connect.py:56
+#, python-format
+msgid "%(name)s is disconnected from your account."
+msgstr "%(name)s est dissocié de votre compte."
 
 #: accounts/devices.py:118
 msgid "Sign in again with your one-time password."
@@ -37,77 +69,77 @@ msgstr "Approuvé. Revenez à votre application."
 msgid "Request declined."
 msgstr "Demande refusée."
 
-#: accounts/directory.py:76
+#: accounts/directory.py:98
 msgid "LDAP or Active Directory"
 msgstr "LDAP ou Active Directory"
 
-#: accounts/directory.py:77
+#: accounts/directory.py:99
 msgid ""
 "Users sign in with the name and password of your directory. Its groups can "
-"say who may use the panel, and which roles they have."
+"say who may use the panel, and which internal groups they are in."
 msgstr ""
 "Les utilisateurs se connectent avec le nom et le mot de passe de votre "
-"annuaire. Ses groupes peuvent dire qui peut utiliser le panneau et avec quels"
-" rôles."
+"annuaire. Ses groupes peuvent dire qui peut utiliser le panneau et dans quels"
+" groupes internes il est."
 
-#: accounts/directory.py:139 admin/templates/admin/sign_in_form.html:9
+#: accounts/directory.py:180 admin/templates/admin/sign_in_form.html:9
 msgid "The LDAP packages are not installed (conf/requirements-ldap.txt)."
 msgstr "Les paquets LDAP ne sont pas installés (conf/requirements-ldap.txt)."
 
-#: accounts/directory.py:146
+#: accounts/directory.py:187
 msgid "The server answers and accepts the service account."
 msgstr "Le serveur répond et accepte le compte de service."
 
-#: accounts/directory.py:148
+#: accounts/directory.py:189
 #, python-format
 msgid "Users are looked for in %(base)s."
 msgstr "Les utilisateurs sont cherchés dans %(base)s."
 
-#: accounts/directory.py:157
+#: accounts/directory.py:198
 #, python-format
 msgid "There is no user %(name)s there, or the filter leaves them out."
 msgstr "Il n'y a pas d'utilisateur %(name)s là-bas, ou le filtre l'exclut."
 
-#: accounts/directory.py:158
+#: accounts/directory.py:200
 #, python-format
 msgid "%(name)s is %(dn)s."
 msgstr "%(name)s est %(dn)s."
 
-#: accounts/directory.py:161
+#: accounts/directory.py:203
 msgid "They are not in the group that may use the panel."
 msgstr "Il n'est pas dans le groupe qui peut utiliser le panneau."
 
-#: accounts/directory.py:163
+#: accounts/directory.py:205
 msgid "They may sign in, as an administrator."
 msgstr "Il peut se connecter, comme administrateur."
 
-#: accounts/directory.py:163
+#: accounts/directory.py:205
 msgid "They may sign in, as a user."
 msgstr "Il peut se connecter, comme utilisateur."
 
-#: accounts/directory.py:165
+#: accounts/directory.py:207
 #, python-format
-msgid "Their groups there give them: %(names)s."
-msgstr "Ses groupes là-bas lui donnent : %(names)s."
+msgid "They get the internal groups: %(names)s."
+msgstr "Groupes internes obtenus : %(names)s."
 
-#: accounts/directory.py:167
-msgid "They are in none of the groups of the table."
-msgstr "Il n'est dans aucun des groupes du tableau."
+#: accounts/directory.py:209
+msgid "They are in none of the mapped groups."
+msgstr "Il n'est dans aucun des groupes associés."
 
-#: accounts/directory.py:174
+#: accounts/directory.py:216
 msgid "The server does not accept the service account or its password."
 msgstr "Le serveur n'accepte pas le compte de service ou son mot de passe."
 
-#: accounts/directory.py:176
+#: accounts/directory.py:218
 #, python-format
 msgid "There is nothing at %(base)s."
 msgstr "Il n'y a rien à %(base)s."
 
-#: accounts/directory.py:178
+#: accounts/directory.py:220
 msgid "The server cannot be reached, or its certificate is not trusted."
 msgstr "Le serveur est injoignable, ou son certificat n'est pas approuvé."
 
-#: accounts/directory.py:179
+#: accounts/directory.py:221
 #, python-format
 msgid "The server refused: %(why)s"
 msgstr "Le serveur a refusé : %(why)s"
@@ -201,7 +233,7 @@ msgstr "Instantanés"
 #: instances/templates/instances/usage_report_cells.html:4
 #: instances/templates/vm_busy.html:35 instances/templates/vm_busy.html:74
 #: instances/usage_report.py:272 instances/usage_report.py:330
-#: molnheim/common_tags.py:95 operations/week.py:167
+#: molnheim/common_tags.py:96 operations/week.py:167
 #: templates/attention.html:36 templates/attention_row.html:27
 #: templates/attention_row.html:113 templates/attention_row.html:115
 #: templates/backup_choice.html:2 templates/backup_choice.html:4
@@ -415,38 +447,36 @@ msgid "Write it again for another server."
 msgstr "Saisissez-le de nouveau pour un autre serveur."
 
 #: accounts/method_forms.py:60
-msgid "In the table of groups, each line needs a group and what it gives."
-msgstr ""
-"Dans le tableau des groupes, chaque ligne demande un groupe et ce qu'il "
-"donne."
+msgid "Each line needs a directory group and an internal group."
+msgstr "Chaque ligne demande un groupe de l'annuaire et un groupe interne."
 
 #: accounts/method_forms.py:74
-msgid "Superuser: may do everything"
-msgstr "Superutilisateur : peut tout faire"
+msgid "Same name, made if there is none"
+msgstr "Même nom, créé s'il n'existe pas"
 
-#: accounts/method_forms.py:74 accounts/methods.py:155 accounts/rights.py:238
-#: accounts/templates/account.html:20 accounts/templates/profile.html:24
-#: admin/forms.py:238 admin/templates/admin/user_list.html:24
-#: admin/templates/admin/user_list.html:32
-msgid "Template editor"
-msgstr "Éditeur de modèles"
+#: accounts/method_forms.py:74 accounts/methods.py:166 accounts/rights.py:223
+#: accounts/templates/account.html:18 accounts/templates/profile.html:22
+#: admin/forms.py:215 admin/templates/admin/user_list.html:24
+#: admin/templates/admin/user_list.html:30 admin/views.py:485
+msgid "Superuser"
+msgstr "Superutilisateur"
 
-#: accounts/method_forms.py:99
+#: accounts/method_forms.py:95
 msgid "Write the whole name, such as CN=panel,OU=Groups,DC=example,DC=com."
 msgstr "Écrivez le nom complet, comme CN=panel,OU=Groups,DC=example,DC=com."
 
-#: accounts/method_forms.py:104
+#: accounts/method_forms.py:100
 msgid "Password of the service account"
 msgstr "Mot de passe du compte de service"
 
-#: accounts/method_forms.py:105 accounts/method_forms.py:120
+#: accounts/method_forms.py:101 accounts/method_forms.py:114
 #: computes/templates/computes/plan_body.html:24 operations/notify_forms.py:151
 #: operations/notify_forms.py:256 storages/forms.py:57
 #: storages/templates/create_stg_block.html:137
 msgid "Server"
 msgstr "Serveur"
 
-#: accounts/method_forms.py:106
+#: accounts/method_forms.py:102
 msgid ""
 "ldaps:// is encrypted. Several, with a space between them, are tried in "
 "order."
@@ -454,32 +484,32 @@ msgstr ""
 "ldaps:// est chiffré. Plusieurs, séparés par une espace, sont essayés dans "
 "l'ordre."
 
-#: accounts/method_forms.py:107
+#: accounts/method_forms.py:103
 msgid "Kind of directory"
 msgstr "Type d'annuaire"
 
-#: accounts/method_forms.py:108
+#: accounts/method_forms.py:104
 msgid "Encrypt with StartTLS"
 msgstr "Chiffrer avec StartTLS"
 
-#: accounts/method_forms.py:108
+#: accounts/method_forms.py:104
 msgid "For an ldap:// address."
 msgstr "Pour une adresse ldap://."
 
-#: accounts/method_forms.py:109 appsettings/mail.py:136
+#: accounts/method_forms.py:105 appsettings/mail.py:136
 #: instances/services.py:231 operations/notify_forms.py:137
 msgid "Verify the certificate"
 msgstr "Vérifier le certificat"
 
-#: accounts/method_forms.py:109 appsettings/mail.py:140
+#: accounts/method_forms.py:105 appsettings/mail.py:140
 msgid "Turn it off only for a server with a certificate of its own making."
 msgstr "À désactiver uniquement pour un serveur au certificat autosigné."
 
-#: accounts/method_forms.py:110
+#: accounts/method_forms.py:106
 msgid "Service account"
 msgstr "Compte de service"
 
-#: accounts/method_forms.py:111
+#: accounts/method_forms.py:107
 msgid ""
 "It looks users up and needs to read only. Empty: the server is asked without "
 "an account."
@@ -487,15 +517,15 @@ msgstr ""
 "Il cherche les utilisateurs et n'a besoin que de lire. Vide : le serveur est "
 "interrogé sans compte."
 
-#: accounts/method_forms.py:112
+#: accounts/method_forms.py:108
 msgid "Where the users are"
 msgstr "Où sont les utilisateurs"
 
-#: accounts/method_forms.py:113
+#: accounts/method_forms.py:109
 msgid "Filter for a user"
 msgstr "Filtre pour un utilisateur"
 
-#: accounts/method_forms.py:114
+#: accounts/method_forms.py:110
 #, python-format
 msgid ""
 "Empty: the usual one of the kind of directory. %(user)s is the name the user "
@@ -504,140 +534,116 @@ msgstr ""
 "Vide : celui habituel pour ce type d'annuaire. %(user)s est le nom que "
 "l'utilisateur écrit."
 
-#: accounts/method_forms.py:115
+#: accounts/method_forms.py:111
 msgid "Where the groups are"
 msgstr "Où sont les groupes"
 
-#: accounts/method_forms.py:115
+#: accounts/method_forms.py:111
 msgid "Empty: where the users are."
 msgstr "Vide : là où sont les utilisateurs."
 
-#: accounts/method_forms.py:116 accounts/method_forms.py:169
+#: accounts/method_forms.py:112 accounts/method_forms.py:163
 msgid "Group that may use the panel"
 msgstr "Groupe qui peut utiliser le panneau"
 
-#: accounts/method_forms.py:116
+#: accounts/method_forms.py:112
 msgid "Empty: every user found there."
 msgstr "Vide : tout utilisateur qui s'y trouve."
 
-#: accounts/method_forms.py:117
-msgid "Follow the directory's groups"
-msgstr "Suivre les groupes de l'annuaire"
-
-#: accounts/method_forms.py:118
-msgid ""
-"At each sign-in the user is put in the panel's groups that have the names of "
-"their groups there, and in no others."
-msgstr ""
-"À chaque connexion, l'utilisateur est mis dans les groupes du panneau qui "
-"portent les noms de ses groupes là-bas, et dans aucun autre."
-
-#: accounts/method_forms.py:121 admin/templates/admin/sign_in_list.html:20
+#: accounts/method_forms.py:115 admin/templates/admin/sign_in_list.html:20
 #: admin/templates/admin/sign_in_list.html:29
 #: admin/templates/admin/user_list.html:19 admin/views.py:286
 #: templates/administration_menu.html:14
 msgid "Users"
 msgstr "Utilisateurs"
 
-#: accounts/method_forms.py:122 accounts/method_forms.py:174 admin/forms.py:221
+#: accounts/method_forms.py:116 accounts/method_forms.py:166 admin/forms.py:221
 #: admin/templates/admin/group_list.html:6
 #: admin/templates/admin/group_list.html:8
 #: admin/templates/admin/group_list.html:22
 #: admin/templates/admin/role_form.html:24
 #: admin/templates/admin/role_list.html:34
-#: admin/templates/admin/sign_in_mapping.html:11
+#: admin/templates/admin/sign_in_mapping.html:19
 #: admin/templates/admin/user_form.html:89
 #: templates/administration_menu.html:15
 msgid "Groups"
 msgstr "Groupes"
 
-#: accounts/method_forms.py:122
+#: accounts/method_forms.py:116
 msgid "The whole names of groups in the directory."
 msgstr "Les noms complets des groupes de l'annuaire."
 
-#: accounts/method_forms.py:123 accounts/method_forms.py:175
+#: accounts/method_forms.py:117 accounts/method_forms.py:167
 msgid "Accounts"
 msgstr "Comptes"
 
-#: accounts/method_forms.py:136
+#: accounts/method_forms.py:130
 msgid "Write an address such as ldaps://dc1.example.com."
 msgstr "Écrivez une adresse comme ldaps://dc1.example.com."
 
-#: accounts/method_forms.py:147
+#: accounts/method_forms.py:141
 #, python-format
 msgid "Write a filter in brackets with %(user)s in it."
 msgstr "Écrivez un filtre entre parenthèses contenant %(user)s."
 
-#: accounts/method_forms.py:153
+#: accounts/method_forms.py:147
 msgid "ldaps:// is encrypted already."
 msgstr "ldaps:// est déjà chiffré."
 
-#: accounts/method_forms.py:155 networks/forms.py:85 networks/forms.py:89
+#: accounts/method_forms.py:149 networks/forms.py:85 networks/forms.py:89
 #: networks/forms.py:93 storages/forms.py:112
 msgid "This field is required."
 msgstr "Ce champ est obligatoire."
 
-#: accounts/method_forms.py:160
+#: accounts/method_forms.py:154
 msgid "Client secret"
 msgstr "Secret du client"
 
-#: accounts/method_forms.py:161
+#: accounts/method_forms.py:155
 msgid "Issuer"
 msgstr "Émetteur"
 
-#: accounts/method_forms.py:162
+#: accounts/method_forms.py:156
 msgid "The address of the provider, as it names itself."
 msgstr "L'adresse du fournisseur, telle qu'il se nomme lui-même."
 
-#: accounts/method_forms.py:163
+#: accounts/method_forms.py:157
 msgid "Client ID"
 msgstr "ID du client"
 
-#: accounts/method_forms.py:164
+#: accounts/method_forms.py:158
 msgid "Scopes"
 msgstr "Scopes"
 
-#: accounts/method_forms.py:165
+#: accounts/method_forms.py:159
 msgid "Claim with the user name"
 msgstr "Claim avec le nom d'utilisateur"
 
-#: accounts/method_forms.py:166
+#: accounts/method_forms.py:160
 msgid "Claim with the groups"
 msgstr "Claim avec les groupes"
 
-#: accounts/method_forms.py:167
+#: accounts/method_forms.py:161
 msgid "Redirect address"
 msgstr "Adresse de redirection"
 
-#: accounts/method_forms.py:168
+#: accounts/method_forms.py:162
 msgid "Only if the panel does not see its own public address."
 msgstr "Seulement si le panneau ne voit pas sa propre adresse publique."
 
-#: accounts/method_forms.py:169
+#: accounts/method_forms.py:163
 msgid "Empty: every user of the provider."
 msgstr "Vide : tout utilisateur du fournisseur."
 
-#: accounts/method_forms.py:170
-msgid "Follow the provider's groups"
-msgstr "Suivre les groupes du fournisseur"
-
-#: accounts/method_forms.py:171
-msgid ""
-"At each sign-in the user is put in the panel's groups that have the names the"
-" provider sends, and in no others."
-msgstr ""
-"À chaque connexion, l'utilisateur est mis dans les groupes du panneau qui "
-"portent les noms que le fournisseur envoie, et dans aucun autre."
-
-#: accounts/method_forms.py:173
+#: accounts/method_forms.py:165
 msgid "Provider"
 msgstr "Fournisseur"
 
-#: accounts/method_forms.py:174
+#: accounts/method_forms.py:166
 msgid "The names of groups as the provider sends them."
 msgstr "Les noms des groupes tels que le fournisseur les envoie."
 
-#: accounts/method_forms.py:176 accounts/models.py:44 accounts/rights.py:39
+#: accounts/method_forms.py:168 accounts/models.py:44 accounts/rights.py:39
 #: computes/templates/computes/cover.html:20
 #: computes/templates/computes/cover.html:25
 #: instances/templates/instances/overview_tab.html:40
@@ -647,50 +653,55 @@ msgstr "Les noms des groupes tels que le fournisseur les envoie."
 msgid "Details"
 msgstr "Détails"
 
-#: accounts/method_forms.py:176
+#: accounts/method_forms.py:168
 msgid "Most providers need none of this changed."
 msgstr "Avec la plupart des fournisseurs, rien n'est à changer ici."
 
-#: accounts/method_forms.py:181
+#: accounts/method_forms.py:173
 msgid "The address must begin with https://."
 msgstr "L'adresse doit commencer par https://."
 
-#: accounts/method_forms.py:186
+#: accounts/method_forms.py:178
 msgid "The scopes must have openid."
 msgstr "Les scopes doivent contenir openid."
 
-#: accounts/methods.py:58 admin/sign_in.py:112
+#: accounts/methods.py:61 admin/sign_in.py:137
 msgid "Internal users"
 msgstr "Utilisateurs internes"
 
-#: accounts/methods.py:59
+#: accounts/methods.py:62
 msgid "Users whose password the panel keeps."
 msgstr "Utilisateurs dont le panneau garde le mot de passe."
 
-#: accounts/methods.py:73
+#: accounts/methods.py:76
 #, python-format
 msgid "%(count)s user with a password"
 msgid_plural "%(count)s users with a password"
 msgstr[0] "%(count)s utilisateur avec un mot de passe"
 msgstr[1] "%(count)s utilisateurs avec un mot de passe"
 
-#: accounts/methods.py:104 accounts/methods.py:168
+#: accounts/methods.py:107 accounts/methods.py:181
 msgid "single sign-on"
 msgstr "l’authentification unique"
 
-#: accounts/methods.py:153 accounts/rights.py:223
-#: accounts/templates/account.html:18 accounts/templates/profile.html:22
-#: admin/forms.py:215 admin/templates/admin/user_list.html:24
-#: admin/templates/admin/user_list.html:30 admin/views.py:485
-msgid "Superuser"
-msgstr "Superutilisateur"
+#: accounts/methods.py:166 accounts/rights.py:238
+#: accounts/templates/account.html:20 accounts/templates/profile.html:24
+#: admin/forms.py:238 admin/templates/admin/user_list.html:24
+#: admin/templates/admin/user_list.html:32
+msgid "Template editor"
+msgstr "Éditeur de modèles"
 
-#: accounts/methods.py:282
-msgid "But the panel has a user of that name already, who is not theirs."
+#: accounts/methods.py:312
+msgid ""
+"The panel has a user of that name already, with a password of its own. To "
+"sign in with this one too, they choose Connect on their profile once it is "
+"added."
 msgstr ""
-"Mais le panneau a déjà un utilisateur de ce nom, qui n'est pas le sien."
+"Le panneau a déjà un utilisateur de ce nom, avec son propre mot de passe. "
+"Pour se connecter aussi avec celui-ci, il choisit Associer sur son profil une"
+" fois la méthode ajoutée."
 
-#: accounts/methods.py:284
+#: accounts/methods.py:314
 msgid "But the panel has no account for them, and makes none."
 msgstr "Mais le panneau n'a pas de compte pour lui, et n'en crée pas."
 
@@ -830,10 +841,6 @@ msgid "Sign in again and connect single sign-on from your profile."
 msgstr ""
 "Reconnectez-vous et associez l’authentification unique depuis votre profil."
 
-#: accounts/oidc.py:277
-msgid "Another user of the panel is connected to this sign-in."
-msgstr "Un autre utilisateur du panneau est associé à cette connexion."
-
 #: accounts/oidc.py:281
 msgid "Single sign-on is connected to your account."
 msgstr "L’authentification unique est associée à votre compte."
@@ -961,7 +968,7 @@ msgstr "Modifier les modèles"
 #: instances/templates/instances/overview.html:4
 #: instances/templates/instances/wastebasket.html:5
 #: instances/templates/vm_places.html:3 instances/templates/vm_places.html:4
-#: instances/workspace.py:485 molnheim/common_tags.py:63 networks/map.py:127
+#: instances/workspace.py:485 molnheim/common_tags.py:64 networks/map.py:127
 #: operations/events.py:21 templates/api_docs.html:18
 #: templates/fleet_branch.html:21 templates/fleet_context.html:5
 #: templates/fleet_context.html:13 templates/forecast_logical.html:3
@@ -1358,7 +1365,7 @@ msgid "SSH keys"
 msgstr "Clés SSH"
 
 #: accounts/templates/account.html:61 accounts/templates/account.html:116
-#: accounts/templates/profile.html:179 templates/api_docs.html:23
+#: accounts/templates/profile.html:180 templates/api_docs.html:23
 msgid "API tokens"
 msgstr "Jetons d’API"
 
@@ -1399,7 +1406,7 @@ msgstr "Ajouter une VM"
 #: instances/templates/instances/new_vm.html:9
 #: instances/templates/instances/wastebasket.html:11
 #: instances/templates/instances/wastebasket.html:14
-#: instances/views/inventory.py:100 molnheim/common_tags.py:84
+#: instances/views/inventory.py:100 molnheim/common_tags.py:85
 #: operations/notify.py:56 patches/templates/patches/index.html:41
 #: templates/attention_row.html:95 templates/attention_row.html:106
 #: templates/attention_row.html:120 templates/fleet_branch.html:24
@@ -1757,7 +1764,7 @@ msgid "Open the link from the mail to see the OTP QR code."
 msgstr "Ouvrez le lien reçu par e-mail pour voir le QR code OTP."
 
 #: accounts/templates/accounts/pair.html:3
-#: accounts/templates/accounts/pair.html:4 accounts/templates/profile.html:185
+#: accounts/templates/accounts/pair.html:4 accounts/templates/profile.html:186
 msgid "Pair a device"
 msgstr "Associer un appareil"
 
@@ -1996,20 +2003,20 @@ msgid "Virtualization management console"
 msgstr "Console de gestion de la virtualisation"
 
 #: accounts/templates/login.html:29
-msgid "Incorrect username or password."
-msgstr "Nom d’utilisateur ou mot de passe incorrect."
+msgid "Incorrect user name, e-mail address or password."
+msgstr "Nom d'utilisateur, adresse e-mail ou mot de passe incorrect."
 
 #: accounts/templates/login.html:33
 msgid "Login form"
 msgstr "Formulaire de connexion"
 
-#: accounts/templates/login.html:36 console/templates/console-vnc.html:76
-msgid "Username"
-msgstr "Nom d’utilisateur"
+#: accounts/templates/login.html:36
+msgid "Username or e-mail address"
+msgstr "Nom d'utilisateur ou adresse e-mail"
 
 #: accounts/templates/login.html:39
-msgid "Enter username"
-msgstr "Saisissez le nom d’utilisateur"
+msgid "Enter username or e-mail address"
+msgstr "Saisir le nom d'utilisateur ou l'adresse e-mail"
 
 #: accounts/templates/login.html:47
 msgid "Enter password"
@@ -2031,7 +2038,7 @@ msgstr "Aucune clé d’accès."
 
 #: accounts/templates/profile.html:7 accounts/templates/profile.html:9
 #: instances/templates/instances/setup_checklist.html:12
-#: molnheim/common_tags.py:85 templates/api_docs.html:16
+#: molnheim/common_tags.py:86 templates/api_docs.html:16
 #: templates/navbar.html:81 templates/navbar.html:85
 msgid "Profile"
 msgstr "Profil"
@@ -2087,7 +2094,7 @@ msgstr "En mode sombre"
 #: accounts/templates/profile.html:69 accounts/templates/profile.html:79
 #: accounts/templates/profile.html:109
 #: admin/templates/admin/sign_in_form.html:31
-#: appsettings/templates/appsettings.html:95
+#: appsettings/templates/appsettings.html:94
 #: computes/templates/computes/auto_balance.html:12
 #: computes/templates/computes/form.html:85
 #: computes/templates/computes/plan_mail.html:13
@@ -2374,8 +2381,8 @@ msgid "Add a passkey"
 msgstr "Ajouter une clé d’accès"
 
 #: accounts/templates/profile.html:167
-msgid "Single sign-on"
-msgstr "Authentification unique"
+msgid "Other ways to sign in"
+msgstr "Autres moyens de connexion"
 
 #: accounts/templates/profile.html:170 console/templates/console-vnc.html:13
 #: console/templates/console-xterm.html:16
@@ -2394,20 +2401,30 @@ msgid "Disconnect"
 msgstr "Dissocier"
 
 #: accounts/templates/profile.html:172
+msgid "Your password there"
+msgstr "Votre mot de passe là-bas"
+
+#: accounts/templates/profile.html:172
+#, python-format
+msgid "Your password of %(name)s"
+msgstr "Votre mot de passe de %(name)s"
+
+#: accounts/templates/profile.html:172 accounts/templates/profile.html:173
 #, python-format
 msgid "Connect %(name)s"
 msgstr "Associer %(name)s"
 
-#: accounts/templates/profile.html:172 console/templates/console-vnc.html:84
+#: accounts/templates/profile.html:172 accounts/templates/profile.html:173
+#: console/templates/console-vnc.html:84
 msgid "Connect"
 msgstr "Se connecter"
 
-#: accounts/templates/profile.html:181 accounts/templates/profile.html:188
+#: accounts/templates/profile.html:182 accounts/templates/profile.html:189
 #: accounts/views.py:152 accounts/views.py:167
 msgid "Create an API token"
 msgstr "Créer un jeton d’API"
 
-#: accounts/templates/profile.html:184
+#: accounts/templates/profile.html:185
 msgid ""
 "A token lets a script use the REST API as you, without your password. Delete "
 "one that you no longer use, or that may have leaked."
@@ -2415,8 +2432,8 @@ msgstr ""
 "Un jeton permet à un script d'utiliser l'API REST en votre nom, sans votre "
 "mot de passe. Supprimez celui que vous n'utilisez plus ou qui a pu fuiter."
 
-#: accounts/templates/profile.html:184
-#: appsettings/templates/appsettings.html:89
+#: accounts/templates/profile.html:185
+#: appsettings/templates/appsettings.html:88
 #: computes/templates/computes/pool.html:34
 #: computes/templates/computes/round.html:22
 #: computes/templates/computes/what_if.html:25
@@ -2429,7 +2446,7 @@ msgstr ""
 msgid "How it works"
 msgstr "Comment ça marche"
 
-#: accounts/templates/profile.html:184
+#: accounts/templates/profile.html:185
 msgid ""
 "Send it as <code>Authorization: Token &lt;token&gt;</code>. It works without "
 "a one-time code too, and a password change does not delete it."
@@ -2438,7 +2455,7 @@ msgstr ""
 "fonctionne aussi sans code à usage unique, et un changement de mot de passe "
 "ne le supprime pas."
 
-#: accounts/templates/profile.html:191
+#: accounts/templates/profile.html:192
 #: instances/templates/instances/new_vm.html:30
 #: storages/templates/create_stg_vol_block.html:70 templates/fleet_tree.html:33
 #: templates/fleet_tree.html:42 templates/placement.html:32
@@ -2749,35 +2766,59 @@ msgstr "Sans mot de passe"
 msgid "A user without a password cannot be made to change it"
 msgstr "Un utilisateur sans mot de passe ne peut pas être obligé de le changer"
 
-#: admin/sign_in.py:61
+#: admin/sign_in.py:77
+#, python-format
+msgid ""
+"New groups: %(names)s. Give them roles and inventory under Users and access."
+msgstr ""
+"Nouveaux groupes : %(names)s. Donnez-leur des rôles et un inventaire sous "
+"Utilisateurs et accès."
+
+#: admin/sign_in.py:78
 #, python-format
 msgid "%(name)s is saved."
 msgstr "%(name)s est enregistré."
 
-#: admin/sign_in.py:61
+#: admin/sign_in.py:78
 #, python-format
 msgid "%(name)s is added, and users can sign in with it now."
 msgstr ""
 "%(name)s est ajouté, et les utilisateurs peuvent maintenant se connecter "
 "avec."
 
-#: admin/sign_in.py:97
+#: admin/sign_in.py:109
+msgid ""
+"No groups were found there. Write under Where the groups are which part of "
+"the directory has them."
+msgstr ""
+"Aucun groupe trouvé là. Écrivez sous Où sont les groupes quelle partie de "
+"l'annuaire les contient."
+
+#: admin/sign_in.py:110
+msgid ""
+"The server gives no more than these. To find others, write a narrower part of"
+" the directory under Where the groups are."
+msgstr ""
+"Le serveur n'en donne pas plus. Pour en trouver d'autres, écrivez une partie "
+"plus étroite de l'annuaire sous Où sont les groupes."
+
+#: admin/sign_in.py:122
 msgid "No administrator could sign in then. Give one of them a password first."
 msgstr ""
 "Aucun administrateur ne pourrait alors se connecter. Donnez d'abord un mot de"
 " passe à l'un d'eux."
 
-#: admin/sign_in.py:113
+#: admin/sign_in.py:138
 #, python-format
 msgid "%(name)s is on."
 msgstr "%(name)s est activé."
 
-#: admin/sign_in.py:113
+#: admin/sign_in.py:138
 #, python-format
 msgid "%(name)s is off."
 msgstr "%(name)s est désactivé."
 
-#: admin/sign_in.py:115
+#: admin/sign_in.py:140
 #, python-format
 msgid "%(count)s user has no other way in, and was signed out."
 msgid_plural "%(count)s users have no other way in, and were signed out."
@@ -2785,7 +2826,7 @@ msgstr[0] "%(count)s utilisateur n'a pas d'autre accès et a été déconnecté.
 msgstr[1] ""
 "%(count)s utilisateurs n'ont pas d'autre accès et ont été déconnectés."
 
-#: admin/sign_in.py:126
+#: admin/sign_in.py:151
 #, python-format
 msgid ""
 "%(count)s user signs in with it and has no password in the panel. They can no"
@@ -2800,11 +2841,11 @@ msgstr[1] ""
 "%(count)s utilisateurs se connectent avec et n'ont pas de mot de passe dans "
 "le panneau. Ils ne pourront plus se connecter ; les comptes restent."
 
-#: admin/sign_in.py:128
+#: admin/sign_in.py:153
 msgid "Nobody depends on it to sign in."
 msgstr "Personne n'en dépend pour se connecter."
 
-#: admin/sign_in.py:143 instances/views/__init__.py:486
+#: admin/sign_in.py:168 instances/views/__init__.py:486
 #, python-format
 msgid "%(name)s was deleted."
 msgstr "%(name)s a été supprimé."
@@ -2888,6 +2929,7 @@ msgstr ""
 #: admin/templates/admin/group_form.html:97
 #: admin/templates/admin/group_list.html:23 admin/templates/admin/logs.html:21
 #: admin/templates/admin/role_list.html:23
+#: admin/templates/admin/sign_in_mapping.html:13
 #: admin/templates/admin/tag_list.html:18
 #: admin/templates/admin/tombstone_list.html:18
 #: admin/templates/admin/user_access.html:19
@@ -2958,6 +3000,7 @@ msgstr ""
 "l’inventaire."
 
 #: admin/templates/admin/group_list.html:23
+#: admin/templates/admin/sign_in_mapping.html:13
 msgid "Search groups"
 msgstr "Rechercher des groupes"
 
@@ -3140,7 +3183,7 @@ msgstr "Aucune activité récente"
 #: admin/templates/admin/health.html:44 admin/templates/admin/logs.html:7
 #: admin/templates/admin/logs.html:9 admin/templates/admin/logs.html:20
 #: instances/templates/instance.html:129 instances/templates/vm_busy.html:31
-#: molnheim/common_tags.py:57
+#: molnheim/common_tags.py:58
 msgid "Logs"
 msgstr "Journaux"
 
@@ -3360,8 +3403,7 @@ msgid "The panel does not answer. Try again."
 msgstr "Le panneau ne répond pas. Réessayez."
 
 #: admin/templates/admin/sign_in_list.html:4
-#: admin/templates/admin/sign_in_list.html:5
-#: appsettings/templates/appsettings.html:41 molnheim/common_tags.py:56
+#: admin/templates/admin/sign_in_list.html:5 molnheim/common_tags.py:57
 msgid "Sign-in methods"
 msgstr "Méthodes de connexion"
 
@@ -3455,34 +3497,24 @@ msgstr ""
 "mauvais mots de passe valent pour toutes les méthodes."
 
 #: admin/templates/admin/sign_in_list.html:51
-#: appsettings/templates/appsettings.html:6
-#: instances/templates/choose_host.html:16 instances/templates/instance.html:68
-#: instances/templates/instance.html:191
-#: instances/templates/instances/flavors.html:18
-#: instances/templates/instances/logs_tab.html:4
-#: instances/templates/vm_busy.html:24 instances/templates/vm_busy.html:52
-#: molnheim/common_tags.py:49 patches/templates/patches/index.html:15
-#: power/templates/power/order.html:12 templates/attention_row.html:118
-#: templates/dock.html:29 templates/tuning_checks.html:10
-#: vmbackups/views.py:735
-msgid "Settings"
-msgstr "Paramètres"
+#: appsettings/templates/appsettings.html:6 appsettings/views.py:74
+#: computes/templates/computes/plan_body.html:5
+#: computes/templates/computes/plan_body.html:6 molnheim/common_tags.py:55
+msgid "Login"
+msgstr "Connexion"
 
 #: admin/templates/admin/sign_in_mapping.html:3
-msgid "What groups there give"
-msgstr "Ce que donnent les groupes là-bas"
+msgid "Directory groups and internal groups"
+msgstr "Groupes de l'annuaire et groupes internes"
 
 #: admin/templates/admin/sign_in_mapping.html:5
-msgid "Group there"
-msgstr "Groupe là-bas"
+msgid "Directory group"
+msgstr "Groupe de l'annuaire"
 
 #: admin/templates/admin/sign_in_mapping.html:7
-msgid "What it gives"
-msgstr "Ce qu'il donne"
-
-#: admin/templates/admin/sign_in_mapping.html:7
-msgid "Choose a group with its roles…"
-msgstr "Choisir un groupe avec ses rôles…"
+#: admin/templates/admin/sign_in_mapping.html:16
+msgid "Internal group"
+msgstr "Groupe interne"
 
 #: admin/templates/admin/sign_in_mapping.html:8
 msgid "Remove this line"
@@ -3493,25 +3525,40 @@ msgid "Add a line"
 msgstr "Ajouter une ligne"
 
 #: admin/templates/admin/sign_in_mapping.html:11
-msgid ""
-"Set again at each sign-in: who leaves the group there loses what it gave. A "
-"group of the panel holds roles and the part of the inventory they are for."
-msgstr ""
-"Refait à chaque connexion : qui quitte le groupe là-bas perd ce qu'il "
-"donnait. Un groupe du panneau contient des rôles et la partie de l'inventaire"
-" qu'ils concernent."
+msgid "Choose from the directory…"
+msgstr "Choisir dans l'annuaire…"
 
-#: admin/templates/admin/sign_in_mapping.html:11
+#: admin/templates/admin/sign_in_mapping.html:12
+#, python-format
+msgid "%%(chosen)s of %%(all)s chosen"
+msgstr "%%(chosen)s sur %%(all)s choisis"
+
+#: admin/templates/admin/sign_in_mapping.html:12
+msgid "in the table"
+msgstr "dans le tableau"
+
+#: admin/templates/admin/sign_in_mapping.html:14
+msgid "Groups of the directory"
+msgstr "Groupes de l'annuaire"
+
+#: admin/templates/admin/sign_in_mapping.html:17
+msgid "Add the chosen"
+msgstr "Ajouter les groupes choisis"
+
+#: admin/templates/admin/sign_in_mapping.html:19
 msgid ""
-"Test below fetches the names of the groups, to choose from as you write."
+"Members of a directory group are put in the internal group when they sign in,"
+" and taken out when they leave it. The internal group says what they may do."
 msgstr ""
-"Le test ci-dessous récupère les noms des groupes, à choisir en écrivant."
+"Les membres d'un groupe de l'annuaire sont mis dans le groupe interne quand "
+"ils se connectent, et retirés quand ils le quittent. Le groupe interne dit ce"
+" qu'ils peuvent faire."
 
 #: admin/templates/admin/tag_list.html:6 admin/templates/admin/tag_list.html:8
 #: admin/templates/admin/tag_list.html:17 computes/forms.py:35
 #: instances/export.py:72 instances/templates/instances/settings_tab.html:551
 #: instances/templates/instances/settings_tab.html:575
-#: instances/views/inventory.py:101 molnheim/common_tags.py:64
+#: instances/views/inventory.py:101 molnheim/common_tags.py:65
 #: templates/common/tag_filter.html:6 templates/setup_choice.html:4
 msgid "Tags"
 msgstr "Étiquettes"
@@ -5054,10 +5101,6 @@ msgstr ""
 "leur profil, et son code leur est demandé"
 
 #: appsettings/migrations/0042_switches.py:7
-msgid "Who must set it up"
-msgstr "Qui doit la configurer"
-
-#: appsettings/migrations/0042_switches.py:7
 msgid "They set it up at their next page. A role can ask it of its users too"
 msgstr ""
 "Ils la configurent à leur prochaine page. Un rôle peut aussi l’exiger de ses "
@@ -5107,6 +5150,10 @@ msgstr "Nouvelles versions de Molnheim"
 #: appsettings/migrations/0047_release.py:15
 msgid "Asks GitHub once a day. Nothing about this panel is sent."
 msgstr "Interroge GitHub une fois par jour. Rien sur ce panneau n'est envoyé."
+
+#: appsettings/migrations/0048_who_must_use_two_factor.py:4
+msgid "Who must use two-factor"
+msgstr "Double facteur requis"
 
 #: appsettings/models.py:15
 msgid "key"
@@ -5393,11 +5440,24 @@ msgstr ""
 msgid "Undo"
 msgstr "Annuler"
 
-#: appsettings/templates/appsettings.html:4 molnheim/common_tags.py:93
+#: appsettings/templates/appsettings.html:4 molnheim/common_tags.py:94
 #: templates/administration_menu.html:4 templates/administration_menu.html:5
 #: templates/navbar.html:71 templates/navbar.html:72 templates/vm_panel.html:3
 msgid "Administration"
 msgstr "Administration"
+
+#: appsettings/templates/appsettings.html:6
+#: instances/templates/choose_host.html:16 instances/templates/instance.html:68
+#: instances/templates/instance.html:191
+#: instances/templates/instances/flavors.html:18
+#: instances/templates/instances/logs_tab.html:4
+#: instances/templates/vm_busy.html:24 instances/templates/vm_busy.html:52
+#: molnheim/common_tags.py:49 patches/templates/patches/index.html:15
+#: power/templates/power/order.html:12 templates/attention_row.html:118
+#: templates/dock.html:29 templates/tuning_checks.html:10
+#: vmbackups/views.py:735
+msgid "Settings"
+msgstr "Paramètres"
 
 #: appsettings/templates/appsettings.html:20
 #: instances/templates/instances/clone_tab.html:42
@@ -5417,29 +5477,24 @@ msgstr "Annuler l’aperçu"
 msgid "Default for users without a personal theme"
 msgstr "Valeur par défaut pour les utilisateurs sans thème personnel"
 
-#: appsettings/templates/appsettings.html:41
-msgid "LDAP, Active Directory and single sign-on are set up under"
-msgstr ""
-"LDAP, Active Directory et l'authentification unique se configurent sous"
-
-#: appsettings/templates/appsettings.html:73
+#: appsettings/templates/appsettings.html:72
 msgid "The server's configuration sets this."
 msgstr "La configuration du serveur fixe ceci."
 
-#: appsettings/templates/appsettings.html:73
+#: appsettings/templates/appsettings.html:72
 msgid "Only a superuser changes this."
 msgstr "Seul un superutilisateur modifie ceci."
 
-#: appsettings/templates/appsettings.html:81
+#: appsettings/templates/appsettings.html:80
 #, python-format
 msgid "Save %(group_title)s"
 msgstr "Enregistrer %(group_title)s"
 
-#: appsettings/templates/appsettings.html:86
+#: appsettings/templates/appsettings.html:85
 msgid "Hardware of the hosts"
 msgstr "Matériel des hôtes"
 
-#: appsettings/templates/appsettings.html:88
+#: appsettings/templates/appsettings.html:87
 msgid ""
 "The panel reads temperatures, fans, disks and power supplies over SSH, and "
 "changes nothing."
@@ -5447,7 +5502,7 @@ msgstr ""
 "Le panneau lit les températures, ventilateurs, disques et alimentations par "
 "SSH, et ne change rien."
 
-#: appsettings/templates/appsettings.html:89
+#: appsettings/templates/appsettings.html:88
 msgid ""
 "It runs fixed commands that only read. The live statistics and the host's "
 "limit for unwritten data come the same way. The sensors need sensors, "
@@ -5529,7 +5584,7 @@ msgid "Lists and pages"
 msgstr "Listes et pages"
 
 #: appsettings/views.py:51 instances/templates/instances/notifications.html:4
-#: molnheim/common_tags.py:60 operations/templates/notify/sent.html:4
+#: molnheim/common_tags.py:61 operations/templates/notify/sent.html:4
 #: operations/templates/notify/tabs.html:2
 #: operations/templates/notify/target.html:3
 #: operations/templates/notify/target.html:5
@@ -5582,14 +5637,9 @@ msgstr "Tâches et historique"
 msgid "History"
 msgstr "Historique"
 
-#: appsettings/views.py:74 computes/templates/computes/plan_body.html:5
-#: computes/templates/computes/plan_body.html:6
-msgid "Login"
-msgstr "Connexion"
-
 #: appsettings/views.py:75
-msgid "Ways to sign in"
-msgstr "Moyens de connexion"
+msgid "Two-factor sign-in and passkeys"
+msgstr "Connexion à deux facteurs et clés d’accès"
 
 #: appsettings/views.py:76
 msgid "Limits"
@@ -5665,7 +5715,7 @@ msgstr "%(setting)s n’accepte que des lettres, des chiffres et '-'"
 msgid "Disk I/O native needs disk cache none or directsync"
 msgstr "Les E/S disque native exigent le cache disque none ou directsync"
 
-#: appsettings/views.py:180 appsettings/views.py:236
+#: appsettings/views.py:180 appsettings/views.py:239
 msgid "Nothing changed"
 msgstr "Rien n’a été modifié"
 
@@ -5674,13 +5724,13 @@ msgstr "Rien n’a été modifié"
 msgid "E-mail"
 msgstr "E-mail"
 
-#: appsettings/views.py:193 instances/pies.py:47
+#: appsettings/views.py:194 instances/pies.py:47
 #: instances/templates/instances/logs_tab.html:4 storages/sharing.py:414
 #: vrtManager/nodedevs.py:294 vrtManager/nodedevs.py:333
 msgid "Other"
 msgstr "Autre"
 
-#: appsettings/views.py:234
+#: appsettings/views.py:237
 msgid "Saved. The next reading comes within five minutes."
 msgstr "Enregistré. La prochaine lecture arrive dans les cinq minutes."
 
@@ -5997,7 +6047,7 @@ msgstr "Aucune planification : la prochaine se fait à la main."
 #: instances/templates/dashboard.html:197
 #: instances/templates/instances/dashboard_jobs.html:6
 #: instances/templates/instances/snapshot_schedule.html:25
-#: instances/templates/vm_job_progress.html:7 molnheim/common_tags.py:81
+#: instances/templates/vm_job_progress.html:7 molnheim/common_tags.py:82
 #: operations/templates/operations/jobs.html:77 operations/views.py:135
 #: templates/activity.html:12 templates/dock_job.html:1
 #: vmbackups/templates/vmbackups/policy.html:73
@@ -6346,7 +6396,7 @@ msgstr "FQDN/IP"
 #: instances/templates/instances/overview_tab.html:53
 #: instances/usage_report.py:329 instances/views/__init__.py:217
 #: instances/workspace.py:174 instances/workspace.py:180
-#: molnheim/common_tags.py:82 storages/templates/storage_pools.html:16
+#: molnheim/common_tags.py:83 storages/templates/storage_pools.html:16
 #: templates/fleet_branch.html:32 templates/fleet_branch.html:34
 #: templates/fleet_branch.html:41 templates/fleet_context.html:11
 #: templates/health_filters.html:19 templates/palette_items.html:10
@@ -8843,7 +8893,7 @@ msgstr "Clusters"
 msgid "VM groups"
 msgstr "Groupes de VM"
 
-#: computes/templates/computes/cover.html:11 molnheim/common_tags.py:110
+#: computes/templates/computes/cover.html:11 molnheim/common_tags.py:111
 #: vmbackups/templates/vmbackups/index.html:18
 #: vmbackups/templates/vmbackups/index.html:65
 #: vmbackups/templates/vmbackups/target.html:8
@@ -12626,6 +12676,10 @@ msgstr "Clavier"
 msgid "The console asks for its password"
 msgstr "La console demande son mot de passe"
 
+#: console/templates/console-vnc.html:76
+msgid "Username"
+msgstr "Nom d’utilisateur"
+
 #: console/templates/console-vnc.html:95
 #: instances/templates/add_instance_cdrom.html:10
 #: instances/templates/add_instance_network_block.html:11
@@ -13063,7 +13117,7 @@ msgstr "En marche avec d’autres paramètres que ceux enregistrés"
 
 #: instances/attention.py:146
 #: instances/templates/instances/notifications.html:69
-#: molnheim/common_tags.py:284 templates/attention_row.html:80
+#: molnheim/common_tags.py:285 templates/attention_row.html:80
 #: templates/fleet_tree.html:56
 msgid "Guest agent channel missing"
 msgstr "Canal de l’agent invité absent"
@@ -13071,7 +13125,7 @@ msgstr "Canal de l’agent invité absent"
 #: instances/attention.py:146 instances/rules.py:439
 #: instances/templates/instances/notifications.html:69
 #: instances/templates/instances/overview_summary.html:11
-#: molnheim/common_tags.py:284 templates/attention_row.html:80
+#: molnheim/common_tags.py:285 templates/attention_row.html:80
 #: templates/fleet_tree.html:56
 msgid "Guest agent not connected"
 msgstr "Agent invité non connecté"
@@ -13683,7 +13737,7 @@ msgstr ""
 "Confirmez que le service peut rester hors ligne jusqu’à ce que vous le "
 "démarriez vous-même."
 
-#: instances/fixes.py:183 molnheim/settings.py:381
+#: instances/fixes.py:183 molnheim/settings.py:382
 msgid "All interfaces"
 msgstr "Toutes les interfaces"
 
@@ -17917,7 +17971,7 @@ msgstr "Nouveau modèle"
 #: instances/templates/instances/cloud_templates.html:3
 #: instances/templates/instances/cloud_templates.html:4
 #: instances/templates/instances/settings_tab.html:34
-#: molnheim/common_tags.py:65
+#: molnheim/common_tags.py:66
 msgid "Cloud-init"
 msgstr "Cloud-init"
 
@@ -19519,7 +19573,7 @@ msgid "Delete limit"
 msgstr "Supprimer la limite"
 
 #: instances/templates/instances/notifications.html:8
-#: molnheim/common_tags.py:277
+#: molnheim/common_tags.py:278
 msgid ""
 "The running configuration of this virtual machine differs from its saved "
 "settings."
@@ -19728,7 +19782,7 @@ msgstr "Voir les statistiques"
 #: instances/templates/instances/services_all.html:3
 #: instances/templates/instances/services_all.html:12
 #: instances/templates/instances/settings_tab.html:555
-#: molnheim/common_tags.py:83 templates/attention_row.html:36
+#: molnheim/common_tags.py:84 templates/attention_row.html:36
 #: templates/attention_row.html:135
 msgid "Service checks"
 msgstr "Contrôles de service"
@@ -20072,7 +20126,7 @@ msgstr "%(keep)s conservés"
 msgid "No schedule takes snapshots of this VM."
 msgstr "Aucune planification ne prend d'instantanés de cette VM."
 
-#: instances/templates/instances/scheduled.html:35 molnheim/common_tags.py:109
+#: instances/templates/instances/scheduled.html:35 molnheim/common_tags.py:110
 #: vmbackups/templates/vmbackups/policies.html:6
 #: vmbackups/templates/vmbackups/policy.html:8
 #: vmbackups/templates/vmbackups/policy_new.html:5
@@ -20881,7 +20935,7 @@ msgstr ""
 #: instances/templates/instances/snapshot_schedule.html:8
 #: instances/templates/instances/snapshot_schedules.html:4
 #: instances/templates/instances/snapshot_schedules.html:5
-#: molnheim/common_tags.py:109 vmbackups/templates/vmbackups/policies.html:10
+#: molnheim/common_tags.py:110 vmbackups/templates/vmbackups/policies.html:10
 msgid "Snapshot schedules"
 msgstr "Planifications d’instantanés"
 
@@ -23926,21 +23980,21 @@ msgstr "Système"
 msgid "Molnheim backup"
 msgstr "Sauvegarde de Molnheim"
 
-#: molnheim/common_tags.py:55 templates/administration_menu.html:13
+#: molnheim/common_tags.py:56 templates/administration_menu.html:13
 msgid "Users and access"
 msgstr "Utilisateurs et accès"
 
-#: molnheim/common_tags.py:59
+#: molnheim/common_tags.py:60
 msgctxt "a group of the Administration pages"
 msgid "Connections"
 msgstr "Connexions"
 
-#: molnheim/common_tags.py:61 patches/templates/patches/settings.html:3
+#: molnheim/common_tags.py:62 patches/templates/patches/settings.html:3
 #: patches/templates/patches/settings.html:4
 msgid "Patch management"
 msgstr "Gestion des correctifs"
 
-#: molnheim/common_tags.py:80 templates/tuning_checks.html:19
+#: molnheim/common_tags.py:81 templates/tuning_checks.html:19
 #: vmbackups/templates/vmbackups/delete_form.html:4
 #: vmbackups/templates/vmbackups/delete_form.html:6
 #: vmbackups/templates/vmbackups/delete_form.html:7
@@ -23952,12 +24006,12 @@ msgstr "Gestion des correctifs"
 msgid "Restore"
 msgstr "Restaurer"
 
-#: molnheim/common_tags.py:232
+#: molnheim/common_tags.py:233
 #, python-format
 msgid "%(pool)s · %(size)s free"
 msgstr "%(pool)s · %(size)s libres"
 
-#: molnheim/common_tags.py:266
+#: molnheim/common_tags.py:267
 #, python-format
 msgid "%(percent)s%%"
 msgstr "%(percent)s%%"
@@ -23968,7 +24022,7 @@ msgstr ""
 "Vous étiez déconnecté, l’action n’a donc pas été faite : connectez-vous et "
 "recommencez."
 
-#: molnheim/settings.py:380
+#: molnheim/settings.py:381
 msgid "Localhost"
 msgstr "Localhost"
 

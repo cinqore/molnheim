@@ -4,7 +4,7 @@ from django.utils.translation import gettext_noop as _
 
 ROWS = [
     ("TWO_FACTOR", _("Two-factor sign-in"), "True", "True,False", _("Users can set up an authenticator app on their profile and are asked for its code")),
-    ("TWO_FACTOR_REQUIRED", _("Who must set it up"), "nobody", "nobody,administrators,everyone", _("They set it up at their next page. A role can ask it of its users too")),
+    ("TWO_FACTOR_REQUIRED", "Who must set it up", "nobody", "nobody,administrators,everyone", _("They set it up at their next page. A role can ask it of its users too")),
     ("PASSKEYS", _("Passkeys"), "True", "True,False", _("Users can add a passkey on their profile and sign in with it")),
     ("BROWSER_NOTIFICATIONS", _("Browser notifications"), "True", "True,False", _("Users can turn on notifications in their browser or on their phone")),
     ("SERIAL_CONSOLE", _("Serial console"), "False", "True,False", _("For VMs without graphics: a text console in the browser")),

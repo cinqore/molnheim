@@ -60,6 +60,16 @@ def client_ip(request):
     return real_ip if real_ip and _from_trusted_proxy(remote) else remote
 
 
+def username_of(request, credentials=None):
+    """AXES_USERNAME_CALLABLE: whom a sign-in is for. An e-mail address counts as the user name it is of, so that the two do not give twice the tries."""
+    from .methods import by_email, named
+
+    name = (credentials or {}).get("username") or (request.POST.get("username", "") if request is not None and hasattr(request, "POST") else "")
+    if "@" in name and not named(name) and (user := by_email(name)):
+        return user.username
+    return name
+
+
 def lockout_response(request, original_response, credentials):
     """AXES_LOCKOUT_CALLABLE: the locked sign-in page, with the lock time."""
     minutes = cooloff_time(request) // timedelta(minutes=1)

@@ -91,7 +91,7 @@ class NavbarTests(TestCase):
         self.assertNotContains(beside, "molnheim-nav")
         framed = {"HTTP_REFERER": f"http://testserver{users}?panel=1", "HTTP_SEC_FETCH_DEST": "iframe"}
         # the next page, by a link or after a form, is known as one of the panel
-        self.assertRedirects(self.client.get(settings + "?section=login", **framed), settings + "?section=login&panel=1", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(settings + "?section=console", **framed), settings + "?section=console&panel=1", fetch_redirect_response=False)
         self.assertNotContains(self.client.post(reverse("admin:user_create"), {}, **framed), "molnheim-nav")  # with its errors
         # a page of another kind, a tab of its own and what the panel of a VM leads to are whole pages
         self.assertEqual(self.client.get(reverse("operations:jobs"), **framed)["X-Frame-Options"], "DENY")

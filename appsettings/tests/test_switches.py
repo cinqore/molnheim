@@ -51,6 +51,6 @@ class SwitchTests(TestCase):
         self.save("login", TWO_FACTOR="False")
         self.assertEqual(AppSettings.objects.get(key="TWO_FACTOR").value, "True")
         self.assertEqual((switched_on("TWO_FACTOR"), switched_on("SERIAL_CONSOLE")), (False, True))
-        page = self.client.get(reverse("appsettings") + "?section=login")
+        page = self.client.get(reverse("login_settings"))
         self.assertContains(page, "configuration sets this", count=1)
         self.assertNotContains(page, 'type="hidden" name="TWO_FACTOR"')

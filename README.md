@@ -6,29 +6,61 @@
   </picture>
 </h1>
 
-Molnheim is a web interface for managing KVM hosts and virtual machines through libvirt. You can create VMs, open their consoles, manage storage and networks, and schedule backups from your browser.
+<p align="center">
+  <strong>Run your KVM hosts and virtual machines from the browser.</strong><br>
+  One host in a cupboard, or hundreds of clusters.
+</p>
 
-![The dashboard: what is in use, three organizations and a heatmap of the virtual machines](public-web/assets/img/dashboard-2000.webp)
+<p align="center">
+  <a href="https://molnheim.cinqore.se">Website</a> ·
+  <a href="https://molnheim.cinqore.se/tour.php">Tour</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="changelog.md">Changelog</a>
+</p>
 
-- **Virtual machines:** create, clone, import from VMware, snapshot and migrate them, with the console in the browser.
-- **Hosts:** organizations, sites and clusters, with storage, networks, hardware sensors and patches.
-- **Availability:** redundancy groups that start the VMs of a lost host on another one, and an orderly shutdown in a power cut.
-- **Backups:** on a schedule, tested every week, with restore of a VM, one disk or single files.
-- **Health:** what needs a look, why, and a button that fixes it.
-- **Access:** roles and quotas, two-factor sign-in, passkeys, LDAP and single sign-on.
-- **Around it:** notifications to e-mail, chat, SNMP and more, usage reports, an API and Prometheus metrics.
+![The dashboard: what is in use, three organizations and the clusters to look at](public-web/assets/img/dashboard-2000.webp)
 
-| A virtual machine | Redundancy groups |
+Molnheim manages KVM hosts through libvirt, over SSH. There is nothing to install on them but libvirt, and the panel itself runs in one container.
+
+## What it does
+
+| | |
 | --- | --- |
-| ![A virtual machine with its live screen, load and notifications](public-web/assets/img/vm-1000.webp) | ![The sides A and B of a redundancy group with their hosts, and the DR site](public-web/assets/img/availability-1000.webp) |
+| **Virtual machines** | Create, clone, import from VMware, snapshot and migrate them, with the console in the browser |
+| **Hosts** | Organizations, sites and clusters, with storage, networks, hardware sensors and patches |
+| **Availability** | Redundancy groups with failover policies: when a host is lost, its VMs start on another, or at a DR site |
+| **Backups** | On a schedule and tested every week. Restore a VM, one disk or single files |
+| **Health** | What needs a look, why, and a button that fixes it. A forecast of when memory and storage run out |
+| **Access** | Roles, groups and quotas, LDAP, Active Directory, OpenID Connect, two-factor sign-in and passkeys |
+| **Around it** | Notifications to e-mail, chat, SNMP and more, usage reports, an API and Prometheus metrics |
 
-There are more pictures in the [tour](https://molnheim.cinqore.se/tour.php), and every feature is in the [changelog](changelog.md).
+## A look inside
 
-**Molnheim only supports container deployments.** Use Docker Compose on Linux or the [air-gapped kit](deploy/offline/README.md) with Docker or Podman, including Docker on Synology DSM. The KVM hosts it manages can be separate machines.
+<table>
+  <tr>
+    <td width="50%"><img src="public-web/assets/img/vm-1000.webp" alt="A virtual machine with its live screen, load and notifications"><br><strong>A virtual machine</strong>, with its live screen and what it uses</td>
+    <td width="50%"><img src="public-web/assets/img/pool-1000.webp" alt="The memory, processors and storage of a cluster: used, kept and free"><br><strong>A cluster</strong>: what is used, kept for failover and free</td>
+  </tr>
+  <tr>
+    <td><img src="public-web/assets/img/availability-1000.webp" alt="Redundancy groups of a cluster, and the room kept on its hosts"><br><strong>Redundancy groups</strong>, and whether there is room if a host fails</td>
+    <td><img src="public-web/assets/img/backups-1000.webp" alt="The latest backup of each virtual machine and when the next one runs"><br><strong>Backups</strong>: the latest of each VM, and whether it was verified</td>
+  </tr>
+  <tr>
+    <td><img src="public-web/assets/img/forecast-1000.webp" alt="A chart of the storage in use and when it is expected to be full"><br><strong>Resource forecast</strong>: when the storage will be full</td>
+    <td><img src="public-web/assets/img/heatmap-1000.webp" alt="A heatmap of virtual machines, coloured by their use of processors"><br><strong>Heatmap</strong>: the VMs that work hardest</td>
+  </tr>
+  <tr>
+    <td><img src="public-web/assets/img/map-1000.webp" alt="A map from the ports of the hosts through the networks to the virtual machines"><br><strong>Network map</strong>, from the port of a host to a VM</td>
+    <td><img src="public-web/assets/img/week-1000.webp" alt="A calendar of a week with backups, restore tests, snapshots and patches"><br><strong>The week ahead</strong>: backups, tests and patches</td>
+  </tr>
+</table>
 
-## Deploy with Docker Compose
+All names in the pictures are invented. There are more of them in the [tour](https://molnheim.cinqore.se/tour.php).
 
-Use Docker Engine with Docker Compose v2.24 or newer. Compose creates four named volumes by default. To [choose host folders or volume names](doc/install.md#storage), configure `.env` before the first start. For a fresh installation after the [0.1 image](https://github.com/cinqore/molnheim/pkgs/container/molnheim) is published, run these commands on the Docker host.
+## Get started
+
+**You need** a Linux machine or a NAS such as Synology DSM with Docker Engine and Docker Compose v2.24 or newer, and one or more KVM hosts that it reaches over SSH. Molnheim runs only as a container.
 
 ```bash
 mkdir molnheim && cd molnheim
@@ -37,7 +69,14 @@ docker compose up -d --wait
 docker compose exec molnheim cat config/setup_token
 ```
 
-To build from source, use Git and Docker BuildKit in a separate directory.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080), enter the token that the last command shows, and create your administrator account. The wizard can also [add your first host](doc/compute-nodes.md).
+
+For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server` on your computer first, or [set up HTTPS](doc/configuration.md#https-and-reverse-proxy).
+
+<details>
+<summary><strong>Build it from source</strong></summary>
+
+This works before the [0.1 image](https://github.com/cinqore/molnheim/pkgs/container/molnheim) is published too. Use Git and Docker BuildKit in a separate directory:
 
 ```bash
 git clone https://github.com/cinqore/molnheim.git
@@ -48,15 +87,34 @@ docker compose up -d --wait
 docker compose exec molnheim cat config/setup_token
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080), enter the one-time token, and create your administrator account. For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server` on your computer first.
+`./install.sh` does the same with questions on the way.
 
-The wizard can also [add a KVM host](doc/compute-nodes.md). Restart with `docker compose restart molnheim` to apply hostname or time zone changes.
+</details>
 
-For guided setup from a source checkout, run `./install.sh` after cloning. For existing installations, follow the [upgrade guide](doc/upgrading.md) to reuse your data.
+<details>
+<summary><strong>Without internet, or with Podman</strong></summary>
 
-Run `docker compose exec molnheim molnheim help` for [administrative commands, Docker secrets and resource limits](doc/configuration.md#container-operations).
+Use the [air-gapped kit](deploy/offline/README.md), which works with Docker and Podman.
 
-Read on about [availability](doc/availability.md), [monitoring and notifications](doc/monitoring.md), [backups](doc/backups.md), [large environments](doc/large-environments.md) and [configuration](doc/configuration.md). See also [native client pairing and API](doc/api.md), [permissions](doc/permissions.md), [dashboard and hardware monitoring](doc/monitoring.md#host-monitoring), [VM administration](doc/configuration.md#vm-administration), [Docker configuration and updates](doc/install.md), [development](CONTRIBUTING.md), [reporting a security problem](SECURITY.md), and the [changelog](changelog.md).
+</details>
+
+**Good to know**
+
+- The data is in four named volumes. To [choose folders or names](doc/install.md#storage), set them in `.env` before the first start.
+- To update, follow the [upgrade guide](doc/upgrading.md).
+- `docker compose exec molnheim molnheim help` lists the [administrative commands](doc/configuration.md#container-operations).
+
+## Documentation
+
+| To | Read |
+| --- | --- |
+| Install and update | [Installation](doc/install.md) · [Upgrading](doc/upgrading.md) · [Configuration](doc/configuration.md) |
+| Add hosts and VMs | [Hosts](doc/compute-nodes.md) · [VM administration](doc/configuration.md#vm-administration) · [Large environments](doc/large-environments.md) |
+| Keep them running | [Availability](doc/availability.md) · [Backups](doc/backups.md) · [Monitoring and notifications](doc/monitoring.md) |
+| Let people in | [Sign-in methods](doc/sign-in.md) · [Permissions](doc/permissions.md) · [Single sign-on and passkeys](doc/sso.md) |
+| Build on it | [API](doc/api.md) · [Architecture](doc/architecture.md) · [Contributing](CONTRIBUTING.md) |
+
+Found a security problem? Please [report it privately](SECURITY.md).
 
 ## Credits and license
 

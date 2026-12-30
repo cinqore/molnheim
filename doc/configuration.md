@@ -176,10 +176,10 @@ Create VMs with **Clone from template**, this VM's disk as **Template volume** a
 
 Every user can turn it on under **Profile → Two-factor sign-in**: scan the QR code with Google Authenticator, 1Password, Microsoft Authenticator, Bitwarden or another app that shows six digits, and type its code. The page then shows ten recovery codes. Each signs in once when the app is lost; the profile makes new ones. Turning it off takes a code of the app or a recovery code.
 
-**Settings → Login** has the switches:
+**Administration → Login** has the switches:
 
 - **Two-factor sign-in:** on by default. While it is off, nobody is asked for a code, and those who set one up keep it for when it is on again.
-- **Who must set it up:** nobody, administrators or everyone. They set it up at their next page. A role can ask it of its users as well (see [permissions](permissions.md)).
+- **Who must use two-factor:** nobody, administrators or everyone. They set it up at their next page. A role can ask it of its users as well (see [permissions](permissions.md)).
 - **Passkeys:** whether users can add one and sign in with it.
 
 `OTP_ENABLED = True` or `False` in [`config/local_settings.py`](#local-settings) goes before the first switch, which then only shows it. `OTP_ENABLED = False` is the way in when nobody can sign in any more. An administrator removes the device of one user on that user's page.

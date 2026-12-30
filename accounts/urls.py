@@ -2,7 +2,7 @@
 from django.contrib.auth.views import LogoutView
 from django.urls import path
 
-from . import devices, oidc, passkeys, views
+from . import connect, devices, oidc, passkeys, views
 from .otp import SignIn, sign_in_code
 
 app_name = "accounts"
@@ -38,6 +38,8 @@ urlpatterns = [
     path("api_token/create/", views.api_token_create, name="api_token_create"),
     path("api_token/created/", views.api_token_created, name="api_token_created"),
     path("api_token/<str:token_key>/delete/", views.api_token_delete, name="api_token_delete"),
+    path("directory/<int:pk>/connect/", connect.join, name="directory_join"),
+    path("directory/<int:pk>/disconnect/", connect.leave, name="directory_leave"),
     path("oidc/", oidc.start, name="oidc_start"),
     path("oidc/callback/", oidc.callback, name="oidc_callback"),
     path("oidc/connect/", oidc.link, name="oidc_link"),

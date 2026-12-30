@@ -8,7 +8,7 @@ import sys
 from playwright.sync_api import expect, sync_playwright
 
 PAGES = ("/", "/computes/?inventory=1", "/instances/", "/instances/?tab=templates", "/instances/?tab=flavors", "/backups/", "/jobs/", "/tuning/", "/notifications/",
-         "/appsettings/", "/appsettings/?section=login", "/admin/users/", "/admin/groups/", "/admin/logs/", "/admin/health/", "/accounts/profile/", "/api-docs/")
+         "/appsettings/", "/appsettings/login/", "/admin/users/", "/admin/groups/", "/admin/logs/", "/admin/health/", "/accounts/profile/", "/api-docs/")
 site, password = sys.argv[1], secrets.token_urlsafe(24)
 
 with sync_playwright() as playwright:

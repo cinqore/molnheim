@@ -52,6 +52,7 @@ ADMINISTRATION = [
         ("health", "view_health", "admin:health", "activity", gettext_lazy("System health")),
     ]),
     (gettext_lazy("Access"), [
+        ("login", "manage_settings", "login_settings", "key", gettext_lazy("Login")),
         ("users", "manage_users", "admin:user_list", "people", gettext_lazy("Users and access")),
         ("signin", None, "admin:sign_in_list", "box-arrow-in-right", gettext_lazy("Sign-in methods")),  # superusers only
         ("logs", "read_logs", "admin:logs", "card-list", gettext_lazy("Logs")),

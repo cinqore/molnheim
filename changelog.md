@@ -80,7 +80,8 @@ The first release of Molnheim. This is what it can do.
 - Give users and groups roles, for one VM, a VM group or a cluster, with an end date if you like.
 - Let users make their own VMs within a quota.
 - Sign in with a password, two-factor codes or passkeys, or with LDAP, Active Directory or OpenID Connect, set up, tested and turned on and off in Administration.
-- Give roles by the groups of your directory or provider.
+- Sign in with a user name or an e-mail address.
+- Map the groups of your directory or provider to groups of the panel.
 - See your own VMs, their last backup and what is left of your quota on the dashboard.
 - Read who changed what, when and from where.
 - Use the REST API with personal tokens, also to put VMs in redundancy groups.

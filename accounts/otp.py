@@ -1,4 +1,4 @@
-"""The one-time code of a sign-in (the switch in Administration, Settings, Login).
+"""The one-time code of a sign-in (the switch in Administration, Login).
 
 A user with a confirmed TOTP device must enter a valid code; one without a device signs in with the
 password alone. The device is chosen by the server: a posted device id is ignored (django-otp checks

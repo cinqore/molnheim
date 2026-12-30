@@ -23,16 +23,19 @@ class Directory:
 
         self.people, self.asked = people, 0
 
+        def who(found):
+            return found._username.lower().removesuffix("@example.com")
+
         def bind(found, password):
             self.asked += 1
-            if password != "right" or found._username.lower() not in self.people:
+            if password != "right" or who(found) not in self.people:
                 raise _LDAPUser.AuthenticationFailed("no")
 
         def groups(found):
-            names = self.people.get(found._username.lower(), [])
+            names = self.people.get(who(found), [])
             return SimpleNamespace(get_group_dns=lambda: {f"CN={name},DC=example,DC=com" for name in names}, get_group_names=lambda: set(names))
-        for name, value in {"_authenticate_user_dn": bind, "_get_groups": groups, "_load_user_attrs": lambda found: setattr(found, "_user_attrs", {}),
-                            "_load_user_dn": lambda found: setattr(found, "_user_dn", f"uid={found._username.lower()},{BASE}")}.items():
+        for name, value in {"_authenticate_user_dn": bind, "_get_groups": groups, "_load_user_attrs": lambda found: setattr(found, "_user_attrs", {"sAMAccountName": [who(found)], "mail": [f"{who(found)}@example.com"]}),
+                            "_load_user_dn": lambda found: setattr(found, "_user_dn", f"uid={who(found)},{BASE}")}.items():
             test.enterContext(patch.object(_LDAPUser, name, value))
 
 
@@ -73,6 +76,31 @@ class MethodsTests(TestCase):
         anna.groups.add(self.group)
         with override_settings(OTP_ENABLED=True):
             self.assertTrue(needs_otp(anna))  # a directory asks for no second factor
+
+    def test_an_email_address_will_do(self):
+        self.assertTrue(self.sign_in("Anna@Example.com"))  # the first time, too: the account has the directory's name
+        anna = User.objects.get(username="anna")
+        self.assertEqual((anna.email, User.objects.count()), ("anna@example.com", 2))
+        self.assertEqual(self.sign_in("anna@example.com"), str(anna.pk))
+        self.assertEqual(self.sign_in("anna"), str(anna.pk))
+        User.objects.filter(pk=anna.pk).update(email="")
+        SignInMethod.objects.update(config={**self.method.config, "create_users": False})
+        self.assertEqual(self.sign_in("anna@example.com"), str(anna.pk))
+        self.assertIsNone(self.sign_in("ben@example.com"))
+        # those of the panel; a password of theirs goes to no directory
+        User.objects.filter(pk=self.boss.pk).update(email="Boss@work.example")
+        self.assertEqual(self.sign_in("boss@WORK.example", "pw"), str(self.boss.pk))
+        self.assertIsNone(self.sign_in("boss@work.example", "wrong"))
+        self.assertEqual(self.asked, 0)
+        User.objects.create_user("other", "boss@work.example", "pw")
+        self.assertIsNone(self.sign_in("boss@work.example", "pw"))  # of two: it says not who
+
+    def test_a_name_and_its_address_share_the_lock(self):
+        User.objects.filter(pk=self.boss.pk).update(email="boss@work.example")
+        for name in ("boss", "boss@work.example", "boss", "BOSS@work.example", "boss"):
+            self.sign_in(name, "wrong")
+        self.assertIsNone(self.sign_in("boss@work.example", "pw"))
+        self.assertIsNone(self.sign_in("boss", "pw"))
 
     def test_a_panel_user_is_not_taken_over_and_their_password_goes_nowhere(self):
         self.assertIsNone(self.sign_in("boss"))
@@ -157,10 +185,11 @@ class MethodsTests(TestCase):
         page = self.change("sign_in_change", [self.method.pk], **{**data, "uri": "ldaps://evil.example.com"})
         self.assertContains(page, "Write it again for another server.")
         with patch("accounts.directory.Ldap._server") as server:
-            server.return_value.result.return_value = (101, [("CN=ops,DC=example,DC=com", {}), (None, [])])
+            first, last = SimpleNamespace(controlType="1.2.840.113556.1.4.319", cookie=b"more"), SimpleNamespace(controlType="1.2.840.113556.1.4.319", cookie=b"")
+            server.return_value.result3.side_effect = [(101, [("CN=ops,DC=example,DC=com", {"description": [b"Operators"]}), (None, [])], 1, [first]), (101, [("CN=audit,DC=example,DC=com", {})], 2, [last])]
             told = self.change("sign_in_try", [self.method.pk], **data).json()
             self.assertTrue(told["rows"][0][0])
-            self.assertEqual((told["groups"], server.call_args.args[0].secret), (["CN=ops,DC=example,DC=com"], "s"))
+            self.assertEqual((told["groups"], server.call_args.args[0].secret), ([["CN=audit,DC=example,DC=com", ""], ["CN=ops,DC=example,DC=com", "Operators"]], "s"))
             server.reset_mock()
             self.assertFalse(self.change("sign_in_try", [self.method.pk], **{**data, "uri": "ldaps://evil.example.com"}).json()["rows"][0][0])
             server.assert_not_called()
@@ -174,7 +203,7 @@ class MethodsTests(TestCase):
             "name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "create_users": "on",
             "group_access": name("staff"), "map_from": [name("ops"), name("audit"), name("ADMINS"), ""], "map_to": [str(self.group.pk), str(other.pk), "superuser", ""]})
         self.assertEqual(page.redirect_chain[-1][0], reverse("admin:sign_in_list"))
-        self.assertContains(self.client.get(reverse("admin:sign_in_change", args=[self.method.pk])), "ops · Operator")
+        self.assertContains(self.client.get(reverse("admin:sign_in_change", args=[self.method.pk])), "Directory groups and internal groups")
         self.assertContains(self.client.get(reverse("admin:group_update", args=[self.group.pk])), "Members of CN=ops,DC=example,DC=com at Work")
 
         self.assertIsNone(self.sign_in("anna"))  # not in the group that may use the panel
@@ -193,9 +222,46 @@ class MethodsTests(TestCase):
         anna.refresh_from_db()
         self.assertEqual((set(anna.groups.all()), anna.is_superuser, anna.is_staff), ({hand}, False, False))
 
+    def test_groups_are_taken_over_by_their_names(self):
+        self.assertEqual([methods.short_name(name) for name in ("CN=ops,OU=x,DC=y", "cn = A\\, B,DC=y", "ops")], ["ops", "A, B", "ops"])
+        page = self.change("sign_in_change", [self.method.pk], **{
+            "name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "create_users": "on",
+            "map_from": ["CN=ops,DC=example,DC=com", "CN=new ones,DC=example,DC=com"], "map_to": ["same", "same"]})
+        self.assertContains(page, "New groups: new ones.")
+        self.assertEqual(methods.title_of({"from": "CN=ops,DC=y", "to": "same"}), "ops")
+        self.method.refresh_from_db()
+        self.assertEqual([row["to"] for row in self.method.config["mapping"]], [str(self.group.pk), str(Group.objects.get(name="new ones").pk)])
+
+    def test_the_owner_of_an_account_joins_it(self):
+        self.client.force_login(self.boss)
+        join, leave = (reverse(f"accounts:directory_{what}", args=[self.method.pk]) for what in ("join", "leave"))
+        self.assertContains(self.client.get(reverse("accounts:profile")), join)
+        self.client.post(join, {"password": "wrong"})
+        self.assertFalse(self.boss.identities.exists())
+        self.client.post(join, {"password": "right"})
+        self.assertEqual(self.boss.identities.get().subject, f"uid=boss,{BASE}")
+        self.assertTrue(self.sign_in("boss"))
+        self.assertTrue(self.sign_in("boss", "pw"))
+        self.boss.refresh_from_db()
+        self.assertTrue(self.boss.is_superuser)  # the directory's groups change nothing for an account with a password
+        self.client.post(leave)
+        self.assertIsNone(self.sign_in("boss"))
+        SignInMethod.objects.update(config={**self.method.config, "group_access": "CN=staff,DC=example,DC=com"})
+        self.client.force_login(self.boss)
+        self.client.post(join, {"password": "right"})
+        self.assertFalse(self.boss.identities.exists())
+
+    def test_wrong_passwords_lock_the_joining_too(self):
+        self.client.force_login(self.boss)
+        join = reverse("accounts:directory_join", args=[self.method.pk])
+        for _n in range(5):
+            answer = self.client.post(join, {"password": "wrong"})
+        self.assertEqual(answer.status_code if answer.status_code == 429 else self.client.post(join, {"password": "right"}).status_code, 429)
+        self.assertFalse(self.boss.identities.exists())
+
     def test_the_table_of_groups_is_checked(self):
         data = {"name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com"}
-        for there, to, why in (("CN=a,DC=b", "", "each line needs"), ("", "superuser", "each line needs"), ("CN=a,DC=b", "999999", "each line needs"), ("ops", "superuser", "Write the whole name")):
+        for there, to, why in (("CN=a,DC=b", "", "Each line needs"), ("", "superuser", "Each line needs"), ("CN=a,DC=b", "999999", "Each line needs"), ("ops", "superuser", "Write the whole name")):
             with self.subTest(there=there, to=to):
                 self.assertContains(self.change("sign_in_change", [self.method.pk], **data, map_from=there, map_to=to), why)
 
@@ -237,6 +303,14 @@ class DirectoryTests(TestCase):
         one, two = directory._backend(first).settings, directory._backend(second).settings
         self.assertEqual((one.SERVER_URI, one.BIND_PASSWORD, two.SERVER_URI, two.BIND_PASSWORD), ("ldaps://dc.example.com", "a", "ldap://two.example.com", "b"))
         self.assertNotEqual(one.CONNECTION_OPTIONS, two.CONNECTION_OPTIONS)
+
+    def test_the_filter_for_an_address(self):
+        from accounts.directory import _filter
+
+        for conf, name, wanted in (({"schema": "ad"}, "a", "(sAMAccountName=%(user)s)"),
+                                   ({"schema": "ad"}, "a@b", "(|(sAMAccountName=%(user)s)(mail=%(user)s)(userPrincipalName=%(user)s))"),
+                                   ({"schema": "names", "user_filter": "(&(cn=%(user)s)(l=x))"}, "a@b", "(&(|(cn=%(user)s)(mail=%(user)s))(l=x))")):
+            self.assertEqual(_filter(SignInMethod(kind="ldap", config=conf), name), wanted)
 
     def test_the_form(self):
         from accounts.method_forms import LdapForm

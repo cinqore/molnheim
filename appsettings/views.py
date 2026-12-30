@@ -72,7 +72,7 @@ GROUPS = [
         (gettext_noop("History"), ["JOB_RETENTION_DAYS", "LOG_RETENTION_DAYS"]),
     ]),
     (gettext_noop("Login"), [
-        (gettext_noop("Ways to sign in"), ["TWO_FACTOR", "TWO_FACTOR_REQUIRED", "PASSKEYS"]),
+        (gettext_noop("Two-factor sign-in and passkeys"), ["TWO_FACTOR", "TWO_FACTOR_REQUIRED", "PASSKEYS"]),
         (gettext_noop("Limits"), ["LOGIN_FAILURE_LIMIT", "LOGIN_LOCKOUT_MINUTES", "LOGIN_SESSION_HOURS", "LOGIN_NOTICE"]),
     ]),
     (gettext_noop("Monitoring"), [
@@ -134,9 +134,9 @@ def combined_refusal(values):
 
 
 @needs("manage_settings")
-def appsettings(request, mail_form=None):
+def appsettings(request, mail_form=None, login=False):
     """The settings, in tabs; a tab's form saves its changed settings,
-    or none of them when one is refused."""
+    or none of them when one is refused. login: those of the sign-in, a page of its own under Access."""
     from .context_processors import DARK_THEMES, THEMES as themes_list
     settings_by_key = {s.key: s for s in AppSettings.objects.all()}
     bootstrap_theme = settings_by_key["BOOTSTRAP_THEME"]
@@ -189,15 +189,18 @@ def appsettings(request, mail_form=None):
         tabs[slugify(title)] = (title, [section for section in shown if section[1]])
     if request.user.is_superuser:  # links to set up a one-time code are sent through it
         tabs["e-mail"] = (gettext_noop("E-mail"), [])
+    at_login = tabs.pop("login")
     if settings_by_key:
         tabs["other"] = (gettext_noop("Other"), [(None, sorted(settings_by_key.values(), key=lambda s: s.name))])
     selected = request.GET.get("section", "general") if mail_form is None else "e-mail"
     if selected == "alerts":  # links and bookmarks from before the notification targets
         return redirect("notify:targets")
-    selected = FORMER.get(selected, selected)
-    if selected not in tabs:
+    if selected == "login" and not login:  # where they were before
+        return redirect("login_settings")
+    selected = "login" if login else FORMER.get(selected, selected)
+    if not login and selected not in tabs:
         selected = "general"
-    title, sections = tabs[selected]
+    title, sections = at_login if login else tabs[selected]
     for _heading, items in sections:
         for setting in items:
             setting.bounds = NUMBERS.get(setting.key)
@@ -213,7 +216,7 @@ def appsettings(request, mail_form=None):
         "ssh_hosts": watched,
         "bootstrap_theme": bootstrap_theme, "themes_list": themes_list, "dark_themes": DARK_THEMES,
         "tabs": [(key, tab[0]) for key, tab in tabs.items()],
-        "selected": selected, "title": title, "sections": sections, **(mail.context(request, mail_form) if selected == "e-mail" else {}),
+        "selected": selected, "login": login, "title": title, "sections": sections, **(mail.context(request, mail_form) if selected == "e-mail" else {}),
     })
 
 

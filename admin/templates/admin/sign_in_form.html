@@ -14,7 +14,7 @@
     {% for title, text, fields in form.shown %}
     <fieldset class="border-top pt-3 mt-3"><legend class="h6">{{ title }}</legend>
         {% if text %}<p class="small text-body-secondary">{{ text }}</p>{% endif %}
-        {% for field in fields %}{% if field.name == "mirror_groups" %}{% include "admin/sign_in_mapping.html" %}{% endif %}{% bootstrap_field field %}{% endfor %}
+        {% for field in fields %}{% bootstrap_field field %}{% if field.name == "group_access" %}{% include "admin/sign_in_mapping.html" %}{% endif %}{% endfor %}
     </fieldset>
     {% endfor %}
     <fieldset class="border-top pt-3 mt-3"><legend class="h6">{% trans "Test" %}</legend>

@@ -59,6 +59,8 @@ ALLOWED_FOR_ANY_USER = {
     "accounts:profile": "the user's own profile",
     "accounts:oidc_unlink": "the user's own single sign-on; the account must have a password",
     "accounts:oidc_unlink_with": "as accounts:oidc_unlink, of one provider",
+    "accounts:directory_join": "the user's own account, with their password at the directory",
+    "accounts:directory_leave": "the user's own account; it must have a password",
     "accounts:passkey_options": "the user's own passkeys",
     "accounts:passkey_add": "the user's own passkeys: only with the challenge of their session",
     "accounts:passkey_sign_in_options": "part of the login flow",

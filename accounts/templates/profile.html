@@ -164,11 +164,12 @@
         </section>{% endif %}
         {% if connections %}
         <section class="card mb-4" id="single-sign-on"><div class="card-body">
-            <h2 class="h5">{% trans "Single sign-on" %}</h2>
+            <h2 class="h5">{% trans "Other ways to sign in" %}</h2>
             {% for one in connections %}
             <div class="d-flex flex-wrap align-items-center gap-2 py-1"><span class="text-break">{{ one.name }}</span>
             {% if one.joined %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>
             <form method="post" action="{{ one.disconnect }}" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" aria-label="{% blocktrans with name=one.name %}Disconnect {{ name }}{% endblocktrans %}">{% trans "Disconnect" %}</button></form>
+            {% elif one.by_password %}<form method="post" action="{{ one.connect }}" class="ms-auto d-flex flex-wrap gap-2">{% csrf_token %}<input class="form-control form-control-sm w-auto" type="password" name="password" required autocomplete="off" placeholder="{% trans 'Your password there' %}" aria-label="{% blocktrans with name=one.name %}Your password of {{ name }}{% endblocktrans %}"><button class="btn btn-sm btn-outline-primary" aria-label="{% blocktrans with name=one.name %}Connect {{ name }}{% endblocktrans %}">{% trans "Connect" %}</button></form>
             {% else %}<a class="btn btn-sm btn-outline-primary ms-auto" target="_top" href="{{ one.connect }}" aria-label="{% blocktrans with name=one.name %}Connect {{ name }}{% endblocktrans %}">{% trans "Connect" %}</a>{% endif %}</div>
             {% endfor %}
         </div></section>

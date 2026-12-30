@@ -175,6 +175,10 @@ class AppSettingsTestCase(TestCase):
             names = set(page.xpath("//form//*[self::input or self::select][@name and @name!='csrfmiddlewaretoken' and not(starts-with(@name, 'was-'))]/@name"))
             self.assertFalse(keys & names)
             keys.update(names)
+        from lxml import html
+
+        login = html.fromstring(self.client.get(reverse("login_settings")).content)  # under Access
+        keys.update(login.xpath("//*[@name and starts-with(@id, 'setting-')]/@name"))
         self.assertEqual(keys, set(AppSettings.objects.values_list("key", flat=True)))
         page = self.page("general")
         (field,) = page.xpath("//*[@name='LOGS_PER_PAGE']")
@@ -266,7 +270,8 @@ class SignInSettingsTests(TestCase):
     def test_who_manages_the_settings_sees_them_and_changes_the_others(self):
         from appsettings.views import SUPERUSERS
 
-        url = reverse("appsettings") + "?section=login"
+        self.assertRedirects(self.client.get(reverse("appsettings") + "?section=login"), reverse("login_settings"))
+        url = reverse("login_settings")
         page = self.client.get(url)
         self.assertContains(page, "Only a superuser changes this.", len(SUPERUSERS))
         self.assertNotContains(page, "?section=e-mail")

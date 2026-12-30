@@ -2146,3 +2146,8 @@ code { color:inherit; }
 [data-find-rows] [hidden] { display:none !important; } /* a row may be a flex box */
 .mapping-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto; align-items:center; gap:.5rem; }
 @media (max-width:575.98px) { .mapping-row { grid-template-columns:minmax(0,1fr) auto; & > .bi { display:none; } & > input { grid-column:1 / -1; } } }
+.groups-list { max-height:20rem; overflow-y:auto; }
+.groups-list label { display:flex; align-items:baseline; gap:.6rem; padding:.35rem .25rem; cursor:pointer; }
+.groups-list label[hidden] { display:none; }
+.groups-list label + label { border-top:1px solid var(--bs-border-color); }
+.groups-list small { display:block; color:var(--bs-secondary-color); overflow-wrap:anywhere; }

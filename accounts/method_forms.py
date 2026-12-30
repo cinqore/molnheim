@@ -7,7 +7,7 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from .directory import SCHEMAS
-from .methods import EDITOR, SUPERUSER
+from .methods import SAME, SUPERUSER
 from .models import SignInMethod
 from .oidc import DEFAULTS
 
@@ -57,7 +57,7 @@ class MethodForm(forms.ModelForm):
         known = {key for key, _title in self.targets()}
         for row in self.mapping:
             if not row["from"] or row["to"] not in known:
-                self.add_error(None, _("In the table of groups, each line needs a group and what it gives."))
+                self.add_error(None, _("Each line needs a directory group and an internal group."))
                 break
             try:
                 self.clean_there(row["from"])
@@ -70,12 +70,8 @@ class MethodForm(forms.ModelForm):
         """Raises ValidationError when it is no name of a group there."""
 
     def targets(self):
-        """[(key, title)] of what a group there can give: a group of the panel, told with its roles."""
-        rows = [(SUPERUSER, gettext("Superuser: may do everything")), (EDITOR, gettext("Template editor"))]
-        for group in Group.objects.order_by("name").prefetch_related("roles"):
-            roles = ", ".join(role.name for role in group.roles.all())
-            rows.append((str(group.pk), f"{group.name} · {roles or gettext('no roles')}"))
-        return rows
+        """[(key, title)] of what a group there can be mapped to."""
+        return [*((str(pk), name) for pk, name in Group.objects.order_by("name").values_list("pk", "name")), (SAME, gettext("Same name, made if there is none")), (SUPERUSER, gettext("Superuser"))]
 
     def lines(self):
         """The table as the page shows it, with an empty line at its end."""
@@ -113,13 +109,11 @@ class LdapForm(MethodForm):
     user_filter = forms.CharField(label=_("Filter for a user"), required=False, max_length=500, widget=forms.TextInput(attrs={"placeholder": "(sAMAccountName=%(user)s)"}),
                                   help_text=_("Empty: the usual one of the kind of directory. %(user)s is the name the user writes."))
     group_base = forms.CharField(label=_("Where the groups are"), required=False, max_length=500, help_text=_("Empty: where the users are."))
-    group_access = forms.CharField(label=_("Group that may use the panel"), required=False, max_length=500, help_text=_("Empty: every user found there."))
-    mirror_groups = forms.BooleanField(label=_("Follow the directory's groups"), required=False,
-                                       help_text=_("At each sign-in the user is put in the panel's groups that have the names of their groups there, and in no others."))
+    group_access = forms.CharField(label=_("Group that may use the panel"), required=False, max_length=500, widget=forms.TextInput(attrs={"list": "there"}), help_text=_("Empty: every user found there."))
     sections = [
         (_("Server"), "", ["uri", "start_tls", "tls_verify", "schema", "bind_dn", "secret"]),
         (_("Users"), "", ["user_base", "user_filter"]),
-        (_("Groups"), _("The whole names of groups in the directory."), ["group_base", "group_access", "mirror_groups"]),
+        (_("Groups"), _("The whole names of groups in the directory."), ["group_base", "group_access"]),
         (_("Accounts"), "", MethodForm.accounts),
     ]
 
@@ -167,11 +161,9 @@ class OpenIdForm(MethodForm):
     redirect_uri = forms.URLField(label=_("Redirect address"), required=False, max_length=500, assume_scheme="https",
                                   help_text=_("Only if the panel does not see its own public address."))
     group_access = forms.CharField(label=_("Group that may use the panel"), required=False, max_length=255, help_text=_("Empty: every user of the provider."))
-    mirror_groups = forms.BooleanField(label=_("Follow the provider's groups"), required=False,
-                                       help_text=_("At each sign-in the user is put in the panel's groups that have the names the provider sends, and in no others."))
     sections = [
         (_("Provider"), "", ["issuer", "client_id", "secret"]),
-        (_("Groups"), _("The names of groups as the provider sends them."), ["group_access", "mirror_groups"]),
+        (_("Groups"), _("The names of groups as the provider sends them."), ["group_access"]),
         (_("Accounts"), "", MethodForm.accounts),
         (_("Details"), _("Most providers need none of this changed."), ["scopes", "username_claim", "groups_claim", "redirect_uri"]),
     ]

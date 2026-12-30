@@ -1,6 +1,7 @@
 """Users and access, Sign-in: the methods users sign in with (accounts.methods)."""
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.models import Group
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,6 +19,11 @@ from accounts.sessions import forget_ways_in
 from logs.audit import audit
 
 from .decorators import superuser_only
+
+
+def write_group(request, name):
+    with audit(request, None, f"Group {name}", "add"):
+        pass
 
 
 class NobodyLeft(Exception):
@@ -57,7 +63,18 @@ def sign_in_form(request, kind=None, pk=None):
     form = FORMS[method.kind](request.POST or None, instance=method)
     if form.is_valid():
         with audit(request, None, _subject(method), "change" if pk else "add"):
-            form.method().save()
+            saved, made = form.method(), []
+            with transaction.atomic():
+                for row in saved.config["mapping"]:
+                    if row["to"] == methods.SAME:
+                        group, new = Group.objects.get_or_create(name=methods.short_name(row["from"]))
+                        row["to"] = str(group.pk)
+                        made += [group.name] if new else []
+                saved.save()
+            for name in made:
+                write_group(request, name)
+        if made:
+            messages.info(request, _("New groups: %(names)s. Give them roles and inventory under Users and access.") % {"names": ", ".join(made)})
         messages.success(request, _("%(name)s is saved.") % {"name": method} if pk else _("%(name)s is added, and users can sign in with it now.") % {"name": method})
         return redirect("admin:sign_in_list")
     known = methods.kinds()[method.kind]
@@ -76,13 +93,21 @@ def sign_in_try(request, kind=None, pk=None):
     method = get_object_or_404(SignInMethod.objects.exclude(kind="internal"), pk=pk) if pk else SignInMethod(kind=kind)
     if method.kind not in FORMS:
         raise Http404
-    form = FORMS[method.kind](request.POST, instance=method)
+    data, only_groups = request.POST.copy(), "groups" in request.POST
+    if only_groups:  # the table may be half written while it is filled
+        data.pop("map_from", None)
+        data.pop("map_to", None)
+    form = FORMS[method.kind](data, instance=method)
     if not form.is_valid():
         return JsonResponse({"rows": [[False, f"{form.fields[name].label if name in form.fields else ''}: {' '.join(errors)}"] for name, errors in form.errors.items()]})
     method = form.method()
     with audit(request, None, _subject(method), "test"):
-        rows = methods.kinds()[method.kind].try_out(method, request.POST.get("who", "").strip()[:150])
-    return JsonResponse({"rows": rows, "groups": methods.kinds()[method.kind].groups(method) if rows and rows[0][0] else []})
+        kind = methods.kinds()[method.kind]
+        rows = kind.try_out(method, "" if only_groups else request.POST.get("who", "").strip()[:150])
+    groups = kind.groups(method) if rows and all(row[0] is not False for row in rows[:2]) else []
+    if only_groups and not groups and all(row[0] is not False for row in rows):
+        rows = [(False, _("No groups were found there. Write under Where the groups are which part of the directory has them."))]
+    return JsonResponse({"rows": rows, "groups": groups, "note": _("The server gives no more than these. To find others, write a narrower part of the directory under Where the groups are.") if groups and kind.cut else ""})
 
 
 def _change(request, method, action, change):

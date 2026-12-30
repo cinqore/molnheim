@@ -78,6 +78,7 @@ urlpatterns = [
     path("admin/", include(("admin.urls", "admin"), namespace="admin")),
     path("accounts/", include("accounts.urls")),
     path("appsettings/", appsettings, name="appsettings"),
+    path("appsettings/login/", appsettings, {"login": True}, name="login_settings"),
     path("appsettings/mail/", mail.save, name="mail_relay"),
     path("appsettings/mail/test/", mail.test, name="mail_relay_test"),
     path("appsettings/hardware/", watch_hardware, name="watch_hardware"),

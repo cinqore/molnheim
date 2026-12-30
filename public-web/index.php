@@ -187,7 +187,7 @@ page_start('index.php', 'Molnheim: a web panel for KVM hosts', 'Molnheim is a se
     <h2>Give people their own machines, and nothing more</h2>
     <div class="columns">
       <p>Roles decide what someone may do with a VM: open its console, start it, take snapshots, back it up. Give a role to a person or a group, for one VM or a whole folder, and set a date when it ends.</p>
-      <p>Sign in with a password and an authenticator app, a passkey, LDAP or your own OpenID Connect provider, whose groups can give the roles. Every change is written to a log with who made it, and from where.</p>
+      <p>Sign in with a password and an authenticator app, a passkey, LDAP or your own OpenID Connect provider, whose groups you map to groups of the panel. Every change is written to a log with who made it, and from where.</p>
       <p>There is a REST API with personal tokens, and Prometheus can read hosts, VMs, storage and backups. The panel speaks English, Swedish, German, French, Turkish, Ukrainian and Chinese.</p>
     </div>
   </div>
