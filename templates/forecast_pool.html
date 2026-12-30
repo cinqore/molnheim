@@ -9,7 +9,7 @@
     <div><span>{% trans "Now" %}</span><strong>{{ pool.used|binary_size }}</strong><small>{% blocktrans with size=pool.capacity|binary_size %}of {{ size }}{% endblocktrans %} · {{ pool.percent }}%</small></div>
     <div><span>{% trans "Free" %}</span><strong>{{ pool.free|binary_size }}</strong></div>
     <div><span>{% trans "Growth a week" %}</span><strong>{% if seen.known %}{% include "forecast_growth.html" with value=seen.growth unit="bytes" %}{% else %}—{% endif %}</strong>
-        <small>{% if seen.known %}{% trans "as the line through the days" %}{% else %}{% blocktrans count counter=seen.watched with least=least %}Collecting: {{ counter }} of {{ least }} days{% plural %}Collecting: {{ counter }} of {{ least }} days{% endblocktrans %}{% endif %}</small></div>
+        <small>{% include "forecast_since.html" %}</small></div>
     <div><span>{% trans "Full" %}</span>{% include "forecast_left.html" %}</div>
 </div>
 {% include "forecast_chart.html" with key="pool" title=pool.name unit="bytes" %}

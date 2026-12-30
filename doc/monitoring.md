@@ -78,7 +78,9 @@ A panel that is down cannot tell you, and starts no VM of a lost host. Write an 
 
 The worker keeps each running VM's CPU, memory, disk and network use: every five minutes for a week, per hour for 60 days and per day for a year. Choose the time on the VM's **Performance** page, or select VMs in the list and choose **Compare**.
 
-**Health → Resource forecast** draws a straight line through the mean of each day and tells where it leads in 30, 90 and 180 days, for processors, memory, storage and network. **Physical** is about the hosts: start with everything and go down to an organization, a site, a cluster, a host and a storage pool. **Logical** is about the VMs: down to a VM group and a VM, whose pages show what it was given, its mean, its busiest hour and its highest reading. It needs seven days of readings first, and it does not know of what you plan.
+**Health → Resource forecast** draws a straight line through the mean of each day and tells where it leads, for processors, memory, storage and network. **Physical** is about the hosts: start with everything and go down to an organization, a site, a cluster, a host and a storage pool. **Logical** is about the VMs: down to a VM group and a VM, whose pages show what it was given, its mean, its busiest hour and its highest reading. It needs seven days of readings first, and it does not know of what you plan.
+
+It tells no more than the readings do. Use that only goes up and down is **Steady**: there is a trend once it is clearly larger than the days differ. The graph looks as many days ahead as there are readings of, and a value for 30, 90 or 180 days is given once a third as many days were read. The **usual range** is where 19 of 20 days are expected.
 
 - Hosts count by their size. A cluster whose redundancy groups always keep room also shows how full the others would be without its largest host.
 - Each storage pool has a page of its own. Where there are eight or fewer, their graphs are on the Storage page too.

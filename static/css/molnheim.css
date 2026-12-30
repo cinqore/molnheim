@@ -1735,6 +1735,20 @@ code { color:inherit; }
 .forecast-facts > div { display: flex; flex-direction: column; border: 1px solid var(--bs-border-color); border-radius: var(--radius-lg); padding: .7rem .9rem; }
 .forecast-facts span, .forecast-facts small { color: var(--bs-secondary-color); font-size: var(--text-sm); }
 .forecast-facts strong { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.forecast-facts > div { background-image:linear-gradient(170deg,color-mix(in srgb,var(--bs-primary) 6%,transparent),transparent 55%); }
+.forecast-facts > .has-gauge { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:.85rem; align-content:center; }
+.has-gauge > .gauge { grid-row:1 / 4; width:4rem; align-self:center; }
+@media (max-width:575.98px) { .forecast-kinds { width:100%; } .forecast-kinds .btn { padding-inline:.35rem; font-size:.8rem; } }
+.forecast-card { padding:1.15rem 1.25rem; }
+.forecast-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1.5rem; margin-bottom:.75rem; }
+.forecast-key { display:flex; flex-wrap:wrap; gap:.25rem 1.1rem; margin:0; padding:0; list-style:none; font-size:var(--text-sm); color:var(--bs-secondary-color); }
+.forecast-key li { display:flex; align-items:center; gap:.45rem; }
+.forecast-key li::before { content:""; width:1.25rem; border-top:2.5px solid var(--bs-primary); }
+.forecast-key .is-ahead::before { border-top:2px dashed var(--bs-primary); }
+.forecast-key .is-band::before { height:.75rem; border:0; border-radius:.2rem; background:color-mix(in srgb,var(--bs-primary) 22%,transparent); }
+.forecast-ahead { display:flex; flex-wrap:wrap; gap:.5rem 2.25rem; margin:1rem 0 0; }
+.forecast-ahead dt { font-weight:400; font-size:var(--text-sm); color:var(--bs-secondary-color); }
+.forecast-ahead dd { margin:0; font-variant-numeric:tabular-nums; } .forecast-ahead small { margin-left:.35rem; color:var(--bs-secondary-color); }
 .forecast-chart { height: 20rem; position: relative; }
 .forecast-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); column-gap: 1.25rem; }
 .forecast-pair .forecast-chart { height: 14rem; }

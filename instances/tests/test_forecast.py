@@ -1,5 +1,5 @@
 """The resource forecast: what a line through the days leads to, and the levels from everything down to a VM."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
@@ -21,6 +21,14 @@ class LineTests(SimpleTestCase):
         self.assertEqual((round(way.at(30)), round(way.give(30)), way.reaches(90, 19, 0.03)), (40, 0, 61))
         rough = forecast.line([(day, 10 + day + (day % 2) * 6) for day in range(20)])
         self.assertGreater(rough.give(60), rough.give(20))
+        wavy = [(day, value) for day, value in enumerate((54, 47, 55, 58.5, 60, 60, 53, 47, 47), date.today().toordinal() - 8)]
+        seen, chart = forecast.look(wavy, 90, 0.03, 100)  # up and down is no trend, and nine days tell nothing of the next month
+        self.assertEqual((seen["steady"], seen["growth"], seen["left"], seen["ahead"], seen["reach"]), (True, 0, None, [], 9))
+        self.assertEqual(chart["low"][0][1], chart["high"][0][1])  # it begins at today's value
+        self.assertTrue(all(35 < low <= high < 70 for (_x, low), (_y, high) in zip(chart["low"], chart["high"])))
+        seen, _chart = forecast.look([(day, 10 + day / 2) for day, _value in wavy], 10**6, 0.03)
+        self.assertEqual((seen["steady"], round(seen["growth"], 1)), (False, 3.5))
+        self.assertEqual([row["days"] for row in forecast.look([(date.today().toordinal() - day, 50) for day in reversed(range(30))], 90, 0.03, 100)[0]["ahead"]], [30, 90])
         self.assertIsNone(forecast.line([(day, 50) for day in range(20)]).reaches(90, 19, 0.03))
 
     def test_two_folders_of_one_volume_count_once(self):

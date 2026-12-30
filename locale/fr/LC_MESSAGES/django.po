@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Molnheim 0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 16:48+0000\n"
+"POT-Creation-Date: 2026-12-30 18:02+0000\n"
 "PO-Revision-Date: 2026-12-22 20:52+0100\n"
 "Last-Translator: Molnheim\n"
 "Language-Team: fr\n"
@@ -516,7 +516,7 @@ msgstr "Modifier les modèles"
 #: computes/templates/computes/redundancy_does.html:3
 #: computes/templates/computes/redundancy_edit.html:15
 #: computes/templates/computes/redundancy_vms.html:2
-#: computes/templates/overview.html:76 instances/forecast.py:557
+#: computes/templates/overview.html:76 instances/forecast.py:570
 #: instances/mine.py:36 instances/pies.py:71
 #: instances/templates/allinstances.html:5
 #: instances/templates/allinstances.html:6 instances/templates/dashboard.html:9
@@ -973,7 +973,7 @@ msgstr "Ajouter une VM"
 #: computes/templates/computes/round.html:47
 #: computes/templates/overview.html:50 computes/templates/overview.html:51
 #: computes/templates/overview.html:52 instances/export.py:70
-#: instances/forecast.py:528 instances/rules.py:202
+#: instances/forecast.py:541 instances/rules.py:202
 #: instances/snapshot_schedule.py:147 instances/templates/allinstances.html:104
 #: instances/templates/allinstances_index_nongrouped.html:9
 #: instances/templates/create_steps.html:6
@@ -2271,8 +2271,8 @@ msgstr "vCPU"
 #: computes/templates/computes/what_if.html:12
 #: computes/templates/overview.html:90 computes/templates/overview.html:178
 #: instances/dashboard.py:128 instances/drift.py:10 instances/fixes.py:52
-#: instances/fixes.py:69 instances/fixes.py:87 instances/forecast.py:35
-#: instances/forecast.py:312 instances/mine.py:37 instances/rules.py:210
+#: instances/fixes.py:69 instances/fixes.py:87 instances/forecast.py:36
+#: instances/forecast.py:319 instances/mine.py:37 instances/rules.py:210
 #: instances/templates/allinstances_index_grouped.html:19
 #: instances/templates/allinstances_index_nongrouped.html:16
 #: instances/templates/choose_host.html:48
@@ -2377,9 +2377,9 @@ msgstr ""
 "virtuelles ajoutés plus tard."
 
 #: admin/templates/admin/group_form.html:79 appsettings/views.py:86
-#: computes/templates/computes/form.html:46 instances/forecast.py:497
-#: instances/forecast.py:549 instances/forecast.py:611
-#: instances/forecast.py:631 instances/heatmap.py:74 instances/levels.py:173
+#: computes/templates/computes/form.html:46 instances/forecast.py:510
+#: instances/forecast.py:562 instances/forecast.py:624
+#: instances/forecast.py:644 instances/heatmap.py:74 instances/levels.py:173
 #: instances/levels.py:189 instances/levels.py:203 instances/levels.py:204
 #: instances/pies.py:128 instances/templates/instances/usage_report.html:8
 #: instances/templates/instances/usage_report.html:27
@@ -4551,7 +4551,7 @@ msgstr "Cible de sauvegarde"
 #: interfaces/templates/create_iface_block.html:94
 #: interfaces/templates/create_iface_block.html:117
 #: interfaces/templates/interface.html:114
-#: operations/templates/notify/target.html:41 templates/forecast_growth.html:1
+#: operations/templates/notify/target.html:41
 #: templates/redundancy_choice.html:3 templates/setup_choice.html:3
 #: vmbackups/forms.py:78
 msgid "None"
@@ -5706,7 +5706,7 @@ msgstr "FQDN/IP"
 #: computes/templates/computes/list.html:22
 #: computes/templates/computes/summary.html:10 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206 instances/rules.py:203
+#: instances/forecast.py:541 instances/levels.py:206 instances/rules.py:203
 #: instances/templates/choose_host.html:10
 #: instances/templates/dashboard.html:54
 #: instances/templates/instances/overview_tab.html:53
@@ -5931,12 +5931,12 @@ msgstr ""
 "Il a reçu l’adresse par DHCP : donnez-lui une adresse fixe, sinon elle peut "
 "changer."
 
-#: computes/inventory.py:103 instances/forecast.py:556
+#: computes/inventory.py:103 instances/forecast.py:569
 msgid "Physical"
 msgstr "Physique"
 
 #: computes/inventory.py:103 computes/inventory.py:192
-#: instances/forecast.py:557
+#: instances/forecast.py:570
 msgid "Logical"
 msgstr "Logique"
 
@@ -7464,7 +7464,7 @@ msgstr "Supprimer la règle %(name)s ? Ses VM restent où elles sont."
 #: computes/templates/computes/cover.html:6
 #: computes/templates/computes/pool.html:29
 #: computes/templates/computes/pool_share.html:10 instances/export.py:70
-#: instances/forecast.py:619 instances/templates/create_steps.html:2
+#: instances/forecast.py:632 instances/templates/create_steps.html:2
 #: instances/templates/instances/more_heads.html:3
 #: instances/templates/instances/overview_tab.html:54
 #: instances/templates/instances/settings_tab.html:550
@@ -7675,7 +7675,7 @@ msgid "Uncheck a VM to keep it on its current host."
 msgstr "Décochez une VM pour la laisser sur son hôte actuel."
 
 #: computes/templates/computes/balance.html:62
-#: computes/templates/computes/what_if.html:11 instances/forecast.py:660
+#: computes/templates/computes/what_if.html:11 instances/forecast.py:673
 #: instances/templates/instances/snapshots_tab.html:19
 #: templates/forecast.html:12 templates/forecast.html:16
 #: templates/forecast.html:27 templates/forecast.html:30
@@ -8413,7 +8413,7 @@ msgstr "CPU logiques"
 #: computes/templates/computes/host_nav.html:15
 #: computes/templates/computes/host_nav.html:16
 #: computes/templates/computes/pool.html:34 computes/templates/overview.html:98
-#: computes/templates/overview.html:101 instances/forecast.py:35
+#: computes/templates/overview.html:101 instances/forecast.py:36
 #: instances/templates/instance.html:109 instances/templates/instance.html:120
 #: instances/templates/instances/clone_tab.html:109
 #: instances/templates/instances/migrate_plan.html:43
@@ -8886,7 +8886,7 @@ msgstr "Place dans l’inventaire"
 
 #: computes/templates/computes/form.html:44 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206 instances/rules.py:204
+#: instances/forecast.py:541 instances/levels.py:206 instances/rules.py:204
 #: instances/templates/instances/usage_report.html:22
 #: instances/usage_report.py:329 instances/views/__init__.py:215
 #: instances/workspace.py:172 instances/workspace.py:244
@@ -8898,7 +8898,7 @@ msgstr "Organisation"
 
 #: computes/templates/computes/form.html:47 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206
+#: instances/forecast.py:541 instances/levels.py:206
 #: instances/usage_report.py:329 instances/views/__init__.py:215
 #: instances/workspace.py:173 instances/workspace.py:526
 #: templates/placement.html:3 templates/placement.html:7
@@ -9228,7 +9228,7 @@ msgstr "Sections de l’hôte"
 #: computes/templates/computes/host_nav.html:7
 #: computes/templates/computes/host_nav.html:8
 #: computes/templates/computes/list.html:122 computes/templates/overview.html:9
-#: instances/forecast.py:36 instances/templates/dashboard.html:21
+#: instances/forecast.py:37 instances/templates/dashboard.html:21
 #: instances/templates/instance.html:95
 #: instances/templates/instances/overview.html:2
 #: instances/templates/vm_busy.html:29 templates/fleet_context.html:4
@@ -9353,7 +9353,7 @@ msgstr "sur %(memory)s"
 #: computes/templates/computes/list.html:94
 #: computes/templates/computes/summary.html:22
 #: computes/templates/computes/summary.html:34 instances/dashboard.py:126
-#: instances/forecast.py:312
+#: instances/forecast.py:319
 #: instances/templates/allinstances_index_grouped.html:18
 #: instances/templates/allinstances_index_nongrouped.html:15
 #: instances/templates/instance_name_cell.html:11
@@ -9969,7 +9969,7 @@ msgstr[1] ""
 "La date où il sera plein est donnée après une semaine ; observé depuis "
 "%(counter)s jours."
 
-#: computes/templates/computes/pool.html:19 instances/forecast.py:35
+#: computes/templates/computes/pool.html:19 instances/forecast.py:36
 #: instances/usage_report.py:330
 msgid "Processors"
 msgstr "Processeurs"
@@ -10844,8 +10844,8 @@ msgstr ""
 "Pas de contrôle de l'alimentation : si l'hôte est perdu, vous démarrez vous-"
 "même ses VM ailleurs"
 
-#: computes/templates/computes/redundancy_mode.html:3 instances/forecast.py:606
-#: instances/forecast.py:611 instances/forecast.py:650 instances/pies.py:136
+#: computes/templates/computes/redundancy_mode.html:3 instances/forecast.py:619
+#: instances/forecast.py:624 instances/forecast.py:663 instances/pies.py:136
 msgid "No group"
 msgstr "Aucun groupe"
 
@@ -12556,7 +12556,7 @@ msgid_plural "%(count)d CPUs"
 msgstr[0] "%(count)d CPU"
 msgstr[1] "%(count)d CPU"
 
-#: instances/dashboard.py:130 instances/forecast.py:314
+#: instances/dashboard.py:130 instances/forecast.py:321
 #: instances/templates/allinstances_index_grouped.html:20
 #: instances/templates/allinstances_index_nongrouped.html:17
 #: instances/templates/dashboard.html:127
@@ -13166,7 +13166,7 @@ msgstr ""
 "La VM utilise la nouvelle configuration après avoir été arrêtée puis "
 "redémarrée."
 
-#: instances/forecast.py:35 instances/forecast.py:313 instances/own_vm.py:99
+#: instances/forecast.py:36 instances/forecast.py:320 instances/own_vm.py:99
 #: instances/templates/instance.html:124
 #: instances/templates/instances/clone_tab.html:87
 #: instances/templates/instances/migrate_plan.html:30
@@ -13181,66 +13181,66 @@ msgstr ""
 msgid "Network"
 msgstr "Réseau"
 
-#: instances/forecast.py:313
+#: instances/forecast.py:320
 msgid "Space its disks take"
 msgstr "Espace pris par ses disques"
 
-#: instances/forecast.py:314 instances/templates/instances/heatmap.html:14
+#: instances/forecast.py:321 instances/templates/instances/heatmap.html:14
 msgid "Disk response"
 msgstr "Réponse du disque"
 
-#: instances/forecast.py:548
+#: instances/forecast.py:561
 msgid "Everything"
 msgstr "Tout"
 
-#: instances/forecast.py:556
+#: instances/forecast.py:569
 msgid "Hosts and storage"
 msgstr "Hôtes et stockage"
 
-#: instances/forecast.py:660
+#: instances/forecast.py:673
 msgid "on its last day"
 msgstr "son dernier jour"
 
-#: instances/forecast.py:662 instances/templates/instances/info_tab.html:29
+#: instances/forecast.py:675 instances/templates/instances/info_tab.html:29
 #: templates/forecast.html:39 templates/forecast.html:43
 #: templates/forecast.html:62 templates/forecast.html:65
 #: templates/forecast_logical.html:29 templates/forecast_logical.html:34
 msgid "Used"
 msgstr "Utilisé"
 
-#: instances/forecast.py:662
+#: instances/forecast.py:675
 msgid "of what it was given"
 msgstr "de ce qui lui est attribué"
 
-#: instances/forecast.py:665
+#: instances/forecast.py:678
 msgid "Given"
 msgstr "Attribué"
 
-#: instances/forecast.py:666
+#: instances/forecast.py:679
 #, python-format
 msgid "%(percent)s%% of its host"
 msgstr "%(percent)s%% de son hôte"
 
-#: instances/forecast.py:667 templates/forecast.html:51
+#: instances/forecast.py:680 templates/forecast.html:51
 #: templates/forecast.html:52
 msgid "Mean"
 msgstr "Moyenne"
 
-#: instances/forecast.py:667
+#: instances/forecast.py:680
 msgid "of all days shown"
 msgstr "de tous les jours affichés"
 
-#: instances/forecast.py:671 templates/forecast.html:18
+#: instances/forecast.py:684 templates/forecast.html:18
 msgid "Busiest hour"
 msgstr "Heure la plus chargée"
 
-#: instances/forecast.py:673 templates/forecast.html:62
+#: instances/forecast.py:686 templates/forecast.html:62
 #: templates/forecast.html:66 templates/forecast_logical.html:30
 #: templates/forecast_logical.html:31 templates/forecast_logical.html:36
 msgid "Highest"
 msgstr "Maximum"
 
-#: instances/forecast.py:673
+#: instances/forecast.py:686
 msgid "of the last 7 days"
 msgstr "des 7 derniers jours"
 
@@ -13415,7 +13415,7 @@ msgstr "Mode de cache du disque"
 #: instances/templates/instances/new_vm.html:19
 #: instances/templates/instances/wastebasket.html:11
 #: instances/templates/instances/wastebasket.html:15
-#: templates/forecast_chart.html:4 vmbackups/templates/vmbackups/files.html:23
+#: templates/forecast_chart.html:5 vmbackups/templates/vmbackups/files.html:23
 #: vmbackups/templates/vmbackups/index.html:156
 #: vmbackups/templates/vmbackups/index.html:169
 #: vmbackups/templates/vmbackups/vm_backups.html:11
@@ -29152,19 +29152,6 @@ msgstr "sur %(size)s"
 msgid "Growth a week"
 msgstr "Croissance par semaine"
 
-#: templates/forecast.html:15 templates/forecast_logical.html:17
-#: templates/forecast_pool.html:12
-msgid "as the line through the days"
-msgstr "selon la droite tracée par les jours"
-
-#: templates/forecast.html:15 templates/forecast_logical.html:17
-#: templates/forecast_pool.html:12 templates/forecast_vm.html:15
-#, python-format
-msgid "Collecting: %(counter)s of %(least)s days"
-msgid_plural "Collecting: %(counter)s of %(least)s days"
-msgstr[0] "Collecte : %(counter)s jour sur %(least)s"
-msgstr[1] "Collecte : %(counter)s jours sur %(least)s"
-
 #: templates/forecast.html:16 templates/forecast.html:27
 #: templates/forecast.html:33 templates/forecast.html:39
 #: templates/forecast.html:45 templates/forecast.html:51
@@ -29173,8 +29160,9 @@ msgid "Full"
 msgstr "Plein"
 
 #: templates/forecast.html:16 templates/forecast.html:27
-#: templates/forecast_logical.html:30 templates/forecast_logical.html:38
-#: templates/forecast_vms.html:7 templates/forecast_vms.html:13
+#: templates/forecast.html:33 templates/forecast_logical.html:30
+#: templates/forecast_logical.html:38 templates/forecast_vms.html:7
+#: templates/forecast_vms.html:13
 #, python-format
 msgid "At %(full)s%%"
 msgstr "À %(full)s%%"
@@ -29328,37 +29316,56 @@ msgstr ""
 "La prévision est une droite tracée par la moyenne de chaque jour. Elle ignore"
 " ce que vous prévoyez, comme de nouvelles VM ou un nouveau disque."
 
-#: templates/forecast_chart.html:4
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
 msgid "Mean of a day"
 msgstr "Moyenne d’un jour"
 
-#: templates/forecast_chart.html:4 templates/forecast_chart.html:7
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
 msgid "Expected"
 msgstr "Attendu"
 
-#: templates/forecast_chart.html:4 templates/forecast_chart.html:7
-msgid "19 of 20 days"
-msgstr "19 jours sur 20"
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
+msgid "Usual range"
+msgstr "Plage habituelle"
 
-#: templates/forecast_chart.html:4
+#: templates/forecast_chart.html:5
+msgid "Today"
+msgstr "Aujourd’hui"
+
+#: templates/forecast_chart.html:5
 #, python-format
 msgid "%(full)s%% limit"
 msgstr "Limite de %(full)s%%"
 
-#: templates/forecast_chart.html:6
+#: templates/forecast_chart.html:7
 #, python-format
 msgid "The expected line is drawn once there are readings of %(least)s days."
 msgstr ""
 "La droite attendue apparaît dès qu’il y a des lectures de %(least)s jours."
 
-#: templates/forecast_chart.html:7
-msgid "Most likely"
-msgstr "Le plus probable"
+#: templates/forecast_chart.html:9
+#, python-format
+msgid "From %(counter)s day of readings."
+msgid_plural "From %(counter)s days of readings."
+msgstr[0] "D’après %(counter)s jour de mesures."
+msgstr[1] "D’après %(counter)s jours de mesures."
+
+#: templates/forecast_chart.html:9
+msgid "The more there are, the further ahead it looks."
+msgstr "Plus il y en a, plus la prévision va loin."
+
+#: templates/forecast_growth.html:1
+msgid "Steady"
+msgstr "Stable"
 
 #: templates/forecast_growth.html:1
 #, python-format
 msgid "%(points)s points"
 msgstr "%(points)s points"
+
+#: templates/forecast_growth.html:1
+msgid "Less"
+msgstr "Moins"
 
 #: templates/forecast_left.html:1 templates/forecast_vms.html:13
 #, python-format
@@ -29422,6 +29429,21 @@ msgid ""
 msgstr ""
 "%(shown)s sur %(all)s sont affichés. Descendez à un cluster ou à un hôte pour"
 " les autres."
+
+#: templates/forecast_since.html:1 templates/forecast_vm.html:15
+#, python-format
+msgid "Collecting: %(counter)s of %(least)s days"
+msgid_plural "Collecting: %(counter)s of %(least)s days"
+msgstr[0] "Collecte : %(counter)s jour sur %(least)s"
+msgstr[1] "Collecte : %(counter)s jours sur %(least)s"
+
+#: templates/forecast_since.html:1
+msgid "no clear trend"
+msgstr "pas de tendance nette"
+
+#: templates/forecast_since.html:1
+msgid "as the line through the days"
+msgstr "selon la droite tracée par les jours"
 
 #: templates/forecast_top.html:4
 msgid "History the forecast is made from"

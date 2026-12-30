@@ -4,7 +4,7 @@ All of it is what the monitor kept (monitoring, usage, traffic); no host is aske
 import re
 from collections import Counter
 from datetime import date, datetime, time, timedelta
-from math import sqrt
+from math import exp, sqrt
 from urllib.parse import urlencode
 
 from django.db.models import Avg, Count, F, Max, OuterRef, Subquery, Sum
@@ -30,7 +30,8 @@ RANGES = (30, 90, 365)
 LEAST = 7  # days something is watched before it has one
 SOON = 30  # days left that need attention
 FULL = 90  # percent of its CPU or memory in use: a host is full, before its last tenth
-FAR = 3 * 365  # days; a line of some weeks says nothing about later
+FAR = 3 * 365  # days; a line of some weeks says nothing about later, nor one of some days about more than ten times as many
+AHEAD = 3  # times as many days as there are readings of: so far a value is told
 TOP = 10
 RESOURCES = {"processors": gettext_lazy("Processors"), "memory": gettext_lazy("Memory"), "storage": gettext_lazy("Storage"), "network": gettext_lazy("Network")}
 LOGICAL = {"vms": gettext_lazy("Overview"), **{f"vm-{slug}": title for slug, title in RESOURCES.items()}}
@@ -50,20 +51,26 @@ class Line:
         self.slope = sum((x - self.middle) * (y - mean) for x, y in points) / self.spread
         self.mean, self.count = mean, count
         self.off = sqrt(sum((y - self.at(x)) ** 2 for x, y in points) / max(1, count - 2))
+        self.watched = points[-1][0] - points[0][0] + 1
+        # days follow each other: some that go up and down by themselves make a slope too. One that is not three times as large as it may be off by is none
+        self.steady = abs(self.slope) <= max(3 * self.off / sqrt(self.spread), 1e-9)
+        if self.steady:
+            self.slope = 0
+            self.off = sqrt(sum((y - mean) ** 2 for _x, y in points) / max(1, count - 1))
 
     def at(self, x):
         return self.mean + self.slope * (x - self.middle)
 
     def give(self, x):
         """How far a day may well be from the line: 19 of 20 days are nearer."""
-        return 2 * self.off * sqrt(1 + 1 / self.count + (x - self.middle) ** 2 / self.spread)
+        return 2 * self.off * sqrt(1 + 1 / self.count + (0 if self.steady else (x - self.middle) ** 2 / self.spread))
 
     def reaches(self, limit, start, least):
         """Days from start until the line is at limit; None when it grows by less than least a day, or that is out of sight."""
-        if self.slope < least:
+        if self.steady or self.slope < least:
             return None
         left = max(0, int(self.middle + (limit - self.mean) / self.slope - start))
-        return left if left <= FAR else None
+        return left if left <= min(FAR, 10 * self.watched) else None
 
 
 def line(points):
@@ -379,13 +386,13 @@ def _month(day):
 
 
 def look(points, limit, least, ceiling=None, digits=1):
-    """What the points lead to: {watched, known, now, mean, growth (a week), left, full, soonest, ahead: what is expected in 30, 90 and 180 days, and
-    the chart's lines}. limit: when it counts as full; least: growth a day that is none; ceiling: more is not possible."""
+    """What the points lead to: {watched, known, now, mean, growth (a week), steady (no clear trend), left, full, soonest, ahead: what is expected in 30, 90 and 180
+    days, as far as the readings allow, reach: how many days the chart looks ahead, and the chart's lines}. limit: when it counts as full; least: growth a day that is none; ceiling: more is not possible."""
     today = timezone.localdate()
     way = line(points)
     found = {"watched": len(points), "known": way is not None, "now": points[-1][1] if points else None,
              "mean": sum(value for _day, value in points) / len(points) if points else None,
-             "growth": way and way.slope * 7, "left": None, "full": None, "soonest": None, "ahead": [], "limit": limit}
+             "growth": way and way.slope * 7, "steady": bool(way and way.steady), "days": way.watched if way else len(points), "reach": 0, "left": None, "full": None, "soonest": None, "ahead": [], "limit": limit}
     chart = {"past": [[_month(day), round(value, digits)] for day, value in points], "ahead": [], "low": [], "high": []}
     if way:
         def held(value):
@@ -397,12 +404,18 @@ def look(points, limit, least, ceiling=None, digits=1):
             found["full"] = today + timedelta(days=found["left"]) if found["left"] is not None else None
             # the first day it may well be there
             found["soonest"] = next((date.fromordinal(day) for day in range(start, start + 366, 3) if way.at(day) + way.give(day) >= limit), None)
-        ahead = max(30, min(180, 3 * (points[-1][0] - points[0][0])))
-        for day in sorted({*range(start, start + ahead, max(1, ahead // 40)), start + ahead}):
-            chart["ahead"].append([_month(day), round(held(way.at(day)), digits)])
-            chart["low"].append([_month(day), round(held(way.at(day) - way.give(day)), digits)])
-            chart["high"].append([_month(day), round(held(way.at(day) + way.give(day)), digits)])
+        found["reach"] = ahead = min(180, max(LEAST, way.watched))
+        last = points[-1][1]
+        for day in sorted({*range(start, start + ahead, max(1, ahead // 60)), start + ahead}):
+            # from where it is today over to the line, and as wide as the days are apart only after some of them
+            part = 1 - exp(-5 * (day - start) / ahead)
+            middle, give = last + (way.at(day) - last) * part, way.give(day) * part
+            chart["ahead"].append([_month(day), round(held(middle), digits)])
+            chart["low"].append([_month(day), round(held(middle - give), digits)])
+            chart["high"].append([_month(day), round(held(middle + give), digits)])
         for days in (30, 90, 180):
+            if days > AHEAD * way.watched:
+                break
             day = today.toordinal() + days
             found["ahead"].append({"days": days, "value": held(way.at(day)), "low": held(way.at(day) - way.give(day)), "high": held(way.at(day) + way.give(day)),
                                    "over": limit is not None and way.at(day) >= limit})

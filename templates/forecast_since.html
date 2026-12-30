@@ -1,0 +1,1 @@
+{% load i18n %}{% if not seen.known %}{% blocktrans count counter=seen.watched with least=least %}Collecting: {{ counter }} of {{ least }} days{% plural %}Collecting: {{ counter }} of {{ least }} days{% endblocktrans %}{% elif seen.steady %}{% trans "no clear trend" %}{% else %}{% trans "as the line through the days" %}{% endif %}

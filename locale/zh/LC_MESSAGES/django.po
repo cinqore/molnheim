@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Molnheim\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 16:48+0000\n"
+"POT-Creation-Date: 2026-12-30 18:02+0000\n"
 "PO-Revision-Date: \n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -497,7 +497,7 @@ msgstr "编辑模板"
 #: computes/templates/computes/redundancy_does.html:3
 #: computes/templates/computes/redundancy_edit.html:15
 #: computes/templates/computes/redundancy_vms.html:2
-#: computes/templates/overview.html:76 instances/forecast.py:557
+#: computes/templates/overview.html:76 instances/forecast.py:570
 #: instances/mine.py:36 instances/pies.py:71
 #: instances/templates/allinstances.html:5
 #: instances/templates/allinstances.html:6 instances/templates/dashboard.html:9
@@ -919,7 +919,7 @@ msgstr "添加虚拟机"
 #: computes/templates/computes/round.html:47
 #: computes/templates/overview.html:50 computes/templates/overview.html:51
 #: computes/templates/overview.html:52 instances/export.py:70
-#: instances/forecast.py:528 instances/rules.py:202
+#: instances/forecast.py:541 instances/rules.py:202
 #: instances/snapshot_schedule.py:147 instances/templates/allinstances.html:104
 #: instances/templates/allinstances_index_nongrouped.html:9
 #: instances/templates/create_steps.html:6
@@ -2145,8 +2145,8 @@ msgstr "vCPU"
 #: computes/templates/computes/what_if.html:12
 #: computes/templates/overview.html:90 computes/templates/overview.html:178
 #: instances/dashboard.py:128 instances/drift.py:10 instances/fixes.py:52
-#: instances/fixes.py:69 instances/fixes.py:87 instances/forecast.py:35
-#: instances/forecast.py:312 instances/mine.py:37 instances/rules.py:210
+#: instances/fixes.py:69 instances/fixes.py:87 instances/forecast.py:36
+#: instances/forecast.py:319 instances/mine.py:37 instances/rules.py:210
 #: instances/templates/allinstances_index_grouped.html:19
 #: instances/templates/allinstances_index_nongrouped.html:16
 #: instances/templates/choose_host.html:48
@@ -2248,9 +2248,9 @@ msgid ""
 msgstr "所选项包括其中的所有内容，也包括以后添加的组和虚拟机。"
 
 #: admin/templates/admin/group_form.html:79 appsettings/views.py:86
-#: computes/templates/computes/form.html:46 instances/forecast.py:497
-#: instances/forecast.py:549 instances/forecast.py:611
-#: instances/forecast.py:631 instances/heatmap.py:74 instances/levels.py:173
+#: computes/templates/computes/form.html:46 instances/forecast.py:510
+#: instances/forecast.py:562 instances/forecast.py:624
+#: instances/forecast.py:644 instances/heatmap.py:74 instances/levels.py:173
 #: instances/levels.py:189 instances/levels.py:203 instances/levels.py:204
 #: instances/pies.py:128 instances/templates/instances/usage_report.html:8
 #: instances/templates/instances/usage_report.html:27
@@ -4261,7 +4261,7 @@ msgstr "备份目标"
 #: interfaces/templates/create_iface_block.html:94
 #: interfaces/templates/create_iface_block.html:117
 #: interfaces/templates/interface.html:114
-#: operations/templates/notify/target.html:41 templates/forecast_growth.html:1
+#: operations/templates/notify/target.html:41
 #: templates/redundancy_choice.html:3 templates/setup_choice.html:3
 #: vmbackups/forms.py:78
 msgid "None"
@@ -5341,7 +5341,7 @@ msgstr "FQDN/IP"
 #: computes/templates/computes/list.html:22
 #: computes/templates/computes/summary.html:10 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206 instances/rules.py:203
+#: instances/forecast.py:541 instances/levels.py:206 instances/rules.py:203
 #: instances/templates/choose_host.html:10
 #: instances/templates/dashboard.html:54
 #: instances/templates/instances/overview_tab.html:53
@@ -5548,12 +5548,12 @@ msgstr "主机的 BMC 地址是 %(address)s。请填写其密码：BMC 不会给
 msgid "It got the address by DHCP: give it a fixed one, or it may change."
 msgstr "该地址来自 DHCP：请为其设置固定地址，否则可能会改变。"
 
-#: computes/inventory.py:103 instances/forecast.py:556
+#: computes/inventory.py:103 instances/forecast.py:569
 msgid "Physical"
 msgstr "物理"
 
 #: computes/inventory.py:103 computes/inventory.py:192
-#: instances/forecast.py:557
+#: instances/forecast.py:570
 msgid "Logical"
 msgstr "逻辑"
 
@@ -6914,7 +6914,7 @@ msgstr "删除规则 %(name)s？其虚拟机留在原处。"
 #: computes/templates/computes/cover.html:6
 #: computes/templates/computes/pool.html:29
 #: computes/templates/computes/pool_share.html:10 instances/export.py:70
-#: instances/forecast.py:619 instances/templates/create_steps.html:2
+#: instances/forecast.py:632 instances/templates/create_steps.html:2
 #: instances/templates/instances/more_heads.html:3
 #: instances/templates/instances/overview_tab.html:54
 #: instances/templates/instances/settings_tab.html:550
@@ -7120,7 +7120,7 @@ msgid "Uncheck a VM to keep it on its current host."
 msgstr "取消勾选虚拟机可将其保留在当前主机上。"
 
 #: computes/templates/computes/balance.html:62
-#: computes/templates/computes/what_if.html:11 instances/forecast.py:660
+#: computes/templates/computes/what_if.html:11 instances/forecast.py:673
 #: instances/templates/instances/snapshots_tab.html:19
 #: templates/forecast.html:12 templates/forecast.html:16
 #: templates/forecast.html:27 templates/forecast.html:30
@@ -7811,7 +7811,7 @@ msgstr "逻辑 CPU"
 #: computes/templates/computes/host_nav.html:15
 #: computes/templates/computes/host_nav.html:16
 #: computes/templates/computes/pool.html:34 computes/templates/overview.html:98
-#: computes/templates/overview.html:101 instances/forecast.py:35
+#: computes/templates/overview.html:101 instances/forecast.py:36
 #: instances/templates/instance.html:109 instances/templates/instance.html:120
 #: instances/templates/instances/clone_tab.html:109
 #: instances/templates/instances/migrate_plan.html:43
@@ -8236,7 +8236,7 @@ msgstr "清单中的位置"
 
 #: computes/templates/computes/form.html:44 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206 instances/rules.py:204
+#: instances/forecast.py:541 instances/levels.py:206 instances/rules.py:204
 #: instances/templates/instances/usage_report.html:22
 #: instances/usage_report.py:329 instances/views/__init__.py:215
 #: instances/workspace.py:172 instances/workspace.py:244
@@ -8248,7 +8248,7 @@ msgstr "组织"
 
 #: computes/templates/computes/form.html:47 computes/views.py:220
 #: computes/views.py:238 instances/export.py:70 instances/export.py:107
-#: instances/forecast.py:528 instances/levels.py:206
+#: instances/forecast.py:541 instances/levels.py:206
 #: instances/usage_report.py:329 instances/views/__init__.py:215
 #: instances/workspace.py:173 instances/workspace.py:526
 #: templates/placement.html:3 templates/placement.html:7
@@ -8564,7 +8564,7 @@ msgstr "主机栏目"
 #: computes/templates/computes/host_nav.html:7
 #: computes/templates/computes/host_nav.html:8
 #: computes/templates/computes/list.html:122 computes/templates/overview.html:9
-#: instances/forecast.py:36 instances/templates/dashboard.html:21
+#: instances/forecast.py:37 instances/templates/dashboard.html:21
 #: instances/templates/instance.html:95
 #: instances/templates/instances/overview.html:2
 #: instances/templates/vm_busy.html:29 templates/fleet_context.html:4
@@ -8687,7 +8687,7 @@ msgstr "共 %(memory)s"
 #: computes/templates/computes/list.html:94
 #: computes/templates/computes/summary.html:22
 #: computes/templates/computes/summary.html:34 instances/dashboard.py:126
-#: instances/forecast.py:312
+#: instances/forecast.py:319
 #: instances/templates/allinstances_index_grouped.html:18
 #: instances/templates/allinstances_index_nongrouped.html:15
 #: instances/templates/instance_name_cell.html:11
@@ -9253,7 +9253,7 @@ msgid_plural ""
 "When it is full is told after a week; watched for %(counter)s days."
 msgstr[0] "一周后会显示何时用满；已观察 %(counter)s 天。"
 
-#: computes/templates/computes/pool.html:19 instances/forecast.py:35
+#: computes/templates/computes/pool.html:19 instances/forecast.py:36
 #: instances/usage_report.py:330
 msgid "Processors"
 msgstr "处理器"
@@ -10050,8 +10050,8 @@ msgstr "保留 %(kept)s"
 msgid "No power control: if it is lost, you start its VMs elsewhere yourself"
 msgstr "无电源控制：如果主机丢失，您需自行在其他主机上启动其虚拟机"
 
-#: computes/templates/computes/redundancy_mode.html:3 instances/forecast.py:606
-#: instances/forecast.py:611 instances/forecast.py:650 instances/pies.py:136
+#: computes/templates/computes/redundancy_mode.html:3 instances/forecast.py:619
+#: instances/forecast.py:624 instances/forecast.py:663 instances/pies.py:136
 msgid "No group"
 msgstr "无分组"
 
@@ -11630,7 +11630,7 @@ msgid "%(count)d CPU"
 msgid_plural "%(count)d CPUs"
 msgstr[0] "%(count)d 个 CPU"
 
-#: instances/dashboard.py:130 instances/forecast.py:314
+#: instances/dashboard.py:130 instances/forecast.py:321
 #: instances/templates/allinstances_index_grouped.html:20
 #: instances/templates/allinstances_index_nongrouped.html:17
 #: instances/templates/dashboard.html:127
@@ -12168,7 +12168,7 @@ msgstr[0] "已修复 %(count)s 项设置。"
 msgid "The VM uses it after it is shut down and started again."
 msgstr "虚拟机关闭并重新启动后才会使用新配置。"
 
-#: instances/forecast.py:35 instances/forecast.py:313 instances/own_vm.py:99
+#: instances/forecast.py:36 instances/forecast.py:320 instances/own_vm.py:99
 #: instances/templates/instance.html:124
 #: instances/templates/instances/clone_tab.html:87
 #: instances/templates/instances/migrate_plan.html:30
@@ -12183,66 +12183,66 @@ msgstr "虚拟机关闭并重新启动后才会使用新配置。"
 msgid "Network"
 msgstr "网络"
 
-#: instances/forecast.py:313
+#: instances/forecast.py:320
 msgid "Space its disks take"
 msgstr "其磁盘占用的空间"
 
-#: instances/forecast.py:314 instances/templates/instances/heatmap.html:14
+#: instances/forecast.py:321 instances/templates/instances/heatmap.html:14
 msgid "Disk response"
 msgstr "磁盘响应"
 
-#: instances/forecast.py:548
+#: instances/forecast.py:561
 msgid "Everything"
 msgstr "全部"
 
-#: instances/forecast.py:556
+#: instances/forecast.py:569
 msgid "Hosts and storage"
 msgstr "主机和存储"
 
-#: instances/forecast.py:660
+#: instances/forecast.py:673
 msgid "on its last day"
 msgstr "最近一天"
 
-#: instances/forecast.py:662 instances/templates/instances/info_tab.html:29
+#: instances/forecast.py:675 instances/templates/instances/info_tab.html:29
 #: templates/forecast.html:39 templates/forecast.html:43
 #: templates/forecast.html:62 templates/forecast.html:65
 #: templates/forecast_logical.html:29 templates/forecast_logical.html:34
 msgid "Used"
 msgstr "已用"
 
-#: instances/forecast.py:662
+#: instances/forecast.py:675
 msgid "of what it was given"
 msgstr "占分配量"
 
-#: instances/forecast.py:665
+#: instances/forecast.py:678
 msgid "Given"
 msgstr "已分配"
 
-#: instances/forecast.py:666
+#: instances/forecast.py:679
 #, python-format
 msgid "%(percent)s%% of its host"
 msgstr "占其主机的 %(percent)s%%"
 
-#: instances/forecast.py:667 templates/forecast.html:51
+#: instances/forecast.py:680 templates/forecast.html:51
 #: templates/forecast.html:52
 msgid "Mean"
 msgstr "平均"
 
-#: instances/forecast.py:667
+#: instances/forecast.py:680
 msgid "of all days shown"
 msgstr "所示全部天数"
 
-#: instances/forecast.py:671 templates/forecast.html:18
+#: instances/forecast.py:684 templates/forecast.html:18
 msgid "Busiest hour"
 msgstr "最繁忙的一小时"
 
-#: instances/forecast.py:673 templates/forecast.html:62
+#: instances/forecast.py:686 templates/forecast.html:62
 #: templates/forecast.html:66 templates/forecast_logical.html:30
 #: templates/forecast_logical.html:31 templates/forecast_logical.html:36
 msgid "Highest"
 msgstr "最高"
 
-#: instances/forecast.py:673
+#: instances/forecast.py:686
 msgid "of the last 7 days"
 msgstr "最近 7 天"
 
@@ -12408,7 +12408,7 @@ msgstr "磁盘缓存模式"
 #: instances/templates/instances/new_vm.html:19
 #: instances/templates/instances/wastebasket.html:11
 #: instances/templates/instances/wastebasket.html:15
-#: templates/forecast_chart.html:4 vmbackups/templates/vmbackups/files.html:23
+#: templates/forecast_chart.html:5 vmbackups/templates/vmbackups/files.html:23
 #: vmbackups/templates/vmbackups/index.html:156
 #: vmbackups/templates/vmbackups/index.html:169
 #: vmbackups/templates/vmbackups/vm_backups.html:11
@@ -26921,18 +26921,6 @@ msgstr "共 %(size)s"
 msgid "Growth a week"
 msgstr "每周增长"
 
-#: templates/forecast.html:15 templates/forecast_logical.html:17
-#: templates/forecast_pool.html:12
-msgid "as the line through the days"
-msgstr "按各天的趋势线"
-
-#: templates/forecast.html:15 templates/forecast_logical.html:17
-#: templates/forecast_pool.html:12 templates/forecast_vm.html:15
-#, python-format
-msgid "Collecting: %(counter)s of %(least)s days"
-msgid_plural "Collecting: %(counter)s of %(least)s days"
-msgstr[0] "正在收集：%(counter)s / %(least)s 天"
-
 #: templates/forecast.html:16 templates/forecast.html:27
 #: templates/forecast.html:33 templates/forecast.html:39
 #: templates/forecast.html:45 templates/forecast.html:51
@@ -26941,8 +26929,9 @@ msgid "Full"
 msgstr "写满"
 
 #: templates/forecast.html:16 templates/forecast.html:27
-#: templates/forecast_logical.html:30 templates/forecast_logical.html:38
-#: templates/forecast_vms.html:7 templates/forecast_vms.html:13
+#: templates/forecast.html:33 templates/forecast_logical.html:30
+#: templates/forecast_logical.html:38 templates/forecast_vms.html:7
+#: templates/forecast_vms.html:13
 #, python-format
 msgid "At %(full)s%%"
 msgstr "达到 %(full)s%%"
@@ -27084,36 +27073,54 @@ msgid ""
 "know what you plan, such as new VMs or a new disk."
 msgstr "预测是一条穿过每日平均值的直线。它不了解您的计划，例如新的虚拟机或新磁盘。"
 
-#: templates/forecast_chart.html:4
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
 msgid "Mean of a day"
 msgstr "日平均"
 
-#: templates/forecast_chart.html:4 templates/forecast_chart.html:7
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
 msgid "Expected"
 msgstr "预期"
 
-#: templates/forecast_chart.html:4 templates/forecast_chart.html:7
-msgid "19 of 20 days"
-msgstr "20 天中的 19 天"
+#: templates/forecast_chart.html:4 templates/forecast_chart.html:5
+msgid "Usual range"
+msgstr "通常范围"
 
-#: templates/forecast_chart.html:4
+#: templates/forecast_chart.html:5
+msgid "Today"
+msgstr "今天"
+
+#: templates/forecast_chart.html:5
 #, python-format
 msgid "%(full)s%% limit"
 msgstr "%(full)s%% 上限"
 
-#: templates/forecast_chart.html:6
+#: templates/forecast_chart.html:7
 #, python-format
 msgid "The expected line is drawn once there are readings of %(least)s days."
 msgstr "有 %(least)s 天的读数后才会绘制预期线。"
 
-#: templates/forecast_chart.html:7
-msgid "Most likely"
-msgstr "最可能"
+#: templates/forecast_chart.html:9
+#, python-format
+msgid "From %(counter)s day of readings."
+msgid_plural "From %(counter)s days of readings."
+msgstr[0] "基于 %(counter)s 天的读数。"
+
+#: templates/forecast_chart.html:9
+msgid "The more there are, the further ahead it looks."
+msgstr "读数越多，预测得越远。"
+
+#: templates/forecast_growth.html:1
+msgid "Steady"
+msgstr "平稳"
 
 #: templates/forecast_growth.html:1
 #, python-format
 msgid "%(points)s points"
 msgstr "%(points)s 个百分点"
+
+#: templates/forecast_growth.html:1
+msgid "Less"
+msgstr "减少"
 
 #: templates/forecast_left.html:1 templates/forecast_vms.html:13
 #, python-format
@@ -27170,6 +27177,20 @@ msgid ""
 "%(shown)s of %(all)s are shown. Go down to a cluster or a host for the "
 "others."
 msgstr "显示 %(all)s 项中的 %(shown)s 项。要查看其他项，请进入某个集群或主机。"
+
+#: templates/forecast_since.html:1 templates/forecast_vm.html:15
+#, python-format
+msgid "Collecting: %(counter)s of %(least)s days"
+msgid_plural "Collecting: %(counter)s of %(least)s days"
+msgstr[0] "正在收集：%(counter)s / %(least)s 天"
+
+#: templates/forecast_since.html:1
+msgid "no clear trend"
+msgstr "没有明显趋势"
+
+#: templates/forecast_since.html:1
+msgid "as the line through the days"
+msgstr "按各天的趋势线"
 
 #: templates/forecast_top.html:4
 msgid "History the forecast is made from"
