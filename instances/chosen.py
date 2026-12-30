@@ -1,10 +1,12 @@
 """Which VMs a backup schedule or a snapshot schedule is for: single ones, or, as they are at each moment, those of VM groups of the
 inventory, with a tag, or on a host. Both have the same fields for it: instances, vm_groups, tag and compute."""
 import json
+from collections import Counter
 
 from django import forms
 from django.db.models import Q
 from django.http import JsonResponse
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.cache import never_cache
@@ -12,6 +14,7 @@ from django.views.decorators.http import require_GET
 
 from accounts.rights import in_vm_group
 from admin.decorators import superuser_only
+from computes import inventory
 from computes.models import Cluster, Compute, Tag
 
 from .models import Instance
@@ -100,14 +103,18 @@ def rename(cluster, old, new):
 
 def group_choices(cluster=None):
     """[(value of a form, "cluster · path")] of the VM groups there are; of one cluster without its name."""
-    rows, vms = [], {}
+    rows, vms, places = [], {}, {}
     for host, path in Instance.objects.exclude(vm_group="").filter(is_template=False).values_list("compute", "vm_group").distinct():
         vms.setdefault(host, set()).add(path)
-    hosts = list(Compute.objects.prefetch_related("tags"))
-    for one in [cluster] if cluster else Cluster.objects.order_by("customer", "datacenter", "name"):
-        paths = set(one.vm_groups) | {path for host in hosts if one.contains(host) for path in vms.get(host.pk, ())}
+    for host in Compute.objects.prefetch_related("tags"):
+        places.setdefault((host.customer, host.site_name, host.cluster), set()).update(vms.get(host.pk, ()))
+    clusters = [cluster] if cluster else list(Cluster.objects.order_by("customer", "datacenter", "name"))
+    named = Counter(one.name for one in clusters)
+    for one in clusters:
+        paths = one.vm_groups + list(places.get((one.customer, one.datacenter, one.name), ()))
+        paths = set(paths)
         paths |= {" / ".join(path.split(" / ")[:upto]) for path in paths for upto in range(1, path.count(" / ") + 1)}
-        rows += [(json.dumps([one.pk, path]), path if cluster else f"{one.name} · {path}") for path in sorted(paths, key=str.casefold)]
+        rows += [(json.dumps([one.pk, path]), path if cluster else f"{one.name if named[one.name] == 1 else one} · {path}") for path in sorted(paths, key=str.casefold)]
     return rows
 
 
@@ -165,6 +172,41 @@ def preview(request):
         text = ngettext("%(count)s VM now: %(names)s", "%(count)s VMs now: %(names)s", len(vms)) % {"count": len(vms), "names": named_few([name for _pk, name in vms])} if vms else _("No VM now.")
     model = {"backup": BackupPolicy, "snapshot": SnapshotPolicy}.get(request.GET.get("kind"))
     return JsonResponse({"text": text, "twice": twice(model, [pk for pk, _name in vms], key(request.GET.get("policy", "")), "".join(request.GET.getlist("weekdays"))) if model and vms else []})
+
+
+class _FewVMs:
+    """A list to choose VMs from: of a large inventory it has those chosen alone, and the panel looks for others as a name is typed (searchable_select.js)."""
+
+    def optgroups(self, name, value, attrs=None):
+        if inventory.many() and hasattr(self.choices, "queryset"):
+            self.choices = [(vm.pk, self.choices.field.label_from_instance(vm)) for vm in self.choices.queryset.filter(pk__in=[one for one in value if str(one).isdecimal()])]
+            if not self.allow_multiple_selected:
+                self.choices.insert(0, ("", "---------"))
+        return super().optgroups(name, value, attrs)
+
+    def build_attrs(self, base_attrs, extra_attrs=None):
+        attrs = super().build_attrs(base_attrs, extra_attrs)
+        if inventory.many():
+            attrs["data-remote"] = reverse("instances:vm_names")
+        return attrs
+
+
+class VMsWidget(_FewVMs, forms.SelectMultiple):
+    pass
+
+
+class VMWidget(_FewVMs, forms.Select):
+    pass
+
+
+@superuser_only
+@never_cache
+@require_GET
+def names(request):
+    """What the lists above find: the VMs whose name or place has every word."""
+    words = request.GET.get("q", "").split()[:5]
+    found = inventory.matching(words)[2].select_related("compute")[:50] if words else ()
+    return JsonResponse({"found": [{"value": str(vm.pk), "text": f"{vm.name} ({vm.compute.name})"} for vm in found]})
 
 
 class ScopeMixin:

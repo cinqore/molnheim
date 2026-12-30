@@ -298,3 +298,9 @@ def last_backups(uuids):
     """{VM's UUID: when its newest ready backup was taken}, a copy elsewhere not counted."""
     ready = Backup.objects.filter(vm_uuid__in=uuids, state=Backup.READY, copy_of=None).order_by()
     return dict(ready.values("vm_uuid").annotate(last=models.Max("created_at")).values_list("vm_uuid", "last"))
+
+
+class Coverage(models.Model):
+    """Which points of the VMs of a large inventory can be used, as the worker last found them (vmbackups.coverage): one row."""
+    at = models.DateTimeField()
+    rows = models.JSONField(default=dict)  # {VM's id: [UUID of the latest, when it was made, the oldest check of its chain, usable points, the others]}

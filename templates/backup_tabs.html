@@ -2,4 +2,6 @@
 {% load i18n %}<nav class="nav nav-tabs mb-3" aria-label="{% trans "Backups" %}">
 {% if not logical_root and request.user.is_superuser %}<a class="nav-link{% if request.resolver_match.view_name == "protection" %} active" aria-current="page{% endif %}" href="{% url 'protection' %}{% if scope_fields %}?{{ scope_fields }}{% endif %}">{% trans "Protection" %}</a>
 {% endif %}{% for key, label in tabs %}<a class="nav-link{% if tab == key %} active" aria-current="page{% endif %}" href="{% url 'vmbackups:index' %}?{% if scope_fields %}{{ scope_fields }}&amp;{% endif %}tab={{ key }}">{{ label }}</a>
-{% endfor %}</nav>
+{% endfor %}{# a cluster's own page has these two as buttons, as they are of the whole panel #}
+{% if not active_cluster and not logical_root and request.user.is_superuser %}{% with here=request.resolver_match.view_name %}<a class="nav-link{% if here == "vmbackups:policies" %} active" aria-current="page{% endif %}" href="{% url 'vmbackups:policies' %}">{% trans "Schedules" %}</a>
+<a class="nav-link{% if here == "vmbackups:targets" %} active" aria-current="page{% endif %}" href="{% url 'vmbackups:targets' %}">{% trans "Targets" %}</a>{% endwith %}{% endif %}</nav>

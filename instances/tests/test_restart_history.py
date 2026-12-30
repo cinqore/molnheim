@@ -291,7 +291,11 @@ class AttentionTests(TestCase):
         HostAlarm.objects.create(compute=self.host, condition="cpu", detail="CPU at 99%", observed_at=timezone.now())
         Operation.objects.create(kind="instance.start", username="x", submission_key="f1", state=Operation.FAILED, finished_at=timezone.now())
         response = self.client.get(page)
-        self.assertEqual((response.context["total"], attention.count()), (4, 4))
+        self.assertEqual((response.context["total"], attention.count()), (4, (4, 0)))
+        Operation.objects.filter(submission_key="f1").update(kind="backup.create")
+        self.assertEqual(attention.count(), (4, 1))
+        self.assertContains(self.client.get("/"), "1 critical")
+        Operation.objects.filter(submission_key="f1").update(kind="instance.start")
         for text in ("amber", "blocky", "Restart to use saved settings", "CPU at 99%", "Acknowledge all failed jobs"):
             self.assertContains(response, text)
         self.assertContains(response, reverse("tuning"))

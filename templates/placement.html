@@ -1,7 +1,11 @@
 {% extends 'base.html' %}
-{% load i18n common_tags %}
+{% load i18n common_tags bootstrap_icons static %}
 {% block title %}{% trans "Site" %}{% endblock %}
 {% block page_heading %}{% if assignment %}{% trans "Add VMs to group" %}{% elif branch_form %}{{ branch_title }}{% elif group_form %}{% trans "Create VM group" %}{% elif selected and request.GET.dialog == "edit" %}{% trans "Edit cluster" %}{% elif selected %}{% trans "Add or remove hosts" %}{% else %}{% trans "Inventory" %}{% endif %}{% endblock %}
+{% block page_heading_extra %}{% if show and not selected %}
+<a class="btn btn-outline-secondary" href="{% url 'placement' %}?create=organization" data-own-panel="{% trans 'Create organization' %}">{% bs_icon 'plus-lg' %} {% trans "Organization" %}</a>
+<a class="btn btn-outline-secondary" href="{% url 'placement' %}?create=site" data-own-panel="{% trans 'Create site' %}">{% bs_icon 'plus-lg' %} {% trans "Site" %}</a>
+<a class="btn btn-primary" href="{% url 'cluster_new' %}" data-own-panel="{% trans 'New cluster' %}">{% bs_icon 'plus-lg' %} {% trans "Cluster" %}</a>{% endif %}{% endblock %}
 {% block content %}
 
 {% if assignment %}
@@ -14,11 +18,12 @@
   <div class="mt-3"><button class="btn btn-primary" {% if not assignment.guests|length %}disabled{% endif %}>{% trans "Add VMs to group" %}</button></div>
 </form>
 {% elif branch_form %}
-<form method="post" class="card card-body">{% csrf_token %}
+<form method="post" class="{% if request.in_panel %}host-form{% else %}card card-body{% endif %}">{% csrf_token %}
+  {% if branch_form.organization %}<label class="mb-3">{{ branch_form.organization.label }}{{ branch_form.organization }}{{ branch_form.organization.errors }}</label>{% endif %}
   {% if parent_path %}<p class="text-body-secondary">{{ parent_path }}</p>{% endif %}
   <label>{{ branch_form.name.label }}{{ branch_form.name }}{{ branch_form.name.errors }}</label>
   <div class="mt-3"><button class="btn btn-primary">{{ branch_title }}</button>
-  <a class="btn btn-link" href="{% url 'computes' %}">{% trans "Cancel" %}</a></div>
+  <a class="btn btn-link" data-panel-cancel href="{% url 'computes' %}">{% trans "Cancel" %}</a></div>
 </form>
 {% elif group_form %}
 <h2 class="h5">{{ selected }}</h2>
@@ -35,28 +40,34 @@
 </form>
 {% endif %}
 {% if not selected %}
-{% if managed and not request.GET.create %}<div class="card mb-3">
-<h2 class="card-header h6">{% trans "Clusters" %}</h2>
-{% for group in managed %}
-<div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
-<a class="me-auto text-break" href="{% url 'computes' %}?site={{ group.datacenter|urlencode }}&amp;customer={{ group.customer|urlencode }}&amp;cluster={{ group.name|urlencode }}">{{ group }}</a>
-<a class="btn btn-sm btn-outline-secondary" data-own-panel="{% trans 'Cluster' %}" href="?manage={{ group.pk }}&amp;dialog=members">{% trans "Edit" %} · {% trans "Members" %}</a></div>
-{% endfor %}
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link{% if show == "clusters" %} active{% endif %}"{% if show == "clusters" %} aria-current="page"{% endif %} href="{% url 'placement' %}">{% trans "Clusters" %} <span class="badge text-bg-secondary">{{ managed|length|floatformat:"0g" }}</span></a></li>
+  <li class="nav-item"><a class="nav-link{% if show == "hosts" %} active{% endif %}"{% if show == "hosts" %} aria-current="page"{% endif %} href="{% url 'placement' %}?show=hosts">{% trans "Hosts" %} <span class="badge text-bg-secondary">{{ hosts|length|floatformat:"0g" }}</span></a></li>
+</ul>
+{% endif %}
+{% if show == "clusters" %}
+<div class="card mb-3" data-find-rows="50">
+<div class="card-header" data-find-box><input type="search" class="form-control form-control-sm" data-find hidden aria-label="{% trans "Search clusters" %}" placeholder="{% trans "Search clusters" %}"></div>
+<div>{% regroup managed by customer as customers %}{% for customer in customers %}
+<h2 class="h6 px-3 pt-3 pb-1 mb-0" data-head>{{ customer.grouper|default:"Default" }}</h2>
+{% for group in customer.list %}<div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom" data-row>
+<a class="me-auto text-break" href="{% url 'computes' %}?site={{ group.datacenter|urlencode }}&amp;customer={{ group.customer|urlencode }}&amp;cluster={{ group.name|urlencode }}">{{ group.name }} <span class="small text-body-secondary">{{ group.datacenter }}</span><span class="visually-hidden"> {{ group.customer }}</span></a>
+<span class="small text-body-secondary me-2">{% blocktrans count counter=group.host_count %}{{ counter }} host{% plural %}{{ counter }} hosts{% endblocktrans %}</span>
+<span class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" data-own-panel="{% trans 'Cluster' %}" href="?manage={{ group.pk }}&amp;dialog=edit" aria-label="{% trans "Edit" %} {{ group }}">{% trans "Edit" %}</a>
+<a class="btn btn-sm btn-outline-secondary" data-own-panel="{% trans 'Cluster' %}" href="?manage={{ group.pk }}&amp;dialog=members" aria-label="{% trans "Members" %} {{ group }}">{% trans "Members" %}</a></span></div>
+{% endfor %}{% empty %}<p class="p-3 mb-0">{% trans "There is no cluster yet." %}</p>{% endfor %}</div>
+<p class="small text-body-secondary px-3 py-2 mb-0" data-told="{% trans "%(shown)s of %(all)s are shown. Search for the others." %}" hidden></p>
 </div>
-{% endif %}
-{% endif %}
+{% else %}
 <form method="post" class="{% if request.in_panel %}host-form{% else %}card card-body{% endif %}" {% if selected %}id="cluster-editor" action="{{ request.get_full_path }}{% if not request.GET.dialog %}&amp;dialog=members{% endif %}"{% endif %}>{% csrf_token %}
 {% if selected %}<h2 class="h5">{{ selected }}</h2><input type="hidden" name="revision" value="{{ revision }}">{% endif %}
-{% if not selected or request.GET.dialog == "edit" %}
-<div class="row g-3 mb-4">{% for field, names in fields %}
-<label class="col-md-4">{{ field.label }}{{ field }}{{ field.errors }}
-{% if names %}<datalist id="{{ field.name }}">{% for name in names %}<option value="{{ name }}">{% endfor %}</datalist>{% endif %}</label>
-{% endfor %}</div>
-{% if not selected %}<div class="d-flex flex-wrap gap-2 mb-3">
-<a class="btn btn-outline-primary" href="{% url 'cluster_new' %}" data-own-panel="{% trans 'New cluster' %}">+ {% trans "Cluster" %}</a>
-<button type="submit" class="btn btn-outline-secondary" name="new_org">+ {% trans "Organization" %}</button>
-<button type="submit" class="btn btn-outline-secondary" name="new_site">+ {% trans "Site" %}</button>
-</div>{% endif %}
+{% if not selected %}<p class="mb-2">{% trans "Tick hosts below, and choose the cluster they move to. Their VMs keep running." %}</p>{% endif %}
+{% if not selected %}
+<div class="d-flex flex-wrap gap-2 align-items-end mb-4"><div class="move-to"><label for="{{ form.cluster.id_for_label }}">{{ form.cluster.label }}</label>
+<select class="form-select" name="cluster" id="{{ form.cluster.id_for_label }}" required{% if managed|length > 20 %} data-searchable{% endif %}>{% for value, label in form.cluster.field.choices %}<option value="{{ value }}"{% if value|stringformat:"s" == form.cluster.value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ form.cluster.errors }}</div>
+<button class="btn btn-primary">{% trans "Move hosts" %}</button></div>
+{% elif request.GET.dialog == "edit" %}
+<div class="row g-3 mb-3">{% for field in fields %}<label class="col-md-4">{{ field.label }}{{ field }}{{ field.errors }}</label>{% endfor %}</div>
 {% endif %}
 {% if selected and request.GET.dialog == "edit" %}
   <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -71,13 +82,15 @@
 {% if selected %}<p>{% trans "Checked hosts join this cluster. Unchecked members return to the default cluster. Running VMs stay on their hosts." %}</p>
 {% endif %}
 {{ form.hosts.errors }}
-<div class="table-responsive"><table class="table align-middle"><thead><tr><th>{% trans "Hosts" %}</th><th>{% trans "Organization" %}</th><th>{% trans "Site" %}</th><th>{% trans "Cluster" %}</th><th><span class="visually-hidden">{% trans "Actions" %}</span></th></tr></thead>
-<tbody>{% for host in hosts %}<tr>
-<td><label><input class="form-check-input me-2" type="checkbox" name="hosts" value="{{ host.pk }}"{% if host.pk|stringformat:"s" in form.hosts.value or host.pk in form.hosts.value %} checked{% endif %}>{{ host.name }}</label></td>
-<td>{{ host.customer|default:"Default" }}</td><td>{{ host.site_name }}</td><td>{{ host.cluster }}</td>
-<td>{% if not selected %}<a href="?edit={{ host.pk }}">{% trans "Edit" %}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<div data-find-rows="50"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><input type="search" class="form-control form-control-sm w-auto" data-find hidden aria-label="{% trans "Search hosts" %}" placeholder="{% trans "Search hosts" %}"><span class="small text-body-secondary" data-told="{% trans "%(shown)s of %(all)s are shown. Search for the others." %}" hidden></span></div>
+<div class="table-responsive"><table class="table align-middle table-stack"><thead><tr><th>{% trans "Hosts" %}</th><th>{% trans "Organization" %}</th><th>{% trans "Site" %}</th><th>{% trans "Cluster" %}</th><th><span class="visually-hidden">{% trans "Actions" %}</span></th></tr></thead>
+<tbody>{% for host in hosts %}<tr data-row>
+<td class="stack-first"><label><input class="form-check-input me-2" type="checkbox" name="hosts" value="{{ host.pk }}"{% if host.pk|stringformat:"s" in form.hosts.value or host.pk in form.hosts.value %} checked{% endif %}>{{ host.name }}</label></td>
+<td data-label="{% trans "Organization" %}">{{ host.customer|default:"Default" }}</td><td data-label="{% trans "Site" %}">{{ host.site_name }}</td><td data-label="{% trans "Cluster" %}">{{ host.cluster }}</td>
+<td>{% if not selected %}<a href="?edit={{ host.pk }}">{% trans "Move" %}<span class="visually-hidden"> {{ host.name }}</span></a>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
 {% endif %}
-<div class="mt-3">{% if not selected %}<button class="btn btn-primary">{% trans "Save" %}</button>{% else %}<button class="btn btn-primary">{% trans "Save changes" %}</button> <a class="btn btn-link" data-panel-cancel href="{% url 'placement' %}">{% trans "Cancel" %}</a>{% endif %}</div>
+{% if selected %}<div class="mt-3"><button class="btn btn-primary">{% trans "Save changes" %}</button> <a class="btn btn-link" data-panel-cancel href="{% url 'placement' %}">{% trans "Cancel" %}</a></div>{% endif %}
 </form>
-{% endif %}
+{% endif %}{% endif %}
 {% endblock %}
+{% block script %}<script src="{% static 'js/find_rows.js' %}"></script>{% if show == "hosts" and managed|length > 20 %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet"><script src="{% static 'js/tom-select.complete.min.js' %}"></script><script src="{% static 'js/searchable_select.js' %}"></script>{% endif %}{% endblock %}

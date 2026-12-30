@@ -56,7 +56,7 @@ class GuardedTests(TestCase):
         Instance.objects.create(compute=host, name="web", uuid="u1")
         self.assertIsNone(dashboard.guarded(None))
         Cluster.objects.filter(pk=cluster.pk).update(redundancy=[{"name": "Main", "id": "g1", "everyone": True, "sides": [{"hosts": [host.pk]}]}])
-        self.assertEqual(dashboard.guarded(None), {"all": 1, "on": 1, "look": 1})
+        self.assertEqual(dashboard.guarded(None), {"all": 1, "on": 1, "look": 1, "none": 0})
         self.assertIsNone(dashboard.guarded([]))
 
 

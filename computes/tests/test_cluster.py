@@ -21,6 +21,21 @@ class ClusterTests(TestCase):
         self.assertEqual(scoped(request, hosts), hosts[:1])
         self.assertEqual(tree(request, hosts)["scope_query"], "site=East&customer=&cluster=lab")
 
+    def test_a_clusters_page_leads_back_to_its_organization_and_site(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        self.client.force_login(get_user_model().objects.create_superuser("place", password="test"))
+        Compute.objects.create(name="a", hostname="a", type=2, datacenter="East", customer="Acme", cluster="lab")
+        here = {"site": "East", "customer": "Acme", "cluster": "lab"}
+        for name in ("computes", "instances:index"):
+            page = self.client.get(reverse(name), here)
+            self.assertEqual([name for name, _address in page.context["cluster_place"]], ["Acme", "East"])
+            for _name, address in page.context["cluster_place"]:
+                self.assertEqual(self.client.get(address).status_code, 200)
+            self.assertContains(page, 'aria-label="Location"', count=1)
+        self.assertNotContains(self.client.get(reverse("computes")), 'aria-label="Location"')
+
     @patch("computes.cluster.wvmInstances")
     def test_only_peers_checked(self, connect):
         a, b, outsider = [Compute.objects.create(name=name, hostname=name, type=2, cluster="lab")

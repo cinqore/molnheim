@@ -9,6 +9,10 @@ docker inspect --format '{{.Image}} {{index .Config.Labels "com.docker.compose.p
 
 Keep the old image until you have checked the new installation. Never use `docker compose down -v` on an installation you want to keep.
 
+## Know when there is a new version
+
+**Administration → Settings → General → New Molnheim versions** makes the panel ask GitHub once a day which version was released last. It is off until you switch it on. The request goes to `api.github.com` and holds nothing about your panel, though GitHub sees the address it comes from. When there is a newer version, the dashboard tells superusers, and notification targets that have the event **New version of Molnheim** get it once. Nothing is updated by itself. Leave it off where the panel has no way to the internet.
+
 ## Try the update first
 
 `rehearse-update.sh` tries the new version on a copy of your panel while the panel goes on running. Run it on the Docker host, in the folder with your Compose file:

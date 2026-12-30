@@ -18,10 +18,9 @@
     <div id="vm-job" data-stale="{% trans 'VM job status unavailable. Retrying automatically.' %}" role="status" {% if not restarting %}hidden{% endif %}>{% if restarting %}{% include "vm_job_progress.html" %}{% endif %}</div>
     <div id="vm-workspace">
     {% if current_vm and not instance.is_template %}
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
-      <a class="small text-break" href="{% url 'instances:index' %}?{{ scope_query }}"><i class="bi bi-diagram-3"></i> {{ scope_title }}</a>
-
-    </div>
+    {# where the VM is: its group, and its host for those who have the hosts' pages #}
+    <nav class="small mb-3 text-break" aria-label="{% trans "Location" %}"><a href="{% url 'instances:index' %}?{{ scope_query }}"><i class="bi bi-diagram-3" aria-hidden="true"></i> {{ scope_title }}</a>
+      {% if request.user.is_superuser %} <span class="text-body-secondary mx-1" aria-hidden="true">/</span> <a href="{% url 'overview' compute.id %}">{{ compute.name }}</a>{% endif %}</nav>
     {% endif %}
     {# the VM at a glance in one card: who and where it is, what it has, and its sections as the card's footer #}
     <section class="card mb-3" aria-labelledby="vm-name" id="vm-summary" data-status="{{ instance.status }}" data-reason="{{ instance.state_and_reason.1 }}"
@@ -48,7 +47,7 @@
                         {% include 'common/tag_badges.html' with tags=instance.tags.all %}
                     </div>
                     {% if instance.title %}<p class="text-body-secondary mb-1">{{ instance.title }}</p>{% endif %}
-                    {% include 'instances/host_link.html' %}
+                    {% if not current_vm or instance.is_template %}{% include 'instances/host_link.html' %}{% endif %}
                 </div>
                 {# one row where it fits: power, then the VM's own pages, then the refresh #}
                 <div class="vm-actions d-flex flex-wrap gap-2 justify-content-sm-end">

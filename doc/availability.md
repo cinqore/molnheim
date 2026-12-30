@@ -14,15 +14,17 @@ A group has its hosts, its VMs and its own rules. The same hosts can be in sever
 
 **New redundancy group** opens at the side of the page, as **Edit** on a group does. It asks four things. **Add or remove VMs** opens the group's list of VMs alone. Beside a VM on the page, the arrows move it to another group of its host and the cross takes it out. You can also drag a VM onto the card of another group, open or not. **VMs in no group** lists the others, each with **Add to group**.
 
-**1. Which hosts take over.** Drag the hosts into the group. Or select a host and then the square, as on a phone, or move it with the arrow keys.
+**1. If a host is lost, where do its VMs start?** Then drag the hosts to where they belong. Or select a host and then the place, as on a phone, or move it with the arrow keys.
 
-| Kind | Where VMs run | When a host is lost |
+| Choice | Where VMs run | When a host is lost |
 | --- | --- | --- |
-| **A and B** | On both sides. New VMs are offered the side with the most memory left first, and balancing goes across | Its VMs start on the other side |
-| **A, with B standing by** | On A. New VMs are offered its hosts first, and balancing keeps to it | The VMs start on B, and move home when A is back |
-| **Any host** | On all of them, there are no sides | Its VMs start on any other host of the group |
+| **On the other side** | On both sides, A and B. New VMs are offered the side with the most memory left first, and balancing goes across | Its VMs start on the other side |
+| **On a spare side** | On A. New VMs are offered its hosts first, and balancing keeps to it | The VMs start on B, and move home when A is back |
+| **On any other host** | On all of them, there are no sides | Its VMs start on any other host of the group |
 
-An example with four hosts: `kvm1` and `kvm2` are A, `kvm3` and `kvm4` are B. Both hosts of A may then be lost at once, and their VMs start on `kvm3` and `kvm4`. With three hosts, or when it does not matter which one takes over, choose **Any host**.
+In a cluster of two hosts there is less to choose: **On the other host**, where both run VMs, or **On a spare host**.
+
+An example with four hosts: `kvm1` and `kvm2` are A, `kvm3` and `kvm4` are B. Both hosts of A may then be lost at once, and their VMs start on `kvm3` and `kvm4`. With three hosts, or when it does not matter which one takes over, choose **On any other host**.
 
 **2. Which VMs.** **Only those I add** (default), or **All on these hosts**, also those made or moved there later, but not those added to another group. When you make, clone or import a VM on a host of a group, its form asks for the **Redundancy group**: one of the host's, or **None**. A VM can be added or taken out in its own settings too, under **Redundancy**, or several at once in the VM list. In a group with all VMs, **None: left out of the group** leaves one out. A **rule by tag** on the Availability page does the same for all VMs with a tag, such as `production`, names the group when there are several, and can also say that the panel does not move them. A VM's own setting goes before a rule, and a rule before the group.
 
@@ -30,6 +32,8 @@ An example with four hosts: `kvm1` and `kvm2` are A, `kvm3` and `kvm4` are B. Bo
 
 * **As far as there is room**: the hosts may be filled, and may differ. When one is lost, its redundant VMs start in the [start order](#power-cuts-and-start-order), and those that do not fit wait. The VMs of groups that always keep room get theirs first.
 * **Always keep room** (default): the redundant VMs of any one host, and of a whole side, always fit on the others, also those that are off. What would take that room is refused, whether the VM is in the group or not: making, importing or cloning a VM, starting it, giving it more memory, and migrating one into the group.
+
+**The group is a pool.** Its card on the Availability page shows what its hosts have together: what the VMs take, what is kept for redundancy and what is free. Room is worked out over all hosts of the group, not two by two. Memory of several hosts does not add up for one VM, though: a VM runs on one host and must fit there. So the card also says how large a VM may be right now. The hosts of a DR site, and spare ones, are not in the sum. With **As far as there is room**, nothing is kept for the group: all that is free can be used, and after a host is lost its VMs start only where there is room then.
 
 An example: two hosts of 64 GiB, and two VMs of 20 GiB in their group. Then 40 GiB on each host are for these two, wherever they run, and about 23 GiB are left on each for VMs outside the group (1 GiB is the host's own). A new VM of 30 GiB is refused on both, in the group or not. One of 20 GiB outside the group can be made: it needs room on its own host only.
 
@@ -70,7 +74,7 @@ A VM that is **frozen**, such as one that shows a blue screen, has not crashed f
 * A host without a working BMC is marked while you place the hosts: if it is lost, you start its VMs elsewhere yourself.
 * A host that leaves the cluster leaves its groups. A group that has no hosts left to take over is removed.
 * The wizard for a new cluster can make one group with all VMs on its hosts.
-* Clusters from before had a policy instead. High availability became a group **Any host** with all VMs that always keeps room. Capacity scaling became one, as far as there is room, where VMs had remote restart turned on, with those VMs in it.
+* Clusters from before had a policy instead. High availability became a group **On any other host** with all VMs that always keeps room. Capacity scaling became one, as far as there is room, where VMs had remote restart turned on, with those VMs in it.
 
 A badge by the VM's name shows administrators where it stands: **Redundant**, **Redundant, not ready** with what is missing when you point at it, **Outside its redundancy group**, or **Stays on its host**. It opens the setting. The VM list can show the same in a column, under **Display**, and filter by it.
 

@@ -6,7 +6,7 @@ $levels = [
     'dashboard' => ['All organizations', 'What every customer or department uses, side by side.', 'The dashboard with three organizations and how much CPU, memory and storage each uses'],
     'organization' => ['One organization', 'Its sites, and which of them is filling up.', 'An organization with its two sites'],
     'site' => ['One site', 'The clusters in that data center, each with its load over the last day.', 'A site with a production and a staging cluster'],
-    'cluster' => ['One cluster', 'Its hosts, and which of their VMs are busy.', 'A cluster with graphs of its load and a heatmap of the virtual machines on its three hosts'],
+    'cluster' => ['One cluster', 'Its hosts, and which of their VMs are busy.', 'A cluster with graphs of its load and pie charts of its virtual machines'],
     'vm' => ['One virtual machine', 'Its screen, its load and anything that needs a look.', 'A virtual machine with its screen, load and notifications'],
 ];
 $work = [
@@ -62,6 +62,17 @@ page_start('index.php', 'Molnheim: a web panel for KVM hosts', 'Molnheim is a se
       <p>At the top you get the busiest VMs of all. Open an organization, a site or a cluster, and you get that one's.</p>
     </div>
     <figure class="screen"><?= screenshot('heatmap', 'A heatmap of 56 virtual machines, a few of them red and amber', '(min-width: 62rem) 46rem, 94vw') ?></figure>
+  </div>
+</section>
+
+<section class="feature turned tinted">
+  <div class="wide">
+    <div>
+      <h2>Ten hosts or two thousand</h2>
+      <p>A small setup shows everything at once. A large one gives you tables to sort and search, with the clusters that need a look first and the reason why.</p>
+      <p>Type a few letters of a name, a tag or a place, and you have the VM, whichever of the clusters it is in.</p>
+    </div>
+    <figure class="screen"><?= screenshot('large', 'The dashboard of 2,318 hosts, with a table of the clusters to look at and one of the organizations', '(min-width: 62rem) 46rem, 94vw') ?></figure>
   </div>
 </section>
 

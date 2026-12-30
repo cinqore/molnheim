@@ -451,10 +451,10 @@ BUILTIN = {rule.slug: rule for rule in (
         # xgettext:no-python-format
         "The VM used at least 90% of its vCPU capacity for three intervals. Check busy processes before adding vCPUs."),
         [when("cpu_load", "ge", 90)], "more-vcpus", page=RESOURCES, level="warning", told=lambda _f, _n, _i, rule: ("CPU", f"≥{_limit(rule, 'cpu_load') or 0:g}%")),
-    _built_in("memory-pressure", "RAM", gettext_lazy("Short of memory"), gettext_lazy(
+    _built_in("memory-pressure", "Memory", gettext_lazy("Short of memory"), gettext_lazy(
         # xgettext:no-python-format
-        "The guest reported less than 10% usable memory in four samples. Check for swapping before adding RAM."),
-        [when("memory_free", "lt", 10)], "more-memory", page=RESOURCES, level="warning", told=lambda _f, _n, _i, rule: ("RAM", f"<{_limit(rule, 'memory_free') or 0:g}%")),
+        "The guest reported less than 10% usable memory in four samples. Check for swapping before adding more."),
+        [when("memory_free", "lt", 10)], "more-memory", page=RESOURCES, level="warning", told=lambda _f, _n, _i, rule: ("Memory", f"<{_limit(rule, 'memory_free') or 0:g}%")),
     _built_in("slow-storage", "slow-storage", gettext_lazy("Slow storage"), gettext_lazy(
         "Its disks took this long for a request in three readings in a row. Look at what else uses the storage at that time, such as a backup, "
         "and at the network to it."),
@@ -539,7 +539,7 @@ def _text(rule, facts, item=None):
         return _("The VM used at least %(limit)s%% of its vCPU capacity for three intervals. Check busy processes before adding vCPUs.") % {
             "limit": f"{_limit(rule, 'cpu_load') or 0:g}"}
     if rule.slug == "memory-pressure" and rule.conditions != BUILTIN[rule.slug].conditions:
-        return _("The guest reported less than %(limit)s%% usable memory in four samples. Check for swapping before adding RAM.") % {
+        return _("The guest reported less than %(limit)s%% usable memory in four samples. Check for swapping before adding more.") % {
             "limit": f"{_limit(rule, 'memory_free') or 0:g}"}
     if rule.slug in ("cpu-oversized", "memory-oversized"):
         from .usage import oversized_text

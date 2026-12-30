@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{{ scope_title|default:_("Virtual machines") }}{% endblock %}
+{% block page_heading %}{{ scope_title|default:_("Virtual machines") }}{% endblock %}
+{% block page_heading_extra %}{% if request.user.is_superuser %}{% include "create_inst_block.html" %}{% endif %}{% endblock %}
+{% block content %}
+{% include "instances/vm_search.html" %}
+<p class="text-body-secondary">{% blocktrans with count=many_vms|floatformat:"0g" %}{{ count }} VMs are here: search for some, or go down to a cluster for its list.{% endblocktrans %}</p>
+{% include "instances/level_table.html" with head=level %}
+{% endblock %}
+{% block script %}<script src="{% static 'js/level_table.js' %}"></script>{% endblock %}

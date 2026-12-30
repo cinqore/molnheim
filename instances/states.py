@@ -6,11 +6,12 @@ The lists and the VM page use these through templatetags/vm_states.py.
 import libvirt
 from accounts.rights import vm_rights
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 
 # state (virDomainState): label, Bootstrap color
 STATES = {
     0: (_("No state"), "secondary"),
-    1: (_("Active"), "success"),
+    1: (pgettext_lazy("virtual machine", "Running"), "success"),
     2: (_("Blocked"), "success"),  # running, waiting for a resource
     3: (_("Suspended"), "warning"),
     4: (_("Shutting down"), "warning"),

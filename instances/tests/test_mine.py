@@ -34,7 +34,7 @@ class MineTests(TestCase):
     def test_their_vms_with_what_they_may(self):
         page = self.vms()
         self.assertNotContains(page, "other")
-        self.assertContains(page, "Active", 3)
+        self.assertContains(page, "Running", 3)
         for vm, console in ((self.web, True), (self.db, False), (self.mail, True)):
             self.assertContains(page, reverse("instances:instance", args=[vm.pk]))
             self.assertEqual(reverse("console", args=[self.host.pk, vm.uuid]) in page.content.decode(), console)

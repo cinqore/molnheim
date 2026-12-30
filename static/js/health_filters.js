@@ -6,9 +6,10 @@ const healthFilters = (() => {
     const location = selects.filter(s => s !== severity);
     const matches = (row, fields = location) => fields.every(s => !s.value || row.dataset[s.dataset.filter] === s.value);
     const accepts = row => !severity?.value || row.querySelector('[data-level]')?.dataset.level === severity.value;
+    const number = value => value.toLocaleString(document.documentElement.lang || undefined);
     const report = (visible, total) => {
         const output = bar.querySelector('output');
-        output.textContent = (visible === total ? output.dataset.all : output.dataset.some.replace('%(shown)s', visible)).replace('%(count)s', total);
+        output.textContent = (visible === total ? output.dataset.all : output.dataset.some.replace('%(shown)s', number(visible))).replace('%(count)s', number(total));
     };
     let whole = false;
     const rest = document.getElementById('health-rest');
@@ -47,6 +48,7 @@ const healthFilters = (() => {
             const found = [...rows].filter(row => !row.hidden);
             // a long list shows its first, the gravest, until asked for the rest
             const first = whole ? Infinity : Number(document.getElementById('health-list').dataset.first);
+            let unlisted = 0;
             const tops = [];  // single rows, and groups with a row that is shown
             for (const top of document.getElementById('health-list').children) {
                 if (top.matches('.health-group, .health-vm')) {
@@ -55,17 +57,19 @@ const healthFilters = (() => {
                 }
                 if (top.matches('.health-group')) {
                     const shown = [...top.querySelectorAll('.attention-row')].filter(row => !row.hidden);
-                    top.querySelector('[data-count]').textContent = shown.length;
+                    const more = selects.some(s => s.value) ? 0 : Number(top.dataset.more || 0);  // those that the page only counts
+                    unlisted += more;
+                    top.querySelector('[data-count]').textContent = number(shown.length + more);
                     top.querySelector('[data-names]').textContent = shown.map(row => row.dataset.name).join(', ');
                 }
                 if (!top.hidden) tops.push(top);
             }
             for (const top of tops.slice(first)) top.hidden = true;
             rest.hidden = tops.length <= first;
-            rest.textContent = rest.dataset.text.replace('%(count)s', found.length);
+            rest.textContent = rest.dataset.text.replace('%(count)s', number(found.length + unlisted));
             const global = document.querySelector('[data-global]');
             if (global) global.hidden = selects.some(s => s.value);
-            report(found.length, rows.length);
+            report(found.length + unlisted, rows.length + unlisted);
         } else {
             for (const row of document.querySelectorAll('tr[data-scope]')) row.hidden = !matches(row);
             for (const heading of document.querySelectorAll('tbody:has([data-scope]) .table-active')) {
@@ -88,6 +92,12 @@ const healthFilters = (() => {
     const qemu = document.getElementById('host-qemu');
     if (qemu) new MutationObserver(update).observe(qemu, {childList:true});
     bar.hidden = false;
+    // what the address asks for, as a cluster's page does; without such findings the choice goes away again
+    const asked = new URLSearchParams(window.location.search);
+    for (const select of location) {
+        const value = asked.get(select.dataset.filter);
+        if (value) { select.add(new Option(value, value)); select.value = value; }
+    }
     update();
     return {bar, matches, accepts, report, update};
 })();

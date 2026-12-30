@@ -1,5 +1,5 @@
 {% load i18n common_tags %}{# the VM list's figures on one line; instances:states renders it again (fleet=1&line=1) #}
-<p class="fleet-line">
+<p class="fleet-line fleet-counts">
     <span>{% blocktrans count counter=instances|length %}<strong>{{ counter }}</strong> machine{% plural %}<strong>{{ counter }}</strong> machines{% endblocktrans %}</span>
     <span class="fleet-running">{% blocktrans count counter=fleet.running %}<strong>{{ counter }}</strong> running{% plural %}<strong>{{ counter }}</strong> running{% endblocktrans %}</span>
     {% if fleet.unknown %}<span class="text-warning-emphasis">{% blocktrans count counter=fleet.unknown %}<strong>{{ counter }}</strong> unknown{% plural %}<strong>{{ counter }}</strong> unknown{% endblocktrans %}</span>{% endif %}

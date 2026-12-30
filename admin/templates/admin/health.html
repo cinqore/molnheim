@@ -22,6 +22,12 @@
   <div class="fleet-tile"><span><i class="bi bi-exclamation-circle"></i> {% trans "Failed" %}</span><strong{% if jobs.failed %} class="text-danger-emphasis"{% endif %}>{{ jobs.failed }}</strong><a href="{% url 'operations:jobs' %}?state=failed">{% trans "Last 24 hours" %} ↗</a></div>
   <div class="fleet-tile"><span><i class="bi bi-question-circle"></i> {% trans "Unresolved" %}</span><strong{% if jobs.unresolved %} class="text-warning-emphasis"{% endif %}>{{ jobs.unresolved }}</strong><a href="{% url 'operations:jobs' %}?state=uncertain">{% trans "Jobs" %} ↗</a></div>
 </div>
+{% if monitor.hosts %}<section class="card card-body mb-4" id="monitor">
+  <h2 class="h5">{% trans "Monitor" %}</h2>
+  <p class="mb-0">{% if monitor.late %}<span class="vm-state vm-state-warning">{% blocktrans count counter=monitor.late with all=monitor.hosts|floatformat:"0g" late=monitor.late|floatformat:"0g" %}{{ late }} of {{ all }} hosts has no reading of the last 15 minutes{% plural %}{{ late }} of {{ all }} hosts have no reading of the last 15 minutes{% endblocktrans %}</span>
+    {% else %}<span class="vm-state vm-state-success">{% blocktrans count counter=monitor.within with all=monitor.hosts|floatformat:"0g" %}All {{ all }} hosts were read within the last minute{% plural %}All {{ all }} hosts were read within the last {{ counter }} minutes{% endblocktrans %}</span>{% endif %}</p>
+  {% if monitor.oldest %}<p class="small text-body-secondary mb-0 mt-1">{% trans "Read longest ago" %}: <a href="{% url 'overview' monitor.oldest.pk %}">{{ monitor.oldest.name }}</a>, {{ monitor.oldest.sample.at|when }}. {% trans "Each host is read every five minutes. Much more than that for hosts that answer means that the monitor does not keep up." %}</p>{% endif %}
+</section>{% endif %}
 <div class="row g-3">
   <section class="col-lg-6">
     <h2 class="h5"><a href="{% url 'operations:jobs' %}">{% trans "Jobs" %} ↗</a></h2>
@@ -74,6 +80,7 @@
     <dt class="col-md-3"><a href="{% url 'compute_diagnostics' host.pk %}">{{ host.name }}</a></dt>
     <dd class="col-md-9">{{ key.name }} · <code>{{ key.fingerprint|default:"—" }}</code></dd>
     {% endfor %}
+    {% if ssh_more %}<dt class="col-md-3"></dt><dd class="col-md-9 text-body-secondary">{% blocktrans with count=ssh_more|floatformat:"0g" %}and {{ count }} more hosts, each with its key on its Diagnostics page{% endblocktrans %}</dd>{% endif %}
     <dt class="col-md-3">{% trans "Backups" %}</dt>
     <dd class="col-md-9">{{ installation.backup|when|default:"—" }}</dd>
   </dl>

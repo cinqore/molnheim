@@ -5,6 +5,7 @@
 {% get_current_language as LANGUAGE_CODE %}<html lang="{{ LANGUAGE_CODE }}" data-panel-theme="{{ panel_theme }}"{% if dark_theme %} data-bs-theme="dark"{% endif %}{% if user.userattributes.density %} data-density="{{ user.userattributes.density }}"{% endif %}>
   <head>
     <meta charset="utf-8">
+    <script src="{% static 'js/motion.js' %}"></script>
     {% if user.is_authenticated %}<script src="{% static 'js/density.js' %}" data-user="{{ user.pk }}"></script>{% endif %}
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Manage KVM hosts and virtual machines with Molnheim">
@@ -49,6 +50,7 @@
       {% if request.own_panel %}{% backup_tabs request as tabs_of_panel %}{% endif %}{% if tabs_of_panel %}<nav class="nav nav-tabs mb-3" aria-label="{% trans 'Backups' %}">{% for url, title, open in tabs_of_panel %}<a class="nav-link{% if open %} active{% endif %}"{% if open %} aria-current="page"{% endif %} href="{{ url }}">{{ title }}</a>{% endfor %}</nav>{% endif %}
       {% block page_header %}{# a page with a heading of its own leaves it out #}
       {# the heading first, the page's buttons beside it, or under it on a narrow screen #}
+      {% if cluster_place and not request.in_panel %}<nav class="small mb-3 text-break" aria-label="{% trans "Location" %}"><i class="bi bi-diagram-3" aria-hidden="true"></i> {% for name, address in cluster_place %}{% if not forloop.first %} <span class="text-body-secondary mx-1" aria-hidden="true">/</span> {% endif %}<a href="{{ address }}">{{ name }}</a>{% endfor %}</nav>{% endif %}
       <div class="page-heading {% if branches %}object-heading {% endif %}d-flex flex-wrap align-items-start justify-content-between column-gap-3 row-gap-2 mb-3">
         <h1 class="h3 mb-0">
           {% block page_heading %}
@@ -112,6 +114,7 @@
       <button type="button" class="btn btn-sm btn-outline-danger" data-discard>{% trans "Discard them" %}</button></div></template>
     <script src="{% static 'js/unsaved.js' %}"></script>
     <!-- Table sorting -->
+    {% if user.is_superuser %}<script defer src="{% static 'js/find_host.js' %}"></script>{% endif %}
     <script src="{% static 'js/tablesort.min.js' %}"></script>
     <script src="{% static 'js/tablesort.number.min.js' %}"></script>
     <script src="{% static 'js/sort_tables.js' %}"></script>

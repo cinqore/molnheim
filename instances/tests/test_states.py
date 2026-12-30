@@ -18,7 +18,7 @@ from instances.states import allowed_actions
 from lxml import html
 from vrtManager.connection import wvmConnect
 
-LABELS = {0: "No state", 1: "Active", 2: "Blocked", 3: "Suspended", 4: "Shutting down", 5: "Off", 6: "Crashed", 7: "PM suspended"}
+LABELS = {0: "No state", 1: "Running", 2: "Blocked", 3: "Suspended", 4: "Shutting down", 5: "Off", 6: "Crashed", 7: "PM suspended"}
 # actions offered per state, for a superuser
 ACTIONS = {
     0: set(),

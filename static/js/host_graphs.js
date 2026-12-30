@@ -42,7 +42,7 @@ function gb(bytes) {
 // a failed reading leaves the charts as they were: say since when
 function stale() {
     state.textContent = lastUpdate ? state.dataset.stale.replace("%(time)s", lastUpdate) : state.dataset.never;
-    state.classList.add("text-danger");
+    if (lastUpdate) state.classList.add("text-danger");  // before the first reading the panel only waits
 }
 
 // the CPU sample of the previous answer: usage is taken since then

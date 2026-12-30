@@ -1,0 +1,1 @@
+{% load i18n %}<div data-user="{{ user.pk }}">{% for vm in vms %}<a class="list-group-item list-group-item-action" href="{% url 'instances:instance' vm.pk %}"><i class="bi bi-star-fill text-warning" aria-hidden="true"></i> {{ vm.name }}</a>{% endfor %}</div>

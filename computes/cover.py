@@ -86,7 +86,7 @@ def _why_redundancy(vm, stands, answer, cluster, group):
     """The same of why it does not start again on another host."""
     from instances import restart_copy
 
-    own = (reverse("instances:instance", args=[vm.pk]) + "#options", _("Settings of the VM"), True)
+    own = (reverse("instances:instance", args=[vm.pk]) + "#vm-redundancy", _("Settings of the VM"), True)
     there = (reverse("availability") + "?" + urlencode({"site": cluster.datacenter, "customer": cluster.customer, "cluster": cluster.name}), _("Availability"), True)
     if answer is None:
         return [], []
@@ -127,7 +127,7 @@ def rows(vms, cluster):
         stands, place = standing.get(vm.pk), order.get(vm.pk)
         home = names.get(answers[vm.pk].group, "") if vm.pk in answers else ""
         redundant = {availability.READY: (GOOD, home), availability.LOOK: (LOOK, _("It would not start on another host now.")),
-                     availability.STAYS: (NONE, "")}.get(stands, (NONE, ""))
+                     availability.STAYS: ("kept", "")}.get(stands, (NONE, ""))
         vm.cover = {
             "backup": _backup(latest[vm.pk], backups.get(vm.pk, []), anywhere),
             "snapshots": (GOOD, _("Scheduled"), "", [policy.name for policy in snapshots[vm.pk]]) if vm.pk in snapshots else (NONE, _("None"), "", []),
@@ -219,7 +219,7 @@ def of_vm(request, pk):
 
     where = {"backup": schedule("backup", "vmbackups:policy", "vmbackups:policy_new", _("New backup schedule")),
              "snapshots": schedule("snapshots", "instances:snapshot_schedule", "instances:snapshot_schedule_new", _("New snapshot schedule")),
-             "redundancy": [(reverse("instances:instance", args=[vm.pk]) + "#options", _("Settings of the VM"), True)],
+             "redundancy": [(reverse("instances:instance", args=[vm.pk]) + "#vm-redundancy", _("Settings of the VM"), True)],
              "order": [(reverse("start_order") + f"?{place}", _("Start order"), True)] if vm.cover["order"][0] == GOOD else
                       [(reverse("cover_add", args=[cluster.pk, "order"]) + f"?vm={vm.pk}", _("Give it a number"), False)]}
     return render(request, "computes/cover_vm.html", {"vm": vm, "parts": [

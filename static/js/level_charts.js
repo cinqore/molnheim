@@ -29,7 +29,9 @@ function drawLevelCharts(root = document) {
         const points = JSON.parse(canvas.dataset.levelPoints);
         const days = canvas.dataset.metric === 'storage';
         const span = days ? Number(canvas.dataset.days) : 1;
-        const gap = days ? 3 * 86400000 : 45 * 60000;
+        // of many hosts there is a point an hour (dashboard.trends)
+        const apart = Math.min(...points.slice(1).map((point, i) => point[0] - points[i][0]));
+        const gap = days ? 3 * 86400000 : Math.max(45 * 60000, Number.isFinite(apart) ? 1.5 * apart : 0);
         const data = [];
         for (const [x, y] of points) {
             if (data.length && x - data.at(-1).x > gap) data.push({x: data.at(-1).x + 1, y: null});

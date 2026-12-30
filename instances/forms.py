@@ -172,8 +172,8 @@ class NewVMForm(forms.Form):
     disk = forms.IntegerField(label=_("Disk"), required=False)
     units = tuple((unit, unit[0] + "iB") for unit in SIZE_UNITS)  # as the API and the tests send them, and as they are shown
     guest_profile = forms.ChoiceField(label=_("Operating system"), choices=GUEST_PROFILES, required=False, initial="linux")
-    memory = forms.CharField(label=_("Current RAM"), max_length=40)
-    max_memory = forms.CharField(label=_("Maximum RAM"), max_length=40, required=False)
+    memory = forms.CharField(label=_("Current memory"), max_length=40)
+    max_memory = forms.CharField(label=_("Maximum memory"), max_length=40, required=False)
 
     def clean_max_memory(self):
         value = self.cleaned_data["max_memory"]
@@ -181,7 +181,7 @@ class NewVMForm(forms.Form):
             return self.cleaned_data.get("memory")
         maximum = wizard_size(value, self.data.get("max_memory_unit", "MB"))
         if maximum < self.cleaned_data.get("memory", 0):
-            raise forms.ValidationError(_("Maximum RAM must be at least current RAM."))
+            raise forms.ValidationError(_("Maximum memory must be at least current memory."))
         return maximum
 
     def clean_memory(self):

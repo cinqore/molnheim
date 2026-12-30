@@ -63,7 +63,7 @@ Create or edit `.env` beside your Compose file and run `docker compose up -d --w
 
 For a remote deployment, keep loopback and use an SSH tunnel or reverse proxy. For direct access on a trusted network, set the listen address to the server's LAN IP and set the hostname to the address used in the browser. Plain HTTP does not encrypt credentials.
 
-Copy selected settings from [the advanced example](../.env.advanced.example) into `.env` for PostgreSQL, LDAP, SMTP, SSH hosts and other options. Select the database before first startup. Changing the database settings does not migrate existing data.
+Copy selected settings from [the advanced example](../.env.advanced.example) into `.env` for PostgreSQL, LDAP, SMTP, SSH hosts and other options. Select the database before first startup; with more than about 50 hosts or 1,000 VMs choose [PostgreSQL](large-environments.md). Changing the database settings does not migrate existing data.
 
 ## Storage
 

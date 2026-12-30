@@ -1,0 +1,8 @@
+{% load i18n static %}{# the organization or cluster a list is of: computes.inventory.picked #}
+<form method="get" data-filter-form>{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+<select class="form-select form-select-sm" id="scope-select"{% if scopes|length > 20 %} data-searchable data-empty{% endif %} aria-label="{% trans 'Organization or cluster' %}" name="scope">
+<option value="">{% trans "All organizations" %}</option>
+{% for org in orgs %}<option value="org:{{ org }}" {% if selected_scope == "org:"|add:org %}selected{% endif %}>{{ org|default:"Default" }}</option>{% endfor %}
+<optgroup label="{% trans 'Clusters' %}">{% for c in scopes %}<option value="{{ c.pk }}" {% if selected_scope == c.pk|stringformat:"s" or active_cluster == c.pk %}selected{% endif %}>{{ c }}</option>{% endfor %}</optgroup>
+</select></form>
+{% if scopes|length > 20 %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet"><script src="{% static 'js/tom-select.complete.min.js' %}"></script><script src="{% static 'js/searchable_select.js' %}"></script>{% endif %}

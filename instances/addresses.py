@@ -23,7 +23,7 @@ from libvirt import (
     libvirtError,
 )
 from lxml import etree
-from vrtManager.instance import agent_command, agent_interfaces
+from vrtManager.instance import AGENT_TIMEOUT, agent_command, agent_interfaces
 
 # in the order a match lists its sources
 SOURCES = {
@@ -146,10 +146,10 @@ def _matching(dom, vm, source, macs, network):
             if mac in macs and (network is None or address in network)]
 
 
-def _read_os(dom):
+def read_os(dom, timeout=AGENT_TIMEOUT):
     """The guest agent's OS as (name, family); None if it gives none."""
     try:
-        info = agent_command(dom, "guest-get-osinfo")
+        info = agent_command(dom, "guest-get-osinfo", timeout=timeout)
     except libvirtError:
         return None
     if not info.get("id"):
@@ -258,7 +258,7 @@ def _survey(targets, network, deadline, everything, with_os=False, mac=None):
                     agent_reads.append(pool.submit(_counted, _matching, dom, vm,
                                                    VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_AGENT, macs, network))
                     if with_os:
-                        os_reads[pool.submit(_counted, _read_os, dom)] = vm
+                        os_reads[pool.submit(_counted, read_os, dom)] = vm
         except futures.TimeoutError:
             pass
         futures.wait(agent_reads + list(os_reads), timeout=max(0, end - time.monotonic()))

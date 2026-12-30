@@ -13,5 +13,5 @@
         <td data-label="{% blocktrans %}At {{ full }}%{% endblocktrans %}">{% if vm.left is None %}{% if vm.looks.cpu.known or vm.looks.memory.known %}{% trans "Not in sight" %}{% else %}<span class="text-body-secondary">{% blocktrans count counter=vm.looks.cpu.watched %}Collecting: {{ counter }} day{% plural %}Collecting: {{ counter }} days{% endblocktrans %}</span>{% endif %}{% elif vm.left == 0 %}<strong class="text-danger-emphasis">{% trans "Now" %}</strong>{% else %}<strong{% if vm.left <= 30 %} class="text-danger-emphasis"{% endif %}>{% blocktrans count counter=vm.left %}in {{ counter }} day{% plural %}in {{ counter }} days{% endblocktrans %}</strong>{% endif %}</td>
         {% include "forecast_cell.html" with seen=vm.looks.disk unit="bytes" label=disk %}
         {% include "forecast_cell.html" with seen=vm.looks.network unit="Mbit/s" label=network %}
-    </tr>{% endfor %}</tbody></table></div>
+    </tr>{% endfor %}</tbody></table></div>{% include "forecast_more.html" with shown=level.vms all=level.count %}
 {% endif %}

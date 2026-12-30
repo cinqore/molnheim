@@ -1,0 +1,24 @@
+{% load i18n common_tags %}{# many parts of a level, a row each: cards as levels.overview has them, head the first column's; plain: in the order given #}
+<div class="card level-table">
+  {% if cards|length > 12 and not plain %}<div class="p-2 border-bottom"><input type="search" class="form-control form-control-sm" data-level-find aria-label="{% trans "Search" %}" placeholder="{% trans "Search" %}"></div>{% endif %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0 table-stack stack-inset"{% if not plain %} data-sortable{% endif %} aria-label="{{ head }}">
+    <thead><tr><th scope="col">{{ head }}</th><th scope="col">{% trans "Status" %}</th>{% if cards.0.clusters %}<th scope="col" class="text-end" data-sort-method="number">{% trans "Clusters" %}</th>{% endif %}<th scope="col" class="text-end" data-sort-method="number">{% trans "Hosts" %}</th><th scope="col" class="text-end" data-sort-method="number">{% trans "VMs" %}</th>
+      <th scope="col" data-sort-method="number">{% trans "CPU" %}</th><th scope="col" data-sort-method="number">{% trans "Memory" %}</th><th scope="col" data-sort-method="number">{% trans "Storage space" %}</th></tr></thead>
+    <tbody>{% for card in cards %}<tr>
+      <td class="stack-first"><a class="fw-semibold" href="{{ card.url }}">{{ card.name }}</a>{% if card.place %} <span class="small text-body-secondary">{{ card.place }}</span>{% endif %}</td>
+      {# sorted by how bad it is #}
+      <td data-label="{% trans "Status" %}" data-sort="{% if not card.hosts %}9{% elif card.use.unreachable %}0{% elif card.alarms %}1{% elif card.use.unknown %}2{% elif card.use.maintenance %}3{% else %}4{% endif %}">{% if not card.hosts %}<span class="text-body-secondary">{% trans "No hosts" %}</span>
+        {% elif card.use.unreachable %}<span class="vm-state vm-state-danger">{% blocktrans count counter=card.use.unreachable %}{{ counter }} host unreachable{% plural %}{{ counter }} hosts unreachable{% endblocktrans %}</span>
+        {% elif card.alarms %}<span class="vm-state vm-state-danger">{% blocktrans count counter=card.alarms %}{{ counter }} alarm{% plural %}{{ counter }} alarms{% endblocktrans %}</span>
+        {% elif card.use.unknown %}<span class="vm-state vm-state-warning">{% trans "No recent data" %}</span>
+        {% elif card.use.maintenance %}<span class="vm-state vm-state-warning">{% trans "Maintenance" %}</span>
+        {% elif card.full %}<span class="vm-state vm-state-warning">{% if card.full == "cpu" %}{% trans "CPU nearly full" %}{% elif card.full == "memory" %}{% trans "Memory nearly full" %}{% else %}{% trans "Storage nearly full" %}{% endif %}</span>
+        {% else %}<span class="vm-state vm-state-success">{% trans "Online" %}</span>{% endif %}</td>
+      {% if cards.0.clusters %}<td class="text-end" data-label="{% trans "Clusters" %}">{{ card.clusters|default:0 }}</td>{% endif %}
+      <td class="text-end" data-label="{% trans "Hosts" %}" data-sort="{{ card.hosts|stringformat:"d" }}">{{ card.hosts|floatformat:"0g" }}</td>
+      <td class="text-end" data-label="{% trans "VMs" %}" data-sort="{{ card.vms|stringformat:"d" }}">{{ card.vms|floatformat:"0g" }}</td>
+      <td data-label="{% trans "CPU" %}" data-sort="{{ card.use.cpu|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.cpu name=_("CPU") %}</td>
+      <td data-label="{% trans "Memory" %}" data-sort="{{ card.use.memory|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.memory name=_("Memory") %}</td>
+      <td data-label="{% trans "Storage space" %}" data-sort="{{ card.use.storage|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.storage name=_("Storage space") %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+</div>

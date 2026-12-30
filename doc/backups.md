@@ -133,7 +133,7 @@ Superusers back a VM up from its **Backups** tab into a backup target. The panel
 
 ### Backup targets
 
-A target is a `dir` or `netfs` storage pool made on each host that sees it, added on **Backups → Backup targets** (another host's pool is accepted only when it is the same directory). The target must be:
+A target is a `dir` or `netfs` storage pool made on each host that sees it, added on **Backups → Targets** (another host's pool is accepted only when it is the same directory). The target must be:
 
 - on storage apart from the VMs' disks: a target on the same storage is lost with it;
 - writable by QEMU;

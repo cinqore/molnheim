@@ -5,7 +5,13 @@
 {% block body_attrs %} data-steps{% endblock %}
 {% block content %}
 {% include "create_steps.html" with step=1 %}
-{% if not request.GET.group %}<nav class="d-flex flex-wrap gap-2 mb-3">
+{% if places %}
+<p class="text-body-secondary mb-3">{% trans "Choose the cluster the VM belongs to. Its hosts come next." %}</p>
+{% include "instances/level_table.html" with cards=places head=_("Cluster") %}
+<div class="steps-foot mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a></div>
+{% else %}
+{% if large %}{% if cluster %}<p class="mb-3"><i class="bi bi-diagram-3" aria-hidden="true"></i> {{ cluster }}{% if not request.GET.group %} · <a href="?new=1">{% trans "Another cluster" %}</a>{% endif %}</p>{% endif %}
+{% elif not request.GET.group %}<nav class="d-flex flex-wrap gap-2 mb-3">
 {% for c in clusters %}<a class="btn btn-sm {% if c == cluster %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="?new=1&amp;site={{ c.datacenter|urlencode }}&amp;customer={{ c.customer|urlencode }}&amp;cluster={{ c.name|urlencode }}">{{ c }}</a>{% endfor %}
 {% if cluster %}<a class="btn btn-sm btn-link" href="{% url 'placement' %}?manage={{ cluster.pk }}"{% if request.in_panel %} target="_top"{% endif %}>{{ cluster.get_placement_rule_display }} · {% trans "Settings" %}</a>{% endif %}
 </nav>{% endif %}
@@ -65,5 +71,6 @@
 <div class="steps-foot mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a>
 <button class="btn btn-primary" {% if not preferred and not reachable_computes|length == 1 %}disabled{% endif %}>{% trans "Next" %} {% bs_icon 'chevron-right' %}</button></div>
 </form>
+{% endif %}
 {% endblock %}
-{% block script %}<script src="{% static 'js/filter_form.js' %}"></script><script src="{% static 'js/new_vm_dialog.js' %}"></script>{% endblock %}
+{% block script %}{% if places %}<script src="{% static 'js/level_table.js' %}"></script>{% else %}<script src="{% static 'js/filter_form.js' %}"></script><script src="{% static 'js/new_vm_dialog.js' %}"></script>{% endif %}{% endblock %}

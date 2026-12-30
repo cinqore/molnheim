@@ -11,7 +11,7 @@
     <span data-reference>—</span>
   </small>
   {% if metric == "ram" %}
-  <small class="text-body-secondary" data-source="guest" hidden title="{% trans 'Physical host RAM held by the VM process, overhead included. A VM keeps memory it has used once, so this can exceed what the guest uses now.' %}">{% trans "Held on the host" %} <span data-rss></span></small>
+  <small class="text-body-secondary" data-source="guest" hidden title="{% trans 'Physical host memory held by the VM process, overhead included. A VM keeps memory it has used once, so this can exceed what the guest uses now.' %}">{% trans "Held on the host" %} <span data-rss></span></small>
   <small class="text-body-secondary" data-source="host" hidden title="{% trans 'The guest does not report its own memory use.' %}">{% trans "Held on the host" %}</small>
   {% endif %}
 </div>

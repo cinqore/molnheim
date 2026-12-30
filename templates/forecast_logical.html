@@ -5,13 +5,17 @@
 {% block content %}
 {% include "tuning_tabs.html" %}
 {% include "forecast_top.html" %}
-{% if resource == "vms" or not level.vms %}{% include "forecast_vms.html" %}{% else %}
+{% if large %}<p class="text-body-secondary">{% blocktrans with count=large.count|floatformat:"0g" %}{{ count }} VMs are here. The forecast of each is shown further down: choose a part.{% endblocktrans %}</p>
+<div class="card table-responsive mb-4"><table class="table align-middle mb-0">
+    <thead><tr><th scope="col">{{ part_title }}</th><th scope="col" class="text-end">{% trans "Virtual machines" %}</th></tr></thead>
+    <tbody>{% for part in large.parts %}<tr><th scope="row" class="text-break"><a href="{{ part.url }}">{{ part.name }}</a></th><td class="text-end">{{ part.count|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table></div>
+{% elif resource == "vms" or not level.vms %}{% include "forecast_vms.html" %}{% else %}
 {% with seen=level.seen unit=level.unit key=level.key %}
 <div class="forecast-facts mb-3">
     <div><span>{% trans "Now" %}</span><strong>{% if seen.now is None %}—{% else %}{% include "forecast_value.html" with value=seen.now %}{% endif %}</strong><small>{% trans "used by all of them, mean of the last day" %}</small></div>
     {% if level.given is not None %}<div><span>{% trans "Given to running VMs" %}</span><strong>{% if key == "cpu" %}{% blocktrans count counter=level.given %}{{ counter }} vCPU{% plural %}{{ counter }} vCPUs{% endblocktrans %}{% else %}{{ level.given|binary_size }}{% endif %}</strong>{% if level.percent is not None %}<small>{% blocktrans with percent=level.percent %}{{ percent }}% of it is used{% endblocktrans %}</small>{% endif %}</div>{% endif %}
     <div><span>{% trans "Growth a week" %}</span><strong>{% if seen.known %}{% include "forecast_growth.html" with value=seen.growth %}{% else %}—{% endif %}</strong><small>{% if seen.known %}{% trans "as the line through the days" %}{% else %}{% blocktrans count counter=seen.watched with least=least %}Collecting: {{ counter }} of {{ least }} days{% plural %}Collecting: {{ counter }} of {{ least }} days{% endblocktrans %}{% endif %}</small></div>
-    <div><span>{% trans "Virtual machines" %}</span><strong>{{ level.vms|length }}</strong><small>{% blocktrans with on=level.on %}{{ on }} running{% endblocktrans %}</small></div>
+    <div><span>{% trans "Virtual machines" %}</span><strong>{{ level.count }}</strong><small>{% blocktrans with on=level.on %}{{ on }} running{% endblocktrans %}</small></div>
     {% if key == "cpu" or key == "memory" %}<div><span>{% trans "Soon short" %}</span><strong{% if level.short %} class="text-danger-emphasis"{% endif %}>{{ level.short }}</strong><small>{% blocktrans %}at {{ full }}% of their own within 30 days{% endblocktrans %}</small></div>{% endif %}
 </div>
 {% include "forecast_chart.html" with key="all" title=title chart=level.chart %}
@@ -34,8 +38,9 @@
         {% if key == "cpu" or key == "memory" %}<td data-label="{% blocktrans %}At {{ full }}%{% endblocktrans %}">{% include "forecast_left.html" with seen=vm.seen %}</td>
         {% else %}<td data-label="{% trans 'Expected in 90 days' %}">{% if vm.later is None %}—{% else %}{% include "forecast_value.html" with value=vm.later %}{% endif %}</td>
         {% if key == "disk" %}<td data-label="{% trans 'Fullest file system' %}">{% if vm.fullest %}<span class="small text-break">{{ vm.fullest.mountpoint }}</span>{% include "forecast_bar.html" with percent=vm.fullest.percent name=vm.fullest.mountpoint used=vm.fullest.used size=vm.fullest.total %}{% else %}—{% endif %}</td>{% endif %}{% endif %}
-    </tr>{% endfor %}</tbody></table></div>
+    </tr>{% endfor %}</tbody></table></div>{% include "forecast_more.html" with shown=level.vms all=level.count %}
 {% endwith %}{% endif %}
+{% if few %}<p class="form-text mt-3 mb-0">{% blocktrans %}With more than {{ few }} hosts, the days are made once they are over: today is not included.{% endblocktrans %}</p>{% endif %}
 <p class="form-text mt-3">{% trans "VMs are counted while they run. Disks of a VM that is off count as last read." %}</p>
 {% endblock %}
 {% block script %}<script src="{% static 'js/chart.umd.min.js' %}"></script><script src="{% static 'js/charts.js' %}"></script><script src="{% static 'js/forecast.js' %}"></script>{% endblock %}

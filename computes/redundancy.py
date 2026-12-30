@@ -293,14 +293,17 @@ def picture(cluster, members):
     """What the Availability page draws: {redundancy: its groups, loose: the hosts in none, loose_does: what is done with their VMs, outsiders: the VMs in no group
     on hosts that are in one, each with the groups it can join, together: _together}."""
     _measure(members)
+    from . import pool
+
     by_pk, groups, waiting = {host.pk: host for host in members}, [], standing_by(cluster)
+    pools = pool.of_groups(cluster, members) if cluster.redundancy else {}
     for group in cluster.redundancy:
         board, mine = _board(cluster, group, by_pk), key(group)
         hosts = [host for side in board["sides"] for host in side]
         rests = {host.pk for side in board["sides"][1 if group["mode"] == STANDBY else 2:] for host in side}
         # a host is off for all its groups once it is lost for one
         sooner = min((other for host in hosts for other in groups_of(cluster, host.pk)), key=lambda other: does(cluster, other).lost_after, default=group)
-        groups.append({**board, "does": does(cluster, group), "sooner": (sooner["name"], does(cluster, sooner).lost_after) if does(cluster, sooner).lost_after < does(cluster, group).lost_after else None, "away": sum(host.follow if host.pk not in waiting else host.vms for host in hosts if host.pk in rests),
+        groups.append({**board, "pool": pools.get(mine), "does": does(cluster, group), "sooner": (sooner["name"], does(cluster, sooner).lost_after) if does(cluster, sooner).lost_after < does(cluster, group).lost_after else None, "away": sum(host.follow if host.pk not in waiting else host.vms for host in hosts if host.pk in rests),
                        "vms": sum(host.vms for host in hosts), "follow": sum(host.follow for host in hosts),
                        "inside": [(host, inside) for host in hosts if (inside := [vm for vm in host.guests if vm.group == mine])], **_left(cluster, board, by_pk, waiting), "open": len(cluster.redundancy) == 1})
     taken, outsiders = set().union(*map(hosts_in, cluster.redundancy)), []
@@ -417,6 +420,8 @@ def edit(request, pk):
     group = {**blank(cluster), **(before or {"id": ""})}
     if not before and (first := next(iter(cluster.redundancy), None)):  # another one is mostly for the same hosts, with other rules
         group |= {name: first[name] for name in ("mode", "sides", "same", "both") if name in first}
+    elif not before and len(free) == 2:  # one on each side: there is no other way to have them in it
+        group["sides"] = [{"hosts": [host.pk]} for host in free]
     if before:
         group["behaviour"] = vars(does(cluster, before))
     else:
@@ -461,7 +466,7 @@ def edit(request, pk):
     board = _board(cluster, group, {host.pk: host for host in free})
     placed = {host.pk for side in board["sides"] for host in side}
     return render(request, "computes/redundancy_edit.html", {
-        "cluster": cluster, "board": board, "loose": [host for host in free if host.pk not in placed], "is_new": before is None, "wrong": wrong, "full": full, "only": bool(before) and request.GET.get("only") == "vms",
+        "cluster": cluster, "board": board, "loose": [host for host in free if host.pk not in placed], "is_new": before is None, "wrong": wrong, "full": full, "two": len(free) == 2 and group["mode"] != "pool", "only": bool(before) and request.GET.get("only") == "vms",
         "free": free, "crashes": Cluster.CRASHES, "hangs": Cluster.HANGS})
 
 

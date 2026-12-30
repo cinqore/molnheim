@@ -15,13 +15,16 @@ from rest_framework.exceptions import NotFound
 from appsettings import mail
 from appsettings.setup import hide as hide_setup
 from appsettings.views import appsettings, watch_hardware
+from admin.decorators import superuser_only
 from computes import cluster
+from computes.inventory import branch, find
 from storages.views import storage_pools
 from console.views import console
 from molnheim.metrics import metrics
 from instances import export, forecast, remediation, rule_views, services, tuning, usage_report, workspace
 from instances.attention import acknowledge_many, acknowledge_snapshots, acknowledge_unwritten, attention
 from instances.snooze import show_again, snooze
+from instances import pies
 from instances.dashboard import alarms, dashboard, diagnostics
 from operations import views as operations_views
 from operations import webpush
@@ -63,10 +66,13 @@ urlpatterns = [
     path("activity/", workspace.activity, name="activity"),
     path("inventory/cluster/<int:pk>/", cluster.storage, name="cluster_storage"),
     path("inventory/vm/<int:pk>/group/", workspace.vm_group, name="vm_group"),
+    path("inventory/branch/", superuser_only(branch), name="inventory_branch"),
+    path("inventory/find/", superuser_only(find), name="inventory_find"),
     path("inventory/hosts/", workspace.placement, name="placement"),
     path("inventory/", workspace.inventory, name="inventory"),
     path("inventory/<int:pk>/", workspace.resources, name="inventory_resources"),
     path("", dashboard, name="index"),
+    path("pies/", pies.show, name="pies"),
     path("alarms/", alarms, name="alarms"),
     path("diagnostics.zip", diagnostics, name="diagnostics"),
     path("admin/", include(("admin.urls", "admin"), namespace="admin")),

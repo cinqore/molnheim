@@ -43,12 +43,12 @@ class StoredNoticesTests(TestCase):
     def test_acknowledged_findings_leave_every_list(self):
         # the snapshot finding stands for the disk warning, the agent's for the missing channel
         self.assertEqual(self.read(), ["Guest agent channel missing", "Disk on a block device · vda"])
-        self.assertEqual(attention.count(), 2)
+        self.assertEqual(attention.count()[0], 2)
         self.assertEqual(self.acknowledge("guest-agent", "—").status_code, 200)
-        self.assertEqual((self.read(), attention.count()), (["Disk on a block device · vda"], 1))
+        self.assertEqual((self.read(), attention.count()[0]), (["Disk on a block device · vda"], 1))
         response = self.acknowledge("snapshot-vda", "block", back="1")
         self.assertRedirects(response, reverse("instances:instance", args=[self.vm.pk]), fetch_redirect_response=False)
-        self.assertEqual((self.read(), attention.count()), ([], 0))
+        self.assertEqual((self.read(), attention.count()[0]), ([], 0))
         # a user who may snapshot is still told why it does not work
         self.assertEqual(vm_notices(self.vm, RIGHTS), [self.vm.disk_warning])
         # another disk that takes no snapshot is news

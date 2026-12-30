@@ -2,11 +2,12 @@
 Physical: the hosts, for everything, an organization, a site, a cluster, a host or a storage pool. Logical: the VMs, down to a VM group and a VM.
 All of it is what the monitor kept (monitoring, usage, traffic); no host is asked."""
 import re
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from math import sqrt
 from urllib.parse import urlencode
 
-from django.db.models import Avg, Max, OuterRef, Subquery
+from django.db.models import Avg, Count, F, Max, OuterRef, Subquery, Sum
 from django.db.models.functions import TruncDay, TruncHour
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -19,8 +20,10 @@ from django.views.decorators.http import require_GET
 
 from admin.decorators import superuser_only
 from computes import focus
+from computes.models import Compute
+from . import days as daily
 from .levels import KEYS, scope, within
-from .models import HostSample, HostTraffic, Instance, PoolSample, SavedConfig, VMSample
+from .models import HostDay, HostSample, HostTraffic, Instance, PoolSample, SavedConfig, VMDay, VMSample
 
 DAYS = 30  # the trend is of the last month, unless another range is chosen
 RANGES = (30, 90, 365)
@@ -32,6 +35,8 @@ TOP = 10
 RESOURCES = {"processors": gettext_lazy("Processors"), "memory": gettext_lazy("Memory"), "storage": gettext_lazy("Storage"), "network": gettext_lazy("Network")}
 LOGICAL = {"vms": gettext_lazy("Overview"), **{f"vm-{slug}": title for slug, title in RESOURCES.items()}}
 VM_KEYS = {"vm-processors": "cpu", "vm-memory": "memory", "vm-storage": "disk", "vm-network": "network"}  # -> the figure of a VM (VM_LOOKS)
+LISTED = 100  # VMs, pools and ports on a page
+GONE_THROUGH = 1500  # VMs; the forecast of a place with more is by its parts
 CHARTS = 8  # pools or fewer: each has its own graph on the page of the storage
 
 
@@ -84,24 +89,24 @@ def pools(hosts=None, days=DAYS):
     """The pools as last read this week, those full first; one that hosts of a cluster share is one row. beside: the names of the pools whose files
     are on the same volume, as two folders of one NAS share are: its space counts once (volumes)."""
     today = timezone.localdate()
-    own = None if hosts is None else {host.pk for host in hosts}
+    own = Compute.objects.in_bulk() if hosts is None else {host.pk: host for host in hosts}
     found = {}
-    for row in PoolSample.objects.filter(day__gt=today - timedelta(days=days)).select_related("compute").order_by("day", "compute__name", "name"):
-        if own is None or row.compute_id in own:
+    for row in PoolSample.objects.filter(day__gt=today - timedelta(days=days)).order_by("day", "compute__name", "name").values_list("compute_id", "name", "day", "capacity", "used", named=True):
+        if row.compute_id in own:
             found.setdefault((row.compute_id, row.name), []).append(row)
     rows = {}
     for (_compute, name), read in found.items():
-        last, host = read[-1], read[-1].compute
+        last, host = read[-1], own[_compute]
         if last.day < today - timedelta(days=LEAST):
             continue  # stopped or deleted
-        # a pool enlarged meanwhile has its trend from then on
-        read = [day for day in read if day.capacity == last.capacity]
-        way = line([(day.day.toordinal(), day.used) for day in read])
-        left = way and way.reaches(last.capacity, last.day.toordinal(), last.capacity / 10**5)
         key = (*_place(host), name, last.capacity)
         if host.cluster and key in rows:
             rows[key]["hosts"].append(host)
             continue
+        # a pool enlarged meanwhile has its trend from then on
+        read = [day for day in read if day.capacity == last.capacity]
+        way = line([(day.day.toordinal(), day.used) for day in read])
+        left = way and way.reaches(last.capacity, last.day.toordinal(), last.capacity / 10**5)
         rows[key] = {"name": name, "hosts": [host], "host": host, "place": _place(host), "capacity": last.capacity, "used": last.used,
                      "percent": round(100 * last.used / last.capacity), "free": max(0, last.capacity - last.used), "watched": len(read), "days": {day.day: day.used for day in read}, "beside": [],
                      "growth": None if way is None else round(way.slope * 7), "left": left, "known": way is not None,
@@ -114,15 +119,15 @@ def pools(hosts=None, days=DAYS):
 
 def volumes(rows):
     """The pools in groups that are on one volume: of one place, exactly as large and as full."""
-    groups = []
+    groups, alike = [], {}
     for row in rows:
-        for group in groups:
-            first = group[0]
-            if first["place"] == row["place"] and first["capacity"] == row["capacity"] and abs(first["used"] - row["used"]) <= row["capacity"] / 500:
-                group.append(row)
-                break
-        else:
-            groups.append([row])
+        same = alike.setdefault((row["place"], row["capacity"]), [])
+        group = next((group for group in same if abs(group[0]["used"] - row["used"]) <= row["capacity"] / 500), None)
+        if group is None:
+            group = []
+            same.append(group)
+            groups.append(group)
+        group.append(row)
     return groups
 
 
@@ -149,9 +154,18 @@ def _day(value):
     return value.toordinal() if type(value) is date else timezone.localtime(value).date().toordinal()
 
 
+def _among(key, hosts):
+    """The filter for the hosts; none for all of them, which is much quicker."""
+    return {} if len(hosts) == Compute.objects.count() else {f"{key}__in": hosts}
+
+
 def loads(field, hosts, days):
     """{host's id: {day number: mean percent}} of the hosts' samples."""
     found = {}
+    if daily.serve(hosts):
+        for host, day, mean in HostDay.objects.filter(day__gte=timezone.localdate() - timedelta(days=days), **{f"{field}__isnull": False}, **_among("compute", hosts)).values_list("compute", "day", field):
+            found.setdefault(host, {})[day.toordinal()] = mean
+        return found
     for row in (HostSample.objects.filter(online=True, compute__in=hosts, at__gte=timezone.now() - timedelta(days=days), **{f"{field}__isnull": False})
                 .order_by().annotate(day=TruncDay("at")).values("compute", "day").annotate(mean=Avg(field))):
         found.setdefault(row["compute"], {})[_day(row["day"])] = row["mean"]
@@ -175,7 +189,9 @@ def together(found, hosts, size):
 
 
 def busiest(field, hosts, size):
-    """(percent, when) of the hosts' busiest hour together in the last month, or None."""
+    """(percent, when) of the hosts' busiest hour together in the last month, or None. Not told of many hosts: it needs every sample of all."""
+    if daily.serve(hosts):
+        return None
     slots, weights = {}, {host.pk: _weight(host, size) for host in hosts}
     for row in (HostSample.objects.filter(online=True, compute__in=hosts, at__gte=timezone.now() - timedelta(days=DAYS), **{f"{field}__isnull": False})
                 .order_by().annotate(hour=TruncHour("at")).values("compute", "hour").annotate(mean=Avg(field))):
@@ -200,6 +216,10 @@ def space_days(rows):
 def vm_traffic(hosts, days):
     """{host's id: {day number: Mbit/s}} that the VMs now on the hosts moved, by day."""
     found = {}
+    if daily.serve(hosts):
+        for host, day, moved in VMDay.objects.filter(day__gte=timezone.localdate() - timedelta(days=days), network__isnull=False, **_among("instance__compute", hosts)).order_by().values_list("instance__compute", "day").annotate(Sum("network")):
+            found.setdefault(host, {})[day.toordinal()] = moved
+        return found
     for row in (VMSample.objects.filter(instance__compute__in=hosts, at__gte=timezone.now() - timedelta(days=days), network__isnull=False).order_by()
                 .annotate(day=TruncDay("at")).values("instance__compute", "instance", "day").annotate(mean=Avg("network"))):
         slot = found.setdefault(row["instance__compute"], {})
@@ -226,43 +246,64 @@ def ports(hosts, days=DAYS):
 
 # -- the VMs -----------------------------------------------------------------
 
+_sizes = {}  # {(number, time) of settings kept, which never change: (vCPUs, KiB) or None}, so that those of many VMs are read once
+
+
 def sizes(hosts):
     """{VM's id: (vCPUs, KiB)} from its settings as last kept."""
-    newest = SavedConfig.objects.filter(instance=OuterRef("pk")).order_by("-pk").values("xml")[:1]
-    found = {}
-    for pk, xml in Instance.objects.filter(is_template=False, compute__in=hosts).annotate(kept=Subquery(newest)).values_list("pk", "kept"):
-        cores, memory = re.search(r"<vcpu\b[^>]*>(\d+)</vcpu>", xml or ""), re.search(r"<memory\b(?: unit=['\"]KiB['\"])?>(\d+)</memory>", xml or "")
-        if cores and memory:
-            found[pk] = (int(cores[1]), int(memory[1]))
-    return found
+    newest = SavedConfig.objects.filter(instance=OuterRef("pk")).order_by("-pk")
+    kept = {vm: (number, at) for vm, number, at in Instance.objects.filter(is_template=False, **_among("compute", hosts)).annotate(
+        kept=Subquery(newest.values("pk")[:1]), kept_at=Subquery(newest.values("at")[:1])).filter(kept__isnull=False).values_list("pk", "kept", "kept_at")}
+    new = [key for key in kept.values() if key not in _sizes]
+    if len(_sizes) + len(new) > 100_000:
+        _sizes.clear()
+        new = list(kept.values())
+    for start in range(0, len(new), 500):
+        for pk, at, xml in SavedConfig.objects.filter(pk__in=[number for number, _at in new[start:start + 500]]).values_list("pk", "at", "xml"):
+            cores, memory = re.search(r"<vcpu\b[^>]*>(\d+)</vcpu>", xml), re.search(r"<memory\b(?: unit=['\"]KiB['\"])?>(\d+)</memory>", xml)
+            _sizes[pk, at] = (int(cores[1]), int(memory[1])) if cores and memory else None
+    return {vm: _sizes[key] for vm, key in kept.items() if _sizes.get(key)}
 
 
 def top(field, hosts, known):
     """The VMs that used the most in the last week: each with used, in cores, bytes or Mbit/s, percent of its own, and peak."""
-    rows = {row["instance"]: row for row in VMSample.objects.filter(instance__compute__in=hosts, at__gte=timezone.now() - timedelta(days=7), **{f"{field}__isnull": False})
-            .order_by().values("instance").annotate(mean=Avg(field), peak=Max(field))}
-    vms = []
-    for vm in Instance.objects.filter(pk__in=rows, is_template=False).select_related("compute"):
-        row, size = rows[vm.pk], known.get(vm.pk)
+    if daily.serve(hosts):
+        rows = VMDay.objects.filter(instance__is_template=False, day__gte=timezone.localdate() - timedelta(days=7), **{f"{field}__isnull": False}, **_among("instance__compute", hosts))
+        most = f"{field}_most"
+    else:
+        rows = VMSample.objects.filter(instance__is_template=False, instance__compute__in=hosts, at__gte=timezone.now() - timedelta(days=7), **{f"{field}__isnull": False})
+        most = field
+    found = []
+    for pk, mean, peak in rows.order_by().values_list("instance").annotate(Avg(field), Max(most)):
+        size = known.get(pk)
         if field != "network" and not size:
             continue
         whole = {"cpu": size and size[0], "memory": size and size[1] * 1024}.get(field)
-        vm.percent, vm.peak = (None if whole is None else round(row["mean"])), row["peak"]
-        vm.used, vm.whole = row["mean"] if whole is None else whole * row["mean"] / 100, whole
-        vms.append(vm)
-    return sorted(vms, key=lambda vm: -vm.used)[:TOP]
+        found.append((mean if whole is None else whole * mean / 100, pk, mean, peak, whole))
+    found = sorted(found, reverse=True)[:TOP]
+    vms, chosen = Instance.objects.select_related("compute").in_bulk([row[1] for row in found]), []
+    for used, pk, mean, peak, whole in found:
+        if vm := vms.get(pk):
+            vm.used, vm.whole, vm.peak, vm.percent = used, whole, peak, None if whole is None else round(mean)
+            chosen.append(vm)
+    return chosen
 
 
 def vm_days(days, **chosen):
     """{VM's id: {"cpu", "memory", "disk", "network", "io", "ms": [(day number, value)]}}: means in percent, Mbit/s, MB/s and milliseconds, and the most
     bytes its disks took."""
+    return _by_day(VMSample.objects.filter(at__gte=timezone.now() - timedelta(days=days), **chosen).order_by().annotate(day=TruncDay("at")).values("instance", "day")
+                .annotate(cpu=Avg("cpu"), own=Avg("memory"), held=Avg("held"), disk=Max("disk_bytes"), network=Avg("network"), io=Avg("disk_io"), ms=Avg("disk_ms")).order_by("day"))
+
+
+def _by_day(rows):
+    """The rows of vm_days, of the samples or of the days (days.make), by VM."""
     found = {}
-    for row in (VMSample.objects.filter(at__gte=timezone.now() - timedelta(days=days), **chosen).order_by().annotate(day=TruncDay("at")).values("instance", "day")
-                .annotate(cpu=Avg("cpu"), own=Avg("memory"), held=Avg("held"), disk=Max("disk_bytes"), network=Avg("network"), io=Avg("disk_io"), ms=Avg("disk_ms")).order_by("day")):
+    for row in rows:
         slot = found.setdefault(row["instance"], {"cpu": [], "memory": [], "disk": [], "network": [], "io": [], "ms": []})
         row["memory"] = row["held"] if row["own"] is None else row["own"]  # what the host holds, of a guest that reports none
         for key, points in slot.items():
-            if row[key] is not None:
+            if row.get(key) is not None:
                 points.append((_day(row["day"]), row[key]))
     return found
 
@@ -273,11 +314,15 @@ VM_LOOKS = {"cpu": (FULL, 0.05, 100, 1, "%", gettext_lazy("CPU")), "memory": (FU
 DISK_LOOKS = {"io": (None, 0, None, 2, "MB/s", gettext_lazy("Disk I/O")), "ms": (None, 0, None, 2, "ms", gettext_lazy("Disk response"))}
 
 
-def peaks(vms):
+def peaks(vms, kept=False):
     """{VM's id: {"cpu", "memory", "network": its highest reading of the last week}}"""
-    return {row["instance"]: {"cpu": row["cpu"], "memory": row["held"] if row["own"] is None else row["own"], "network": row["network"]}
-            for row in VMSample.objects.filter(instance__in=vms, at__gte=timezone.now() - timedelta(days=7)).order_by().values("instance").annotate(
-                cpu=Max("cpu"), own=Max("memory"), held=Max("held"), network=Max("network"))}
+    if kept:
+        rows = VMDay.objects.filter(instance__in=vms, day__gte=timezone.localdate() - timedelta(days=7)).order_by().values("instance").annotate(
+            cpu=Max("cpu_most"), own=Max("memory_most"), held=Max("held_most"), network=Max("network_most"))
+    else:
+        rows = VMSample.objects.filter(instance__in=vms, at__gte=timezone.now() - timedelta(days=7)).order_by().values("instance").annotate(
+            cpu=Max("cpu"), own=Max("memory"), held=Max("held"), network=Max("network"))
+    return {row["instance"]: {"cpu": row["cpu"], "memory": row["held"] if row["own"] is None else row["own"], "network": row["network"]} for row in rows}
 
 
 def vm_hours(vm, field):
@@ -291,7 +336,12 @@ def vm_rows(hosts, days, group=None):
     chosen = {"instance__compute__in": hosts, "instance__is_template": False}
     if group is not None:
         chosen["instance__vm_group"] = group
-    found, vms = vm_days(days, **chosen), []
+    if daily.serve(hosts):
+        found = _by_day(VMDay.objects.filter(day__gte=timezone.localdate() - timedelta(days=days), **chosen).order_by("day").values(
+            "instance", "day", "cpu", "held", "network", own=F("memory"), disk=F("disk_bytes")))
+    else:
+        found = vm_days(days, **chosen)
+    vms = []
     known = sizes(hosts)
     for vm in Instance.objects.filter(pk__in=found).select_related("compute").order_by("name"):
         vm.looks = {key: look(found[vm.pk][key], *VM_LOOKS[key][:4])[0] for key in VM_LOOKS}
@@ -454,14 +504,14 @@ def _pool_look(row):
     return {"seen": seen, "chart": {"unit": "bytes", "limit": row["capacity"], **chart}}
 
 
-def vm_report(resource, vms, found, parts):
+def vm_report(resource, vms, found, parts, kept=False):
     """The VMs together, their numbers, and each for the table: of processors, memory, storage or network."""
     key = VM_KEYS[resource]
     unit, digits = {"cpu": ("cores", 3), "memory": ("bytes", 0), "disk": ("bytes", 0), "network": ("Mbit/s", 3)}[key]
     seen, chart = look(vm_total(vms, found, key), None, 0, None, digits)
     on = [vm for vm in vms if vm.running_id]
     given = sum(_own(vm, key) or 0 for vm in on) if key in ("cpu", "memory") else None
-    high = peaks(vms) if key != "disk" else {}
+    high = peaks(vms, kept) if key != "disk" else {}
     for vm in vms:
         own, mine = _own(vm, key), vm.looks[key]
         vm.seen, vm.own, vm.peak = mine, own, high.get(vm.pk, {}).get(key)
@@ -469,7 +519,7 @@ def vm_report(resource, vms, found, parts):
         vm.later = next((row["value"] for row in mine["ahead"] if row["days"] == 90), None)
         vm.fullest = max(vm.guest_file_systems, key=lambda row: row["percent"], default=None) if key == "disk" else None
     order = (lambda vm: (vm.seen["left"] is None, vm.seen["left"] or 0, -(vm.used or 0))) if key in ("cpu", "memory") else (lambda vm: -(vm.used or 0))
-    return {"key": key, "unit": unit, "seen": seen, "chart": {"unit": unit, "limit": None, **chart}, "given": given, "on": len(on), "vms": sorted(vms, key=order),
+    return {"key": key, "unit": unit, "seen": seen, "chart": {"unit": unit, "limit": None, **chart}, "given": given, "on": len(on), "count": len(vms), "vms": sorted(vms, key=order)[:LISTED],
             "percent": round(100 * seen["now"] / given) if given and seen["now"] is not None else None,
             "short": sum(vm.seen["left"] is not None and vm.seen["left"] <= SOON for vm in vms),
             "parts": [{**part, "seen": look(vm_total(part["vms"], found, key), None, 0, None, digits)[0], "count": len(part["vms"])} for part in parts]}
@@ -527,6 +577,7 @@ def forecast(request, resource="processors"):
         trail.append({"name": chosen.name, "url": ""})
     return render(request, "forecast.html", {
         **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen)), "level": level, "trail": trail, "chosen": chosen,
+        "few": daily.FEW if resource != "storage" and daily.serve(hosts) else None,
         "export": reverse("export_usage") + "?" + urlencode({**{key: name for (key, _of), name in zip(KEYS, names)}, "days": days}),
         "part_title": LEVELS[len(names)], "last_level": len(names) == len(KEYS), "here": trail[-1]["name"],
         "chart": {"unit": level["unit"], "limit": level["seen"]["limit"], **level["chart"]}})
@@ -546,6 +597,9 @@ def _logical(request, resource, days):
     """The VMs of a place: all their figures in one table, or one of them with its numbers."""
     hosts, names, chosen = _place_asked(request)
     group = request.GET.get("group") if len(names) == len(KEYS) and not chosen else None
+    count = Instance.objects.filter(compute__in=hosts, is_template=False).count()
+    if count > GONE_THROUGH and group is None and not chosen:
+        return _go_down(request, resource, days, hosts, names, count)
     vms, found = vm_rows(hosts, days, group)
     trail, members = _trail(resource, names, days), {}
     if chosen or group is not None:
@@ -560,8 +614,21 @@ def _logical(request, resource, days):
         vm.url = _links(resource, (), days, vm=vm.pk)
     return render(request, "forecast_logical.html", {
         **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen, group=group if slug in LOGICAL else None)),
-        "level": {"vms": vms, "parts": parts} if resource == "vms" else vm_report(resource, vms, found, parts), "trail": trail, "chosen": chosen,
+        "level": {"vms": vms[:LISTED], "count": len(vms), "parts": parts} if resource == "vms" else vm_report(resource, vms, found, parts, daily.serve(hosts)), "trail": trail, "chosen": chosen,
+        "few": daily.FEW if daily.serve(hosts) else None,
         "part_title": _("VM group") if last else LEVELS[len(names)], "here": trail[-1]["name"]})
+
+
+def _go_down(request, resource, days, hosts, names, count):
+    """A place with more VMs than are gone through for a page: the way to its parts."""
+    of = {host.pk: KEYS[len(names)][1](host) if len(names) < len(KEYS) else host.name for host in hosts}
+    counts = Counter()
+    for host, vms in Instance.objects.filter(compute__in=hosts, is_template=False).order_by().values_list("compute").annotate(Count("pk")):
+        counts[of[host]] += vms
+    trail = _trail(resource, names, days)
+    return render(request, "forecast_logical.html", {
+        **_page(resource, days, lambda slug, number: _links(slug, names, number)), "trail": trail, "here": trail[-1]["name"], "part_title": LEVELS[len(names)],
+        "large": {"count": count, "parts": [{"name": name or _("Default"), "count": vms, "url": _links(resource, (*names, name), days)} for name, vms in sorted(counts.items(), key=lambda item: item[0].casefold())]}})
 
 
 def _vm(request, resource, days):

@@ -8,6 +8,22 @@
 
 Molnheim is a web interface for managing KVM hosts and virtual machines through libvirt. You can create VMs, open their consoles, manage storage and networks, and schedule backups from your browser.
 
+![The dashboard: what is in use, three organizations and a heatmap of the virtual machines](public-web/assets/img/dashboard-2000.webp)
+
+- **Virtual machines:** create, clone, import from VMware, snapshot and migrate them, with the console in the browser.
+- **Hosts:** organizations, sites and clusters, with storage, networks, hardware sensors and patches.
+- **Availability:** redundancy groups that start the VMs of a lost host on another one, and an orderly shutdown in a power cut.
+- **Backups:** on a schedule, tested every week, with restore of a VM, one disk or single files.
+- **Health:** what needs a look, why, and a button that fixes it.
+- **Access:** roles and quotas, two-factor sign-in, passkeys, LDAP and single sign-on.
+- **Around it:** notifications to e-mail, chat, SNMP and more, usage reports, an API and Prometheus metrics.
+
+| A virtual machine | Redundancy groups |
+| --- | --- |
+| ![A virtual machine with its live screen, load and notifications](public-web/assets/img/vm-1000.webp) | ![The sides A and B of a redundancy group with their hosts, and the DR site](public-web/assets/img/availability-1000.webp) |
+
+There are more pictures in the [tour](https://molnheim.cinqore.se/tour.php), and every feature is in the [changelog](changelog.md).
+
 **Molnheim only supports container deployments.** Use Docker Compose on Linux or the [air-gapped kit](deploy/offline/README.md) with Docker or Podman, including Docker on Synology DSM. The KVM hosts it manages can be separate machines.
 
 ## Deploy with Docker Compose
@@ -40,7 +56,7 @@ For guided setup from a source checkout, run `./install.sh` after cloning. For e
 
 Run `docker compose exec molnheim molnheim help` for [administrative commands, Docker secrets and resource limits](doc/configuration.md#container-operations).
 
-Read on about [availability](doc/availability.md), [monitoring and notifications](doc/monitoring.md), [backups](doc/backups.md) and [configuration](doc/configuration.md). See also [native client pairing and API](doc/api.md), [permissions](doc/permissions.md), [dashboard and hardware monitoring](doc/monitoring.md#host-monitoring), [VM administration](doc/configuration.md#vm-administration), [Docker configuration and updates](doc/install.md), [development](CONTRIBUTING.md), [reporting a security problem](SECURITY.md), and the [changelog](changelog.md).
+Read on about [availability](doc/availability.md), [monitoring and notifications](doc/monitoring.md), [backups](doc/backups.md), [large environments](doc/large-environments.md) and [configuration](doc/configuration.md). See also [native client pairing and API](doc/api.md), [permissions](doc/permissions.md), [dashboard and hardware monitoring](doc/monitoring.md#host-monitoring), [VM administration](doc/configuration.md#vm-administration), [Docker configuration and updates](doc/install.md), [development](CONTRIBUTING.md), [reporting a security problem](SECURITY.md), and the [changelog](changelog.md).
 
 ## Credits and license
 

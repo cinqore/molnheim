@@ -5,6 +5,7 @@ from django.db.models import Avg, Count
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from datetime import timedelta
@@ -69,7 +70,7 @@ def vms(request):
     return answer("vms", [_("VM"), _("State"), _("Host"), _("Organization"), _("Site"), _("Cluster"), _("VM group"), _("vCPUs"), _("Memory (MiB)"), _("Disk space (GiB)"),
                           _("CPU, mean of 7 days (%)"), _("Memory, mean of 7 days (%)"), _("Network, mean of 7 days (Mbit/s)"), _("Last backup"), _("Running since"), _("Needed until"),
                           _("Owners"), _("Tags"), "UUID"], [
-        [vm.name, _("Running") if vm.running_id not in ("", "?") else _("Shut off") if vm.running_id == "" else "", vm.compute.name, vm.compute.customer, vm.compute.site_name, vm.compute.cluster,
+        [vm.name, pgettext("virtual machine", "Running") if vm.running_id not in ("", "?") else _("Shut off") if vm.running_id == "" else "", vm.compute.name, vm.compute.customer, vm.compute.site_name, vm.compute.cluster,
          vm.vm_group, *((known[vm.pk][0], known[vm.pk][1] // 1024) if vm.pk in known else ("", "")), round(disks[vm.pk] / GIB, 1) if vm.pk in disks else "",
          *(_mean(means.get(vm.pk), key) for key in ("cpu", "memory", "network")), _time(backups.get(vm.uuid)), _time(vm.running_since), vm.expires.isoformat() if vm.expires else "",
          ", ".join(sorted(owners.get(vm.pk, []))), ", ".join(tag.name for tag in vm.tags.all()), vm.uuid] for vm in rows])

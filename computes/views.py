@@ -4,7 +4,6 @@ import logging
 import shutil
 import threading
 import time
-from collections import Counter
 from datetime import timedelta
 from contextlib import suppress
 from copy import copy
@@ -19,28 +18,24 @@ from computes.models import Cluster
 from django.contrib import messages
 from django.core import signing
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 from molnheim.middleware import error_text, panel_form
 from instances.disk_io import live_reading
 from instances.models import HostAlarm, HostSample, Instance, LostStart
-from instances.monitoring import thresholds
 from instances.utils import read_list_rows, vm_states
 from instances.views import vm_list_context
 from libvirt import libvirtError
 from logs.audit import audit, changed_fields, snapshot
 from operations import claims, jobs
 from operations.models import Operation
-from operations.utils import busy_message, say
-from vmbackups.models import Backup, BackupRun
-from vmbackups.schedule import IN_MAINTENANCE
+from operations.utils import busy_message
 from vrtManager.connection import CONN_SOCKET, CONN_SSH
 from vrtManager.hostdetails import wvmHostDetails
 from vrtManager.storage import wvmStorages
@@ -109,10 +104,6 @@ CONNECTIONS = {CONN_SSH: "SSH", CONN_SOCKET: "Socket"}
 LIST_WAIT = 10
 
 
-# what the box above the hosts tells of: a pool this full (percent), a snapshot this old
-SNAPSHOT_OLD = timedelta(days=30)
-
-
 def _read_host(compute):
     """Whether the panel reaches the compute, why not, its capacity
     (shown_capacity) and, for one whose host UUID is not kept yet, that UUID
@@ -124,51 +115,21 @@ def _read_host(compute):
     return compute.status, compute.connection_error, shown_capacity(compute), uuid
 
 
-def _read_attention(compute):
-    """The compute's full pools and old snapshots (get_attention); None when
-    they cannot be read."""
-    if compute.status is True:
-        with suppress(libvirtError):
-            return compute.proxy.get_attention(thresholds()["storage"], timezone.now() - SNAPSHOT_OLD)
-    return None
-
-
-def _read_needs(compute):
-    """What the compute's VMs need of another host and what it has (migration_needs); None when
-    they cannot be read. Read apart from _read_attention: a slow or failed read hides no pool."""
-    if compute.status is True:
-        with suppress(libvirtError):
-            return compute.proxy.migration_needs(compute.busy_vms)
-    return None
-
-
 class _HostRead(threading.Thread):
-    """One read of a host (read: _read_host, _read_attention or _read_needs) on a daemon
-    thread: one stuck on its host does not hold the process when it exits."""
+    """One read of a host (_read_host) on a daemon thread: one stuck on its host does not hold the process when it exits."""
 
-    def __init__(self, compute, read, stand_in=(None, 0)):
+    def __init__(self, compute):
         super().__init__(daemon=True, name=f"molnheim-host-{compute.pk}")
-        self.compute, self.read, self.result, self.ended = compute, read, None, None
-        self.stand_in = stand_in  # a "needs" read's: (the result, when it ended) of the one before, if it read
+        self.compute, self.result = compute, None
 
     def run(self):
-        self.result = self.read(self.compute)
-        self.ended = time.monotonic()
+        self.result = _read_host(self.compute)
 
 
 # the reads of the Computes pages of this process, one of a host at a time: a host that
 # hangs holds one thread however often the page is loaded, and no other host's
-_reading = {}  # (its kind, compute pk, its connection settings): its last read
+_reading = {}  # (compute pk, its connection settings): its last read
 _reading_lock = threading.Lock()
-
-# the box's reads (_read_attention, _read_needs) are waited for this long at most: one slow does not hold the page
-ATTENTION_WAIT = 2
-# what a host's VMs need is read again on each load; the last read that ended stands in for this
-# long (seconds) when the new one outlasts ATTENTION_WAIT, so a host of many VMs is still compared
-NEEDS_KEPT = 300
-NEEDS_GRACE = 0.5  # how long a new read is waited for when one stands in for it (seconds)
-
-READ_KINDS = ("host", "attention", "needs")  # _read_host, _read_attention, _read_needs
 
 
 def _read_key(compute):
@@ -177,72 +138,42 @@ def _read_key(compute):
     return (compute.pk, *(getattr(compute, field) for field in ENDPOINT))
 
 
-def _start(compute, kind):
-    """compute's read of kind (READ_KINDS): one of an earlier load still running, else a new one.
-    Callers hold _reading_lock."""
-    key = (kind, *_read_key(compute))
+def _start(compute):
+    """compute's read: one of an earlier load still running, else a new one. Callers hold _reading_lock."""
+    key = _read_key(compute)
     read = _reading.get(key)
     if read is None or not read.is_alive():
-        # a "needs" read that ended stands in for the new one; one that failed leaves none
-        stand_in = (read.result, read.ended) if kind == "needs" and read is not None and read.result is not None \
-            else (None, 0)
-        _reading[key] = _HostRead(copy(compute), {"host": _read_host, "attention": _read_attention,
-                                                  "needs": _read_needs}[kind], stand_in)
+        _reading[key] = _HostRead(copy(compute))
         _reading[key].start()
     return _reading[key]
 
 
-def _stand_in(read):
-    """What the read of what VMs need before read said, if it ended within NEEDS_KEPT, else None."""
-    result, ended = read.stand_in
-    return result if time.monotonic() - ended < NEEDS_KEPT else None
-
-
-def read_hosts(computes, attention=False):
+def read_hosts(computes):
     """Reads each of computes (_read_host) on its own thread: a slow host
     holds back only itself, and one not read within LIST_WAIT is shown as
     not answering. A host whose read of an earlier load still runs is not
     read again: that read is waited for. Each thread reads a copy: one still
-    running later does not change what the page shows. With attention, each
-    one's full pools and old snapshots too (_read_attention, compute.attention),
-    waited for up to ATTENTION_WAIT: None for one that comes later."""
+    running later does not change what the page shows."""
     if computes:
         busy = computes[0].busy_vms  # read here, not in each thread
         for compute in computes:
             compute.busy_vms = busy
     with _reading_lock:
-        keys = {(kind, *_read_key(compute)) for compute in computes for kind in READ_KINDS}
+        keys = {_read_key(compute) for compute in computes}
         # reads ended of computes deleted or changed since: their copies (and credentials) go
         for key in [key for key, read in _reading.items() if key not in keys and not read.is_alive()]:
             del _reading[key]
-        reads = {compute: _start(compute, "host") for compute in computes}
-        scans = {compute: _start(compute, "attention") for compute in computes} if attention else {}
-        needs = {compute: _start(compute, "needs") for compute in computes} if attention else {}
-        stand_ins = {compute: _stand_in(read) for compute, read in needs.items()}
+        reads = {compute: _start(compute) for compute in computes}
     started = time.monotonic()
     for read in reads.values():
         read.join(max(0, started + LIST_WAIT - time.monotonic()))
-    for scan in scans.values():
-        scan.join(max(0, started + ATTENTION_WAIT - time.monotonic()))
-    # a host's needs with a stand-in are waited for NEEDS_GRACE at most, not ATTENTION_WAIT; those of a
-    # host that does not answer not at all: they are not told
-    for compute, read in needs.items():
-        if reads[compute].result is not None and reads[compute].result[0] is True:
-            read.join(max(0, started + (ATTENTION_WAIT if stand_ins[compute] is None else NEEDS_GRACE) - time.monotonic()))
     for compute, read in reads.items():
-        compute.attention = scans[compute].result if compute in scans else None
-        # this load's read if it ended, else the stand-in
-        compute.needs = (stand_ins[compute] if needs[compute].is_alive() else needs[compute].result) \
-            if compute in needs else None
         if read.result is not None:
             compute.status, compute.connection_error, compute.shown_capacity, compute.read_uuid = read.result
             compute.slow = read.compute.slow
-            if compute.status is not True:  # what it said before it stopped answering is not told
-                compute.attention = compute.needs = None
         else:
-            compute.status, compute.shown_capacity, compute.read_uuid, compute.attention = False, None, "", None
+            compute.status, compute.shown_capacity, compute.read_uuid = False, None, ""
             compute.slow = True
-            compute.needs = None
             compute.connection_error = _("The host did not answer within %(seconds)s seconds") % {"seconds": LIST_WAIT}
 
 
@@ -263,12 +194,39 @@ def capacity_summary(branch):
     return result
 
 
+def places(request, children):
+    """The parts below a level of a large inventory, {"cards", "use"}: as the monitor last read them, for so many hosts are not asked while a page waits.
+    children: those of the tree, which has the empty ones too."""
+    from instances import levels
+    from instances.dashboard import latest
+
+    names = levels.scope(request)
+    hosts = levels.within(latest(), names)
+    guests = dict(Instance.objects.filter(is_template=False).order_by().values_list("compute").annotate(Count("pk")))
+    level = levels.overview(names, hosts, guests, graphs=False)
+    known = {card["name"] for card in level["cards"]}
+    empty = [{"name": child["name"], "url": "?" + child["query"], "hosts": 0, "vms": 0, "alarms": 0, "use": {"cpu": None, "memory": None, "storage": None}}
+             for child in children if child["name"] not in known]
+    return {"cards": sorted(level["cards"] + empty, key=lambda card: card["name"].casefold()), "use": level["use"], "hosts_count": len(hosts), "vms_count": level["vms"], "look": level.get("look"), "look_count": level.get("look_count"),
+            "clusters_count": level.get("clusters")}
+
+
+def choose_cluster(request, title, why):
+    """In a large inventory, the way down to a cluster for a page that asks every host it is of; None where the address has one."""
+    if "cluster" in request.GET or "node" in request.GET or not fleet_tree.many():
+        return None
+    navigation = fleet_tree.tree(request, list(Compute.objects.order_by("name")))
+    return render(request, "computes/choose_cluster.html", {**navigation, **places(request, ()), "title": title, "why": why,
+                                                            "level": [_("Organization"), _("Site"), _("Cluster")][min(2, len({"customer", "site"} & request.GET.keys()))]})
+
+
 @superuser_only
 def computes(request):
     """The computes, with what each has given its VMs, and the totals of the
     ones the panel reaches."""
     computes = list(Compute.objects.order_by("name").prefetch_related("tags"))
-    summary = "cluster" not in request.GET and ("customer" in request.GET or "inventory" in request.GET)
+    # every host in one list is for a small inventory
+    summary = "cluster" not in request.GET and "node" not in request.GET and ("customer" in request.GET or "inventory" in request.GET or fleet_tree.many())
     navigation = fleet_tree.tree(request, computes, summarize=summary)
     computes = fleet_tree.scoped(request, computes)
     if summary:
@@ -277,14 +235,19 @@ def computes(request):
             children = [site for org in children for site in org["children"]]
         if "customer" in request.GET:
             children = next((branch["children"] for branch in children if branch["active"]), [])
+        level = _("Cluster") if "site" in request.GET else _("Site") if "customer" in request.GET else _("Organization")
+        if navigation["large_inventory"]:
+            return render(request, "computes/summary.html", {**navigation, "level": level, **places(request, children)})
         read_hosts(computes)
         return render(request, "computes/summary.html", {
             **navigation, "summaries": [capacity_summary(branch) for branch in children],
-            "level": _("Cluster") if "site" in request.GET else _("Site") if "customer" in request.GET else _("Organization"),
+            "level": level,
         })
     totals = {"hosts": len(computes), "connected": 0, "vms": 0, "running": 0,
               "vcpus": 0, "cpus": 0, "assigned": 0, "memory": 0}
-    read_hosts(computes, attention=True)
+    from instances import attention, levels, pies
+
+    read_hosts(computes)
     for compute in computes:
         compute.connection_name = CONNECTIONS.get(compute.type, "")
         if compute.status is True:
@@ -314,65 +277,8 @@ def computes(request):
             navigation["summary"] = availability.summary(cluster, focus.members(cluster))
     return render(request, "computes/list.html",
                   {**navigation, "computes": computes, "clusters": cluster_groups(computes), "totals": totals, "job_resource": claims.bulk_migrate_key(),
-                   "tags": Tag.counts(computes), "attention": attention(computes)})
-
-
-def attention(computes):
-    """What wants a look, for the box above the hosts; empty when nothing: the
-    computes not answering, their new alarms, their full pools and old snapshots (_read_attention),
-    the backup jobs that failed and the backups a schedule did not take in the last 7 days
-    (not for a host in maintenance: the operator's choice), the backups missing
-    or damaged, and the jobs that ended uncertain or wait for over an hour."""
-    week = timezone.now() - timedelta(days=7)
-    vms = {(vm.compute_id, vm.name): vm for vm in Instance.objects.filter(compute__in=computes)}
-    found = {
-        "hosts": [c for c in computes if c.status is not True],
-        "alarms": [alarm for c in computes for alarm in getattr(c, "alarms", ()) if alarm.category != "offline" and alarm.acknowledged_at is None],
-        "pools": [(c, pool) for c in computes for pool in (c.attention or {}).get("pools", [])],
-        "snapshots": [(c, vms.get((c.pk, s["vm"])), s) for c in computes for s in (c.attention or {}).get("snapshots", [])],
-        "failed": Operation.objects.filter(kind="backup.create", state=Operation.FAILED, finished_at__gte=week).count(),
-        "not_taken": sorted(Counter(run.policy for run in BackupRun.objects.filter(
-            day__gte=timezone.localtime(week).date(), state__in=(BackupRun.SKIPPED, BackupRun.FAILED)
-        ).select_related("policy") if run.note != say(IN_MAINTENANCE)).items(), key=lambda item: item[0].name),
-        "missing": Backup.objects.filter(state=Backup.MISSING).count(),
-        "damaged": Backup.objects.filter(state=Backup.READY).exclude(damage=[]).count(),
-        "uncertain": Operation.objects.filter(state=Operation.UNCERTAIN).count(),
-        "waiting": Operation.objects.filter(state=Operation.QUEUED, created_at__lt=timezone.now() - timedelta(hours=1)).count(),
-    }
-    found["lacking"] = lacking(computes)
-    return found if any(found.values()) else {}
-
-
-def lacking(computes):
-    """[(host, other host, [what])]: what the VMs of a host use (migration_needs) that the other
-    host lacks or has otherwise, so that the migration check refuses moving them there: an active
-    network, a network filter or one of other rules, a secret (by UUID or usage). Only hosts that
-    answer and whose needs were read, and of these only the listings read; a host in maintenance
-    is no destination, but its VMs still need one."""
-    needs = {c: c.needs for c in computes if c.status is True and c.needs}
-    found = []
-    for source, need in needs.items():
-        for target, other in needs.items():
-            if target is source or target.maintenance or need["uses"] is None:  # its VMs not read: no source
-                continue
-            uses, has, own = need["uses"], other["has"], need["has"]["filters"] or {}
-            what = []
-            if has["networks"] is not None:
-                what.append((gettext_noop("no active network %(names)s"), sorted(set(uses["networks"]) - set(has["networks"]))))
-            if has["filters"] is not None:
-                what.append((gettext_noop("no network filter %(names)s"), sorted(set(uses["filters"]) - set(has["filters"]))))
-                # compared only with the source's own filter: one it lacks too is not another's rules
-                what.append((gettext_noop("network filter %(names)s with other rules"),
-                             sorted(n for n in uses["filters"] if n in has["filters"] and n in own and has["filters"][n] != own[n])))
-            if has["secrets"] is not None:
-                usages = {tuple(usage) for usage in has["usages"]}
-                what.append((gettext_noop("no secret %(names)s"),
-                             sorted([*(set(uses["secrets"]) - set(has["secrets"])),
-                                     *(usage for usage_type, usage in uses["usages"] if (usage_type, usage) not in usages)])))
-            what = [_(text) % {"names": ", ".join(names)} for text, names in what if names]
-            if what:
-                found.append((target, source, what))
-    return found
+                   "tags": Tag.counts(computes), "pies": pies.address(levels.scope(request)) if navigation.get("active_cluster") and totals["vms"] else "",
+                   "findings": attention.count({host.pk for host in computes} if navigation.get("active_cluster") else None)})
 
 
 @superuser_only
@@ -391,7 +297,9 @@ def overview(request, compute_id):
     compute = get_object_or_404(Compute, pk=compute_id)
     # the connection itself, not a TCP probe: ssh aliases and ProxyJump hosts
     # are not reachable by name and port from here
-    context = {"compute": compute, "connected": compute.status is True,
+    from instances import pies
+
+    context = {"compute": compute, "pies": pies.address(host=compute.pk), "connected": compute.status is True,
                # in maintenance, the host's latest bulk migration of that maintenance, or one still running:
                # whether its VMs are being moved, or how that ended
                "bulk": Operation.objects.filter(kind="host.bulk_migrate", resource=claims.compute_key(compute.pk))
@@ -656,6 +564,8 @@ def balance(request):
             return redirect("computes")
         return redirect("balance")
 
+    if page := choose_cluster(request, _("Balance"), _("The hosts of a cluster are balanced among themselves.")):
+        return page
     scope = {k: request.GET[k] for k in ("site", "customer", "cluster", "node") if k in request.GET}
     computes, hosts, instances, loads, room, sizes = read_fleet(request)
     summaries = fleet_tree.cluster_totals(scope, computes, instances, loads, sizes)

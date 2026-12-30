@@ -25,7 +25,8 @@ function showUsage(usage) {
         if (!bar) return;  // a rate has no whole to be a share of
         bar.hidden = false;
         bar.firstElementChild.style.width = now[kind] + "%";
-        cell.classList.toggle("vm-meter-high", now[kind] >= 90);
+        cell.classList.toggle("vm-meter-high", now[kind] >= 75 && now[kind] < 90);  // as the heatmap has it
+        cell.classList.toggle("vm-meter-full", now[kind] >= 90);
     });
 }
 

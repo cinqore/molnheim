@@ -1,12 +1,14 @@
-{% extends "base.html" %}
+{% extends request.in_panel|yesno:"base.html,computes/host_base.html" %}
 {% load i18n common_tags %}
 {% block title %}{{ compute.name }} · {% trans "Diagnostics" %}{% endblock %}
 {% block panel_title %}{{ compute.name }} · {% trans "Diagnostics" %}{% endblock %}
-{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{{ compute.name }} · {% trans "Diagnostics" %}</span>{% endblock %}
-{% block page_heading_extra %}{% if hardware_enabled %}<a class="btn btn-sm btn-primary" href="{% url 'compute_live' compute.pk %}">{% trans "Live statistics" %}</a>{% endif %}
-<a class="btn btn-sm btn-outline-secondary" href="{% url 'index' %}?host={{ compute.pk }}">{% trans "Resource history" %}</a>
-{% if not request.in_panel %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'overview' compute.id %}">{% trans "Overview" %}</a>{% endif %}{% endblock %}
+{% block page_heading %}{% if request.in_panel %}<span class="visually-hidden">{{ compute.name }} · {% trans "Diagnostics" %}</span>{% else %}{{ compute.name }}{% endif %}{% endblock %}
+{% block page_heading_extra %}{{ block.super }}{% if request.in_panel %}{% if hardware_enabled %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'compute_live' compute.pk %}"><i class="bi bi-activity" aria-hidden="true"></i> {% trans "Live statistics" %}</a>{% endif %}
+<a class="btn btn-sm btn-outline-secondary" href="{% url 'index' %}?host={{ compute.pk }}"><i class="bi bi-clock-history" aria-hidden="true"></i> {% trans "Resource history" %}</a>{% endif %}{% endblock %}
 {% block content %}
+{% if not request.in_panel %}{% include "computes/host_nav.html" with section="diagnostics" %}
+<div class="d-flex flex-wrap justify-content-end gap-2 mb-3">{% if hardware_enabled %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'compute_live' compute.pk %}"><i class="bi bi-activity" aria-hidden="true"></i> {% trans "Live statistics" %}</a>{% endif %}
+<a class="btn btn-sm btn-outline-secondary" href="{% url 'index' %}?host={{ compute.pk }}"><i class="bi bi-clock-history" aria-hidden="true"></i> {% trans "Resource history" %}</a></div>{% endif %}
 {% if hint %}<div class="alert alert-warning">{{ compute.connection_error }} · {{ hint }}</div>{% endif %}
 {% if read_error %}<p class="alert alert-warning">{{ read_error }}</p>{% endif %}
 <div class="row g-3 host-page">
@@ -14,7 +16,7 @@
 <h2 class="card-header h6">{% trans "Connection" %}</h2>
 <dl class="facts">
   <div><dt>{% trans "Address" %}</dt><dd>{{ compute.hostname }}</dd></div>
-  <div><dt>{% trans "Status" %}</dt><dd>{% if connected %}<span class="vm-state vm-state-success">{% trans "Connected" %}</span>{% else %}<span class="vm-state vm-state-danger">{% trans "Not connected" %}</span>{% endif %}{% if compute.maintenance %} · {% trans "In maintenance" %}{% endif %}</dd></div>
+  <div><dt>{% trans "Status" %}</dt><dd>{% if connected %}<span class="vm-state vm-state-success">{% trans "Online" %}</span>{% else %}<span class="vm-state vm-state-danger">{% trans "Offline" %}</span>{% endif %}{% if compute.maintenance %} · {% trans "In maintenance" %}{% endif %}</dd></div>
   <div><dt>{% trans "Last successful check" %}</dt><dd>{{ compute.last_connected|when|default:"—" }}</dd></div>
   {% if identity %}<div><dt>{% trans "SSH user" %}</dt><dd>{{ compute.login }}</dd></div>
   <div><dt>{% trans "SSH key" %}</dt><dd>{{ identity.name }}<br><code>{{ identity.fingerprint|default:"—" }}</code></dd></div>{% endif %}

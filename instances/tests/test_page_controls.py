@@ -131,7 +131,7 @@ class PageControlsTestCase(PageControls, TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_header_names_the_vm_its_place_and_resources(self):
-        """Host links for administrators, the VM list for its owner; the
+        """Its group and host for administrators, the VM list for its owner; the
         guest agent's state in words; each disk with its device name."""
         disks = [{"dev": "vda", "size": 2 << 30}, {"dev": "vdb", "size": 1 << 30}]
         with patch.object(Instance, "disks", new_callable=PropertyMock, return_value=disks), \
@@ -142,7 +142,8 @@ class PageControlsTestCase(PageControls, TestCase):
             self.controls(self.user("hdr-owner", owner={}))
             owner_page = lxml_html.fromstring(self.last_page)
         links = "//nav[@aria-label='Location']/a"
-        self.assertEqual([a.text_content().strip() for a in admin_page.xpath(links)], ["ctl-compute", "Virtual machines"])
+        group, host = [a.text_content().strip() for a in admin_page.xpath(links)]
+        self.assertEqual((group, host), ("Default", "ctl-compute"))
         self.assertEqual([a.text_content().strip() for a in owner_page.xpath(links)], ["Virtual machines"])
         self.assertIn("Guest agent not connected", self.last_page)
         self.assertIn("vda 2\xa0GiB · vdb 1\xa0GiB", self.last_page)
@@ -264,7 +265,7 @@ class PageControlsTestCase(PageControls, TestCase):
 
     def test_state_appears_once_beside_the_name(self):
         admin = get_user_model().objects.create_superuser("power_strip_admin", "ps@example.com", "x")
-        for status, now in ((1, "Active"), (3, "Suspended"), (5, "Off"), (6, None)):
+        for status, now in ((1, "Running"), (3, "Suspended"), (5, "Off"), (6, None)):
             with self.subTest(status=status):
                 self.controls(admin, status=status)
                 doc = lxml_html.fromstring(self.last_page)

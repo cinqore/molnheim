@@ -4,11 +4,13 @@ from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
 from django.utils import timezone
+from lxml.html import fromstring
 
 from computes import focus, pool, spare
 from computes.balance import Room, spread
 from computes.models import Cluster, Compute, Tag
 from instances.models import Instance, SavedConfig
+from molnheim.common_tags import when
 from operations.utils import words
 from vrtManager.util import OperationError
 
@@ -37,6 +39,38 @@ class PoolTests(Fixture):
         with patch("computes.pool.time.time", return_value=time.time() + 130):
             spare.refuse_start(self.a, self.domain("small", 1))
         spare.refuse_start(self.a, self.domain("web", 4))  # itself again
+
+    def test_the_pages_of_the_pool_and_of_a_group(self):
+        self.mode("running")
+        self.enterContext(patch("computes.views.read_hosts"))
+        place = {"customer": self.cluster.customer, "site": self.cluster.datacenter, "cluster": self.cluster.name}
+        page = self.client.get(reverse("resources"), place)
+        rings = page.context["total"]["memory"]["ring"]
+        self.assertEqual(rings[0][::2], ("own", "0.00"))
+        self.assertLess(float(rings[1][2]), 0)  # it begins where the one before ends
+        self.assertContains(page, 'class="ring-on"')
+        # a time is no HTML in the name of its link
+        with patch("computes.cover._backup", return_value=("look", when(timezone.now()), "", [])):
+            page = self.client.get(reverse("protection"), place)
+        names = fromstring(page.content).xpath("//a[contains(@class, 'cover-why')]/@aria-label")
+        self.assertTrue(names)
+        self.assertFalse([name for name in names if "<" in name])
+        self.assertNotIn("&lt;time", page.content.decode())
+        # the group is a pool: 48 GiB of three hosts, 1 for each, 8 in use, and 8 kept in all for a host that is lost
+        page = self.client.get(reverse("availability"), place)
+        had = page.context["redundancy"][0]["pool"]
+        self.assertEqual({name: had[name] / GIB for name in ("size", "own", "on", "kept", "free", "largest")}, {"size": 48, "own": 3, "on": 8, "kept": 8, "free": 29, "largest": 15})
+        self.assertContains(page, "3 hosts with 48\xa0GiB together")
+        # one question, with sides where there are any
+        url = reverse("cluster_redundancy", args=[self.cluster.pk])
+        self.assertContains(self.client.get(url), 'value="pool"')
+        self.alone()
+        others = Compute.objects.exclude(pk__in=[self.a.pk, self.b.pk])
+        others.update(cluster="Elsewhere")
+        page = self.client.get(url)
+        self.assertNotContains(page, 'value="pool"')
+        self.assertContains(page, "On the other host")
+        self.assertEqual([[host.pk for host in side] for side in page.context["board"]["sides"]][:2], [[self.a.pk], [self.b.pk]])
 
     def test_those_that_are_off_are_counted_too(self):
         self.alone()

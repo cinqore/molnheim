@@ -52,7 +52,7 @@ class ComputesPageTests(TestCase):
         found = {c1.id: {"cpus": 16, "memory": 64 * GIB, "vcpus": {"all": 40, "running": 24},
                          "assigned": {"all": 48 * GIB, "running": 32 * GIB}, "ratio": 2.5, "vms": VMS}}
         with patch.object(Compute, "capacity", new=property(lambda c: found.get(c.id))), \
-                patch.object(Compute, "status", new=True), patch("computes.views._read_attention", return_value=None):
+                patch.object(Compute, "status", new=True):
             page = html.fromstring(self.client.get(reverse("computes")).content)
         headers = [" ".join(th.text_content().split()) for th in page.xpath("//thead//th")]
         # no pools: measuring their space scans each pool of each host (views.host_pools)
@@ -60,7 +60,7 @@ class ComputesPageTests(TestCase):
         one, two = page.xpath("//tbody/tr")
         cells = [" ".join(td.text_content().split()) for td in one.xpath("td")]
         self.assertIn("host-one 192.0.2.1 · SSH", cells[0])
-        self.assertEqual(cells[1:3], ["Connected", "6 3 running"])
+        self.assertEqual(cells[1:3], ["Online", "6 3 running"])
         self.assertNotIn("2.5:1", cells[3])
         self.assertIn("CPU overcommit · 150%", cells[3])
         self.assertNotIn("vCPUs 40 · Logical CPUs 16", cells[3])
@@ -69,7 +69,7 @@ class ComputesPageTests(TestCase):
         self.assertNotIn("32 GiB in running VMs", cells[4])
         # the totals of the hosts read: host-two's capacity could not be
         totals = [" ".join(card.text_content().split()) for card in page.xpath("//div[@class='card-body']")]
-        self.assertEqual(totals, ["Hosts 2 / 2 connected", "VMs 3 / 6 running", "vCPUs given 40 Logical CPUs 16",
+        self.assertEqual(totals, ["Hosts 2 / 2 online", "VMs 3 / 6 running", "vCPUs given 40 Logical CPUs 16",
                                   "Memory given 48 GiB of 64 GiB"])
         # host-two could not be read: one cell says so
         self.assertIn("capacity could not be read", " ".join(two.text_content().split()))

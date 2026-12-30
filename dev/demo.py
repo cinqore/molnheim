@@ -3,6 +3,8 @@
 
     python dev/demo.py /tmp/demo            fills a new folder and serves it on http://127.0.0.1:8123
     python dev/demo.py /tmp/demo --lost     the same with a host that was lost
+    python dev/demo.py /tmp/large --large   8 organizations with 3 sites each, 12 clusters in a site and 8 hosts in a cluster, beside those: to see
+                                            that the pages stay quick and tidy with 2,304 hosts and 23,000 VMs. It takes some minutes to fill
 
 Sign in as demo, password demo. The hosts are libvirt's test driver: nothing is connected to, and the database of this checkout is not used.
 Every name in it is invented. Keep it so: the pictures are published."""
@@ -26,10 +28,15 @@ FLEET = {
     ("Longship Retail", "Aarhus", "Stores"): {"aar-stor-01": "web-09 mail-06 cache-06 build-06 db-05", "aar-stor-02": "files-06 build-07 mail-07 web-10", "aar-stor-03": "cache-07 mail-08 db-06 files-07 web-11"},
     ("Midgard Labs", "Uppsala", "Research"): {"upp-rese-01": "db-07 build-08 mail-09 cache-08 files-08", "upp-rese-02": "web-12 cache-09 build-09 db-08 mail-10"},
 }
+SYSTEMS = {"web": "Debian GNU/Linux 13 (trixie)", "db": "openSUSE Leap 16.0", "files": "Debian GNU/Linux 13 (trixie)", "mail": "Ubuntu 24.04.3 LTS", "cache": "AlmaLinux 10.0", "build": "Windows Server 2025 Standard"}
 GROUPS = {"web": "Web", "db": "Databases", "files": "Storage", "mail": "Mail", "cache": "Web", "build": "CI"}
 SIZES = {"web": (4, 8), "db": (8, 32), "files": (2, 8), "mail": (4, 12), "cache": (6, 24), "build": (8, 16)}  # vCPUs, GiB
 BUSY = {"db-05": 95, "cache-07": 84, "build-08": 79, "build-02": 71}  # percent; the others are calmer
 LOST = "ber-stag-03"
+# --large: organizations with their sites, and what a site's clusters are called
+LARGE = {"Asgard Finance": "Aalborg Bodø Dalarna", "Birka Logistics": "Esbjerg Falun Gävle", "Fenrir Energy": "Halden Ivalo Jokkmokk", "Heimdal Health": "Kiruna Luleå Molde", "Idun Foods": "Narvik Odense Porvoo",
+         "Njord Shipping": "Ringsted Skagen Tønder", "Sleipner Rail": "Umeå Viborg Ystad", "Valhalla Media": "Ängelholm Ørsta Åre"}
+LARGE_CLUSTERS = ("Analytics", "Build", "Databases", "Desktops", "Edge", "Mail", "Production", "Recovery", "Staging", "Storage", "Test", "Web")
 SENSORS = """@sensors
 coretemp-isa-0000
 Package id 0:  +57.0°C  (high = +86.0°C, crit = +96.0°C)
@@ -99,7 +106,7 @@ def domain(vm):
 
 
 def node(host):
-    ports = "".join(f"<interface type='ethernet' name='eth{n}'><start mode='onboot'/><mac address='aa:bb:cc:dd:{host.pk:02x}:0{n}'/><mtu size='1500'/></interface>" for n in range(3))
+    ports = "".join(f"<interface type='ethernet' name='eth{n}'><start mode='onboot'/><mac address='aa:bb:cc:dd:{host.pk % 256:02x}:0{n}'/><mtu size='1500'/></interface>" for n in range(3))
     disks = "".join(f"<volume type='file'><name>{vm.name}.qcow2</name><capacity>{120 * GIB}</capacity><allocation>{60 * GIB}</allocation><target><path>/srv/vm-disks/{vm.name}.qcow2</path><format type='qcow2'/></target></volume>" for vm in host.instance_set.all())
     pools = "".join(f"<pool type='dir'><name>{name}</name><capacity>{size << 40}</capacity><allocation>{size << 39}</allocation><available>{size << 39}</available><target><path>/srv/{name}</path></target>{disks if name == 'vm-disks' else ''}</pool>"
                     for name, size in (("vm-disks", 4), ("iso", 1), ("backup", 8)))
@@ -194,7 +201,7 @@ def fleet(now):
                                           bmc_address=address, bmc_login="molnheim", bmc_seen={"at": now.timestamp(), "address": address, "error": []})
             for vm_name in vms.split():
                 vm = Instance.objects.create(name=vm_name, uuid=str(UUID(int=random.getrandbits(128), version=4)), compute=host, vm_group=GROUPS[vm_name.split("-")[0]])
-                Instance.objects.filter(pk=vm.pk).update(created=now - timedelta(days=90), running_since=now - timedelta(days=vm.pk % 30 + 1, hours=3))
+                Instance.objects.filter(pk=vm.pk).update(created=now - timedelta(days=90), running_id=f"{host.pk}:{vm.pk}", file_systems={"os": SYSTEMS[vm_name.split("-")[0]]}, running_since=now - timedelta(days=vm.pk % 30 + 1, hours=3))
                 SavedConfig.objects.create(instance=vm, digest="demo", xml=domain(vm).replace(" xmlns:test='http://libvirt.org/schemas/domain/test/1.0'", "").replace("<test:runstate>1</test:runstate>", ""))
     keys = dict(Compute.objects.values_list("name", "pk"))
     for name, mode, sides in (("Production", "spread", (("ber-prod-01",), ("ber-prod-02",), ("osl-dr-01", "osl-dr-02"))), ("Staging", "pool", (("ber-stag-01", "ber-stag-02", "ber-stag-03"),))):
@@ -254,6 +261,60 @@ def samples(now):
     HostSample.objects.filter(pk=HostSample.objects.filter(compute__name="ber-prod-01").order_by("-at").first().pk).update(hardware=data, warnings=["hardware"], temperature=74.5)
     if not HostSample.objects.exclude(hardware={}).exists():
         raise SystemExit("the hardware of ber-prod-01 was not kept")
+
+
+def many(now):
+    """The organizations of --large: enough of each thing to fill the lists, with fewer readings than a real panel has."""
+    from django.contrib.auth import get_user_model
+
+    from computes.models import Cluster, Compute
+    from instances.models import HostAlarm, HostSample, Instance, PoolSample, VMSample
+
+    places = [(customer, site, name) for customer, sites in LARGE.items() for site in sites.split() for name in LARGE_CLUSTERS]
+    Cluster.objects.bulk_create(Cluster(customer=customer, datacenter=site, name=name, vm_groups=["CI", "Databases", "Mail", "Storage", "Web"]) for customer, site, name in places)
+    hosts = []
+    for customer, site, name in places:
+        for n in range(1, 9):
+            number = len(hosts)
+            hosts.append(Compute(name=f"{site[:3].lower()}-{name[:4].lower()}-{n:02}", hostname=f"10.{number // 65536}.{number // 256 % 256}.{number % 256}", login="molnheim", type=4, datacenter=site, customer=customer, cluster=name, iso_pool="iso", watch_hardware=False))
+    hosts = Compute.objects.bulk_create(hosts, batch_size=500)
+    kinds, vms, taken = list(GROUPS), [], 100
+    for host in hosts:
+        for _n in range(random.randint(8, 12)):
+            taken += 1
+            kind = random.choice(kinds)
+            vms.append(Instance(name=f"{kind}-{taken}", uuid=str(UUID(int=random.getrandbits(128), version=4)), compute=host, vm_group=GROUPS[kind], file_systems={"os": SYSTEMS[kind]}, running_id="" if random.random() < .06 else f"{host.pk}:{taken}"))
+    vms = Instance.objects.bulk_create(vms, batch_size=500)
+    readings, pools, use = [], [], []
+    for n, host in enumerate(hosts):
+        cpu, memory, away = 20 + 11 * (n % 6), 40 + 9 * (n % 5), n % 577 == 9
+        for k in range(49):
+            readings.append(HostSample(compute=host, online=not (away and k < 2), at=now - timedelta(minutes=30 * k), cores=64, ram=256 * GIB, storage=50, disk_iops=900, disk_ms=2.1, disk_io=60 + 40 * math.sin((k + n) / 8), cpu=int(cpu + 10 * math.sin((k + n) / 9)), memory=int(memory + 3 * math.sin(k / 12))))
+        pools += [PoolSample(compute=host, name=name, day=now.date() - timedelta(days=back), capacity=size * GIB, used=int(size * (.3 + .07 * (n // 8 * 5 % 9) - back / 400) * GIB)) for back in range(0, 30, 3) for name, size in (("vm-disks", 4000), ("backup", 8000))]
+    at(HostSample, readings)
+    PoolSample.objects.bulk_create(pools, batch_size=800)
+    for vm in vms:
+        if vm.running_id:
+            cpu, memory = random.choice((3, 4, 6, 9, 14, 18, 25, 33, 41, 55, 82)), random.uniform(25, 85)
+            use += [VMSample(instance=vm, at=now - timedelta(minutes=20 * k), cpu=cpu + random.uniform(-2, 2), memory=memory, disk_io=cpu / 4, network=cpu / 3, disk_ms=1.5 + cpu / 30, disk_bytes=60 * GIB) for k in range(3)]
+    VMSample.objects.bulk_create(use, batch_size=800)
+    from vmbackups.models import Backup, BackupPolicy, BackupTarget
+
+    boss, target = get_user_model().objects.get(username="demo"), BackupTarget.objects.first()
+    for turn, name in enumerate(("Large, early", "Large, late")):
+        policy = BackupPolicy.objects.create(name=name, target=target, time=time(1 + 2 * turn), keep=14, full_every=7, owner=boss)
+        own = [vm for n, vm in enumerate(vms) if n % 10 < 9 and n % 2 == turn]  # one of ten has none
+        policy.instances.through.objects.bulk_create([policy.instances.through(backuppolicy=policy, instance=vm) for vm in own], batch_size=800)
+        start = datetime.combine(now.date(), policy.time, tzinfo=now.tzinfo)
+        start -= timedelta(days=1 if start > now else 0)
+        parents = {}
+        for back in range(13, -1, -1):
+            moment = start - timedelta(days=back)
+            rows = [Backup(uuid=UUID(int=random.getrandbits(128), version=4), target=target, instance=vm, vm_uuid=vm.uuid, vm_name=vm.name, compute_name=vm.compute.name, state=Backup.READY, consistency=Backup.FROZEN, policy=policy,
+                           parent=None if back % 7 == 6 else parents.get(vm.pk), prefix=f"{vm.name}-{back}", size=3 * GIB, finished_at=moment + timedelta(minutes=6), verified_at=moment + timedelta(hours=3) if back > 1 else None, created_at=moment)
+                    for n, vm in enumerate(own) if back or n % 50]  # and a few missed the last
+            parents |= {row.instance_id: row for row in at(Backup, rows, "created_at")}
+    HostAlarm.objects.bulk_create([HostAlarm(compute=host, condition="memory", detail="Memory 93%", observed_at=now) for host in hosts[::97]])
 
 
 def protection(now, boss):
@@ -343,7 +404,7 @@ def watching(now, boss):
     AppSettings.objects.filter(key="SETUP_CHECKLIST").update(value="False")
 
 
-def fill(folder):
+def fill(folder, large):
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
     from django.db import transaction
@@ -361,6 +422,8 @@ def fill(folder):
         samples(now)
         protection(now, boss)
         watching(now, boss)
+        if large:
+            many(now)
     (folder / "demo").write_text("made by dev/demo.py\n")
 
 
@@ -382,6 +445,7 @@ def main():
     asked.add_argument("folder", type=Path)
     asked.add_argument("--port", type=int, default=8123)
     asked.add_argument("--lost", action="store_true", help=f"{LOST} was lost nine minutes ago")
+    asked.add_argument("--large", action="store_true", help="fill the folder with 2,304 hosts more")
     options = asked.parse_args()
     folder = options.folder.resolve()
     if folder.exists() and any(folder.iterdir()) and not (folder / "demo").exists():
@@ -392,7 +456,7 @@ def main():
     from django.utils import timezone
 
     if not (folder / "demo").exists():
-        fill(folder)
+        fill(folder, options.large)
         fresh = True
     else:
         fresh = False
@@ -405,7 +469,13 @@ def main():
         from django.db import connections
 
         with patch.object(ready, "close_old_connections", lambda: connections.close_all()):
-            ready.check(Cluster.objects.get(name="Production"))
+            ready.check(Cluster.objects.get(name="Production", datacenter="Bergen"))
+    from vmbackups import coverage
+
+    from instances import days
+
+    coverage.run()  # as the worker does, which the demo has not
+    days.run()
     if options.lost:
         lose(timezone.now())
     print(f"http://127.0.0.1:{options.port}/ · demo / demo · {Instance.objects.count()} VMs", flush=True)

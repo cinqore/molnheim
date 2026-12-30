@@ -27,18 +27,54 @@
         save('collapsed', scroll.hidden ? '1' : '0');
         if (!scroll.hidden) scroll.scrollTop = Number(read('scroll'));
     };
-    const nodes = [...tree.querySelectorAll('details')];
-    for (const node of nodes) {
-        const saved = read(node.dataset.key);
-        if (node.querySelector('[aria-current]')) node.open = true;
-        else if (saved !== null) node.open = saved === '1';
-        node.addEventListener('toggle', () => {
-            if (!node.hasAttribute('data-open')) save(node.dataset.key, node.open ? '1' : '0');
-        });
+    // A large inventory has the hosts and VMs of the open cluster alone: another branch (data-later) is read as it is opened, and a search
+    // is the panel's. adopt() makes what was read work as what the page came with.
+    const large = tree.hasAttribute('data-find');
+    const nodes = [], guests = [], steps = [];
+    function adopt(root) {
+        const branches = [...root.querySelectorAll('details')], links = [...root.querySelectorAll('.tree-link')], vms = links.filter(link => link.dataset.uuid);
+        nodes.push(...branches);
+        guests.push(...vms);
+        for (const step of steps) step(branches, links, vms);
     }
+    async function openLater(node) {
+        const level = node.querySelector('.tree-level');
+        if (node.hasAttribute('aria-busy')) return;
+        node.setAttribute('aria-busy', 'true');
+        const notice = document.createElement('div');
+        level.replaceChildren(notice);
+        panelFeedback.loading(notice);
+        try {
+            const response = await panelFetch(node.dataset.later);
+            if (!response.ok || response.redirected) throw Error();
+            const part = new DOMParser().parseFromString(await response.text(), 'text/html');
+            delete node.dataset.later;
+            level.replaceChildren(...part.body.childNodes);
+            adopt(level);
+            refresh(true);
+        } catch { panelFeedback.failed(notice, () => openLater(node)); }
+        node.removeAttribute('aria-busy');
+    }
+    steps.push(branches => {
+        for (const node of branches) {
+            const saved = read(node.dataset.key);
+            node.addEventListener('toggle', () => {
+                if (!node.hasAttribute('data-open')) save(node.dataset.key, node.open ? '1' : '0');
+                if (node.open && node.dataset.later) openLater(node);
+            });
+            if (node.querySelector('[aria-current]')) node.open = true;
+            else if (saved !== null) node.open = saved === '1';
+        }
+    });
     // branches with neither a host nor a VM: hidden, but for the one open, until the reader shows them
     const empties = tree.querySelector('#inventory-empty');
-    const bare = nodes.filter(node => !node.querySelector('[data-host], [aria-current]') && !node.parentElement.closest('details:has([data-host])'));
+    let hasBare = false;
+    steps.push(branches => {
+        const bare = branches.filter(node => !node.matches('[data-holds]') && !node.querySelector('[data-host], [data-holds], [aria-current]') && !node.parentElement.closest('details:has([data-host], [data-holds])'));
+        for (const node of bare) node.classList.add('tree-empty');
+        hasBare ||= bare.length > 0;
+        empties.hidden = !hasBare;
+    });
     function hideEmpty(hidden) {
         tree.classList.toggle('hide-empty', hidden);
         empties.setAttribute('aria-pressed', String(hidden));
@@ -46,8 +82,6 @@
         empties.setAttribute('aria-label', empties.title);
         empties.firstElementChild.className = hidden ? 'bi bi-eye-slash' : 'bi bi-eye';
     }
-    for (const node of bare) node.classList.add('tree-empty');
-    empties.hidden = !bare.length;
     let hideNow = true;
     try { hideNow = localStorage.getItem(prefix + 'empties') !== '0'; } catch {}
     hideEmpty(hideNow);
@@ -55,11 +89,13 @@
         hideEmpty(!tree.classList.contains('hide-empty'));
         try { localStorage.setItem(prefix + 'empties', tree.classList.contains('hide-empty') ? '1' : '0'); } catch {}
     };
-    scroll.scrollTop = Number(read('scroll'));
-    const active = scroll.querySelector('[aria-current]');
-    if (active) {
-        const box = active.getBoundingClientRect(), panel = scroll.getBoundingClientRect();
-        if (box.top < panel.top || box.bottom > panel.bottom) scroll.scrollTop += box.top - panel.top - 50;
+    function showCurrent() {
+        scroll.scrollTop = Number(read('scroll'));
+        const active = scroll.querySelector('[aria-current]');
+        if (active) {
+            const box = active.getBoundingClientRect(), panel = scroll.getBoundingClientRect();
+            if (box.top < panel.top || box.bottom > panel.bottom) scroll.scrollTop += box.top - panel.top - 50;
+        }
     }
     scroll.addEventListener('scroll', () => { if (!scroll.hidden) save('scroll', scroll.scrollTop); });
     const move = document.getElementById('inventory-move');
@@ -149,14 +185,18 @@
     }
     let menuSource;
     const menu = document.getElementById('tree-actions');
-    for (const link of tree.querySelectorAll('.tree-link')) {
-        const template = link.nextElementSibling;
+    // the addresses of one VM from those of the page's template, which have zeros in its place
+    const guestActions = document.getElementById('tree-vm-actions');
+    const pkOf = link => link.getAttribute('href').match(/\/(\d+)\/$/)[1];
+    const ofGuest = (address, link) => address.replace(/0{8}-[0-]+/, link.dataset.uuid).replace('/0/', '/' + (address.includes('/console/') ? link.dataset.host : pkOf(link)) + '/');
+    steps.push((_branches, links) => { for (const link of links) {
+        const template = link.dataset.uuid ? guestActions : link.nextElementSibling;
         if (template?.tagName !== 'TEMPLATE') continue;
         if (link.dataset.uuid) {
             const row = document.createElement('div');
             row.className = 'tree-vm';
             link.before(row);
-            row.append(link, template);
+            row.append(link);
         }
         if (!menu.showPopover || !template.content.querySelector('a')) continue;
         link.setAttribute('aria-haspopup', 'true');
@@ -174,7 +214,11 @@
                 status.textContent = link.dataset.activity;
                 menu.append(status);
             } else {
-                menu.append(template.content.cloneNode(true));
+                const actions = template.content.cloneNode(true);
+                if (link.dataset.uuid) for (const action of actions.querySelectorAll('a')) for (const name of ['href', 'data-quick', 'data-window']) {
+                    if (action.hasAttribute(name)) action.setAttribute(name, ofGuest(action.getAttribute(name), link));
+                }
+                menu.append(actions);
             }
             for (const action of menu.querySelectorAll('[data-power]')) {
                 if (action.dataset.power !== link.dataset.state) action.remove();
@@ -195,7 +239,7 @@
                 open(rect.left, rect.bottom);
             }
         };
-    }
+    } });
     const quick = document.getElementById('quick-vm');
     const content = quick.querySelector('[data-content]');
     quick.querySelector('[data-cancel]').onclick = () => quick.close();
@@ -341,9 +385,8 @@
     };
     const tools = tree.querySelector('.tree-tools');
     const filter = tools.querySelector('select');
-    const guests = [...scroll.querySelectorAll('a[data-uuid]')];
     const recent = new Set((read('recent') || '').split(',').filter(Boolean));
-    const selected = guests.find(link => link.hasAttribute('aria-current'));
+    const selected = scroll.querySelector('a[data-uuid][aria-current]');
     if (selected) {
         recent.delete(selected.dataset.uuid);
         recent.add(selected.dataset.uuid);
@@ -351,7 +394,46 @@
         save('recent', [...recent].join(','));
     }
 
+    const branches = scroll.querySelector('[data-branches]'), found = scroll.querySelector('[data-found]');
+    let finding, asked;
+    // of a large inventory the panel finds what the search asks for: a list in the place of the tree
+    async function findLater() {
+        const text = search.value.trim(), mode = filter.value;
+        asked?.abort();
+        guests.splice(0, guests.length, ...guests.filter(link => !found.contains(link)));
+        tree.querySelector('#tree-no-match').hidden = true;
+        branches.hidden = !!(text || mode);
+        found.hidden = !branches.hidden;
+        if (found.hidden) return found.replaceChildren();
+        const url = new URL(tree.dataset.find, location.href);
+        url.searchParams.set('q', text);
+        url.searchParams.set('mode', mode);
+        if (mode === 'recent') url.searchParams.set('uuids', [...recent].join(','));
+        if (mode === 'pin') {
+            const start = favoriteKey({dataset: {uuid: ''}});
+            try { url.searchParams.set('uuids', Object.keys(localStorage).filter(key => key.startsWith(start) && localStorage.getItem(key) === '1').map(key => key.slice(start.length)).slice(0, 100).join(',')); } catch {}
+        }
+        const notice = document.createElement('div');
+        found.replaceChildren(notice);
+        panelFeedback.loading(notice);
+        const own = asked = new AbortController();
+        try {
+            const response = await panelFetch(url, own.signal);
+            if (!response.ok || response.redirected) throw Error();
+            const part = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (own.signal.aborted) return;
+            found.replaceChildren(...part.body.childNodes);
+            tree.querySelector('#tree-no-match').hidden = !!found.querySelector('.tree-link');
+            adopt(found);
+            refresh(true);
+        } catch { if (!own.signal.aborted) panelFeedback.failed(notice, findLater); }
+    }
     function filterTree(refreshOnly = false) {
+        if (large) {
+            clearTimeout(finding);
+            if (refreshOnly !== true) finding = setTimeout(findLater, 250);
+            return;
+        }
         const text = search.value.trim().toLowerCase();
         const mode = filter.value;
         const filtering = Boolean(text || mode);
@@ -390,7 +472,7 @@
     for (const button of tools.querySelectorAll('button')) {
         button.onclick = () => {
             const expand = button.hasAttribute('data-expand-all');
-            for (const node of nodes) if (!node.hidden) node.open = expand;
+            for (const node of nodes) if (!node.hidden && !(expand && node.dataset.later)) node.open = expand;
         };
     }
 
@@ -411,7 +493,7 @@
         }
         if (filter.value === 'pin') filterTree();
     }
-    for (const link of guests) {
+    steps.push((_branches, _links, vms) => { for (const link of vms) {
         const pin = document.createElement('button');
         pin.type = 'button';
         link.parentElement.append(pin);
@@ -426,8 +508,10 @@
             paintPin(link, pinned);
             if (filter.value === 'pin') filterTree();
         };
-    }
-    syncPins();
+        let pinned = false;
+        try { pinned = localStorage.getItem(favoriteKey(link)) === '1'; } catch {}
+        paintPin(link, pinned);
+    } });
     window.addEventListener('storage', syncPins);
     document.addEventListener('click', event => {
         if (event.target.closest('tr [data-favorite]')) queueMicrotask(syncPins);
@@ -508,11 +592,11 @@
         badge(task, labelNow);
         link.querySelector('[data-percent]').textContent = Number.isFinite(activity?.percent) ? activity.percent + '%' : '';
     }
-    for (const link of guests) {
+    steps.push((_branches, _links, vms) => { for (const link of vms) {
         const vm = link.dataset;
         paint(link, vm.state, vm.warning, vm.differs && ['1','3'].includes(vm.state), {label: vm.activity,
             percent: parseInt(link.querySelector('[data-percent]').textContent, 10)});
-    }
+    } });
     document.addEventListener('vm:progress', ({detail: {uuid, percent}}) => {
         for (const link of guests) {
             if (uuid && link.dataset.uuid === uuid && link.dataset.activity) link.querySelector('[data-percent]').textContent = Number.isFinite(percent) ? percent + '%' : '';
@@ -552,7 +636,7 @@
             const controller = pending;
             const timeout = setTimeout(() => controller.abort(), 5000);
             try {
-                const response = await fetch(link.dataset.addressUrl, {signal: controller.signal});
+                const response = await fetch(ofGuest(tree.dataset.addresses, link), {signal: controller.signal});
                 if (!response.ok || response.redirected) return;
                 const addresses = Object.values(await response.json());
                 const value = addresses.flatMap(nic => nic.ipv4 || []).join(', ') ||
@@ -564,7 +648,7 @@
         }, 550);
     }
     if (preview.showPopover) {
-        for (const link of guests) {
+        steps.push((_branches, _links, vms) => { for (const link of vms) {
             link.addEventListener('pointerenter', event => {
                 if (event.pointerType === 'mouse') schedulePreview(link);
             });
@@ -572,7 +656,7 @@
             for (const event of ['pointerleave', 'blur']) {
                 link.addEventListener(event, () => { if (previewLink === link) dismissPreview(); });
             }
-        }
+        } });
         for (const event of ['pointerdown', 'contextmenu', 'dragstart', 'keydown']) {
             tree.addEventListener(event, dismissPreview, true);
         }
@@ -582,14 +666,23 @@
 
     const warningBox = document.createElement('div');
     tools.after(warningBox);
-    async function refresh() {
+    let next;
+    async function refresh(now) {
+        if (now) clearTimeout(next);
         try {
             if (document.hidden) return;
-            const response = await panelFetch(tree.dataset.states, AbortSignal.timeout(15000));
+            const url = new URL(tree.dataset.states, location.href);
+            if (large) {  // the hosts on the screen
+                const hosts = new Set([...tree.querySelectorAll('[data-host]')].filter(link => link.getClientRects().length).map(link => link.dataset.host));
+                if (!hosts.size) return;
+                url.searchParams.set('hosts', [...hosts].slice(0, 200).join(','));
+            }
+            const response = await panelFetch(url, AbortSignal.timeout(15000));
             if (!response.ok || response.redirected) throw Error();
             const {computes, warnings = {}, agents = {}, activities = {}, differs = []} = await response.json();
             for (const link of tree.querySelectorAll('[data-host]')) {
                 const host = computes[link.dataset.host];
+                if (large && !host) continue;
                 const icon = link.querySelector('i');
                 if (!link.dataset.uuid) {
                     icon.className = 'bi bi-hdd-rack ' + (host?.ok ? 'text-success' : host?.off ? 'text-body-secondary' : host?.slow ? 'text-warning' : 'text-danger');
@@ -610,7 +703,9 @@
         } catch {
             if (!warningBox.hasChildNodes()) panelFeedback.failed(warningBox, null, tree.dataset.stale);
         }
-        finally { if (!window.sessionEnded) setTimeout(refresh, 30000); }
+        finally { clearTimeout(next); if (!window.sessionEnded) next = setTimeout(refresh, 30000); }
     }
+    adopt(scroll);
+    showCurrent();
     refresh();
 })();

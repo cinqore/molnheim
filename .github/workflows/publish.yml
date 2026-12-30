@@ -37,6 +37,7 @@ jobs:
           build-args: MOLNHEIM_REVISION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

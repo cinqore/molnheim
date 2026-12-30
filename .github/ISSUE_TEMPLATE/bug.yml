@@ -1,0 +1,43 @@
+name: Something is wrong
+description: The panel does something it should not, or does not do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out passwords, keys, addresses and the real names of your hosts, also in pictures.
+        A security problem goes to **Security → Report a vulnerability** instead, where only the maintainers see it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      placeholder: |
+        1. Open a VM that is shut down
+        2. Press ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`docker compose exec molnheim molnheim version`, or the foot of the page"
+    validations:
+      required: true
+  - type: input
+    id: runs-on
+    attributes:
+      label: Where the panel and the hosts run
+      placeholder: Panel on Synology DSM 7.2, hosts on openSUSE Leap 16 with libvirt 11
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: What `docker compose logs --tail 100 molnheim` says of it, or the details of the job in the panel.
+      render: text

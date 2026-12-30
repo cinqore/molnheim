@@ -29,9 +29,10 @@ from django.contrib import messages
 from django.contrib.auth.models import User
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
+from collections import Counter
 from django.http import Http404, HttpResponse, JsonResponse
 from django.db import transaction
-from django.db.models import Prefetch, prefetch_related_objects
+from django.db.models import Count, Prefetch, prefetch_related_objects
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from molnheim.common_tags import binary_size
@@ -58,16 +59,32 @@ from vmbackups.utils import backup_problem, vm_tab
 
 from .. import cloudinit
 from .. import usage as vm_usage
-from .. import restart_copy, utils, wastebasket
+from .. import levels, restart_copy, utils, wastebasket
 from ..api.serializers import DestroyOptionsSerializer
 from ..forms import ConsoleForm
 from ..snapshot_review import note_review
 from ..states import STATES, UNKNOWN, allowed_actions
 
+SHOWN_HOSTS = 60  # hosts that a poll asks for the states of their VMs, for the numbers of the dashboard
+LISTED = 200  # VMs of a search that the list shows
 # the VM page waits this long (seconds) for the compute's drbdadm status
 DRBD_STATUS_TIMEOUT = 10
 # the stats tab sends the sample of each answer back with its next poll
 STATS_SAMPLE_SIGNER = signing.TimestampSigner(salt="instances.stats-sample")
+
+
+def _clusters_of(hosts):
+    """The clusters of the hosts, with their use, as rows of instances/level_table.html that lead to the next step."""
+    from .. import levels
+    from ..dashboard import latest
+
+    own = {host.pk for host in hosts}
+    guests = dict(Instance.objects.filter(is_template=False).order_by().values_list("compute").annotate(Count("pk")))
+    rows = levels.clusters([host for host in latest() if host.pk in own], guests)
+    for row in rows:
+        row["url"] = f"?new=1&{row['url'][1:]}"
+        row["place"] = " / ".join(name or _("Default") for name in row["path"][:2])
+    return rows
 
 
 @panel_steps
@@ -79,6 +96,10 @@ def new_vm(request):
 
     computes = fleet_tree.scoped(request, computes)
     clusters = Cluster.objects.all()
+    large = fleet_tree.many()
+    if large and computes and not {"cluster", "node"} & request.GET.keys():
+        # every host is not asked for its room: first the cluster, as the monitor last read them
+        return render(request, "choose_host.html", {"places": _clusters_of(computes), "cluster": None})
     cluster = next((c for c in clusters if (c.datacenter, c.customer, c.name) ==
                     tuple(request.GET.get(k) for k in ("site", "customer", "cluster"))), None)
     if request.GET.get("group") and not cluster:
@@ -98,7 +119,7 @@ def new_vm(request):
     if cluster:
         free = redundancy.suggest(cluster, free)
     return render(request, "choose_host.html", {
-        "computes": computes, "clusters": clusters, "cluster": cluster,
+        "computes": computes, "clusters": clusters, "cluster": cluster, "large": large,
         "preferred": fleet_tree.choose_host(free, cluster.placement_rule) if cluster else None,
         "rules": rules, "rule": rule, "taken": taken, "waiting": waiting if cluster else (), "recovery": recovery if cluster else (),
         "reachable_computes": reachable,
@@ -112,6 +133,23 @@ def index(request):
     computes = list(_listed_computes(request.user, Compute.objects.order_by("name")))
     all_hosts = computes
     computes = fleet_tree.scoped(request, computes)
+    picked, asked = None, request.GET.get("q", "").split()[:5]
+    if asked or fleet_tree.many():
+        found = visible_vms(request.user, Instance.objects.filter(compute__in=computes))
+        if request.user.is_superuser and request.GET.get("group"):
+            found = fleet_tree.group_members(found, request.GET["group"])
+        if asked:
+            found = fleet_tree.having(found, asked, places=sees_all(request.user)).order_by("name")
+        elif found.count() <= fleet_tree.MANY:
+            found = None
+        elif not sees_all(request.user):  # their own ones, which no level leads to: the first of them
+            found = found.order_by("name")
+        else:
+            return places(request, all_hosts, found.count())
+        if found is not None:
+            picked = (found.count(), list(found.values_list("pk", flat=True)[:LISTED]))
+            own = set(Instance.objects.filter(pk__in=picked[1]).values_list("compute", flat=True))
+            computes = [host for host in computes if host.pk in own]
     # read first: the poll's first answer then tells a change made while the page was read
     vm_states = utils.vm_states(request.user, computes)
     for compute in computes:
@@ -134,6 +172,9 @@ def index(request):
         # other users get no host names or connection errors, only whether
         # a host of their own VMs is down
         own_hosts_down = any(c.status is not True for c in computes)
+    if picked:
+        chosen_ones = set(picked[1])
+        instances = [vm for vm in instances if vm.pk in chosen_ones]
     if request.user.is_superuser and request.GET.get("site"):
         group = request.GET.get("group")
         instances = [vm for vm in instances if not vm.is_template and (not group or vm.vm_group == group or vm.vm_group.startswith(group + " / "))]
@@ -146,6 +187,8 @@ def index(request):
     states_url = reverse("instances:states")
     if navigation.get("scope_query"):
         states_url += "?" + navigation["scope_query"]
+    if picked:
+        states_url += ("&" if "?" in states_url else "?") + "hosts=" + ",".join(str(host.pk) for host in computes)
 
     down = [c for c in computes if c.status is not True and not c.slow]
     return render(
@@ -153,7 +196,7 @@ def index(request):
         "allinstances.html",
         {**navigation, "computes": computes, "show_hosts": show_hosts, "own_hosts_down": own_hosts_down,
          "fleet": fleet_summary(request.user, instances, computes),
-         "grouped": grouped,
+         "grouped": grouped and not picked, "asked": " ".join(asked), "found_count": picked[0] if picked else None,
          "online_count": sum(c.status is True for c in computes),
          "may_create": not request.user.is_superuser and bool(create_places(request.user)),
          # the hosts a new VM can go to: one that stopped answering since status has no numbers
@@ -161,6 +204,16 @@ def index(request):
          "slow_computes": [c for c in computes if c.status is not True and c.slow],
          **vm_list_context(request, instances, states_url, vm_states)},
     )
+
+
+def places(request, hosts, count):
+    """In the place of a list of too many VMs: the parts below the level, to go down to one, and a search in all of them."""
+    context = {"many_vms": count, **fleet_tree.tree(request, hosts, summarize=True)} if request.user.is_superuser else {"many_vms": count}
+    if sees_all(request.user):
+        from computes.views import places as parts
+
+        context.update(parts(request, ()), level=[_("Organization"), _("Site"), _("Cluster"), _("Cluster")][len(levels.scope(request))])
+    return render(request, "vm_places.html", context)
 
 
 def why_unreachable(computes):
@@ -284,8 +337,14 @@ def states(request):
         computes = [get_object_or_404(Compute, pk=compute)]
     else:
         computes = _listed_computes(request.user, Compute.objects.all())
+        if "hosts" in request.GET:  # those on the screen, of a large inventory
+            computes = computes.filter(pk__in=[int(pk) for pk in request.GET["hosts"].split(",")[:200] if pk.isdecimal() and len(pk) < 10])
     computes = list(computes)
     computes = fleet_tree.scoped(request, computes)
+    if request.GET.get("counts") == "1" and len(computes) > SHOWN_HOSTS:  # as the monitor last saw them: so many are not asked every minute
+        last = Counter("offline" if place == "" else "unknown" if place == "?" else "online" for _pk, place in visible_vms(
+            request.user, Instance.objects.filter(compute__in=computes, is_template=False)).values_list("pk", "running_id"))
+        return JsonResponse({"online": last["online"], "offline": last["offline"], "unknown": last["unknown"], "paused": 0})
     fleet = request.GET.get("fleet") == "1"
     inventory = request.user.is_superuser and request.GET.get("inventory") == "1"
     result = {"computes": utils.vm_states(request.user, computes, resources=fleet or inventory)}
@@ -508,8 +567,10 @@ def instance(request, pk):
 def _instance_page(request, pk, instance, compute, restart_context=None):
     from ..fixes import pending_findings
 
-    computes = Compute.objects.all().order_by("name")
-    computes_count = computes.count()
+    from .migration import destinations
+
+    computes, more_hosts = destinations(compute) if request.user.is_superuser else ([], False)
+    computes_count = Compute.objects.count()
     # the add-owner choices: users who are not owners yet; a superuser can use every VM
     users = User.objects.filter(is_superuser=False).exclude(userinstance__instance=instance).order_by("username")
     publickeys = UserSSHKey.objects.filter(user_id=request.user.id).order_by("keyname")
@@ -655,7 +716,7 @@ def _instance_page(request, pk, instance, compute, restart_context=None):
         "backups": backups,
         "last_backup": last_backups([instance.uuid]).get(instance.uuid),
         "compute": compute,
-        "computes": computes,
+        "computes": computes, "more_hosts": more_hosts,
         "users": users,
         "vm_roles": vm_roles()
         if request.user.is_superuser else (),

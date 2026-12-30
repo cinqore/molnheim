@@ -8,7 +8,7 @@
     const body = dialog.querySelector('.modal-body');
     const page = document.getElementById('vm-panel-page');
     const alone = document.getElementById('vm-panel-alone');  // the page shown, by itself
-    let opener, loads, leaving, trail, under;
+    let opener, loads, leaving, trail, under, section;
     const shown = () => body.querySelector('iframe:not(.coming)');
     const inside = frame => { try { return frame?.contentDocument?.body; } catch { return null; } };
     const unsaved = () => inside(shown())?.ownerDocument.defaultView.unsavedForms;
@@ -19,6 +19,16 @@
     function guarded(then) {
         if (!unsaved()?.any()) return then();
         askUnsaved(dialog, () => { unsaved()?.forget(); then(); }, () => shown().contentWindow.focus());
+    }
+    // A link in the panel to a section of the page beneath only changes that page's address, which would stay hidden:
+    // the panel closes, and the section is shown.
+    function beneath(event) {
+        const link = event.target.closest('a[href]');
+        if (!link?.hash || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+            || link.target && link.target !== '_top' || link.href.split('#')[0] !== location.href.split('#')[0]) return;
+        event.preventDefault();
+        const hash = link.hash;
+        setTimeout(guarded, 0, () => { section = hash; close(); });
     }
     // What a page in a frame asks for is done once its own script has ended: Safari leads the page beneath nowhere, and leaves
     // the panel open and empty, when that is asked for from a frame that is gone.
@@ -81,6 +91,7 @@
             const heading = root.querySelector(':scope > .panel-pages').dataset.panelTitle;  // a page may lead to one of another panel
             document.getElementById('vm-panel-title').textContent = frame.title = heading;
             frame.contentWindow.focus();
+            frame.contentDocument.addEventListener('click', beneath);
             frame.contentDocument.addEventListener('click', event => {
                 const link = event.target.closest('a[href]');
                 if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
@@ -115,6 +126,7 @@
         loads = 0;
         leaving = false;
         trail = [];
+        section = null;
         const administration = 'adminPanel' in link.dataset, own = administration || 'ownPanel' in link.dataset;
         const name = link.dataset.panelName ?? link.textContent.trim();
         const title = administration ? dialog.dataset.administration : own ? link.dataset.ownPanel
@@ -139,6 +151,7 @@
                 body.removeAttribute('aria-busy');
                 const root = inside(frame);
                 if (!root?.hasAttribute('data-panel')) return location.assign(next);  // it went on to a page that is not shown here, such as the sign-in
+                frame.contentDocument.addEventListener('click', beneath);
                 frame.contentDocument.addEventListener('click', event => {
                     const to = event.target.closest('a[href]');
                     if (to && !to.target && !to.getAttribute('href').startsWith('#')) next = to.href;
@@ -159,9 +172,12 @@
     dialog.addEventListener('hidden.bs.modal', () => {
         body.removeAttribute('aria-busy');
         body.replaceChildren();
-        if (under && loads > 1) history.replaceState(history.state, '', '#' + under.id.replace('-dialog', ''));  // the page opens it again
+        if (section) {
+            if (location.hash === section) dispatchEvent(new HashChangeEvent('hashchange'));
+            else location.hash = section;
+        } else if (under && loads > 1) history.replaceState(history.state, '', '#' + under.id.replace('-dialog', ''));  // the page opens it again
         else if (under) bootstrap.Modal.getOrCreateInstance(under).show();
-        if (opener.isConnected) opener.focus();
+        if (!section && opener.isConnected) opener.focus();
         const closed = new CustomEvent('vm-panel-closed', {bubbles: true, cancelable: true, detail: {changed: loads > 1}});
         if (opener.dispatchEvent(closed) && loads > 1) location.reload();  // a form was sent: what it changed may show here
     });

@@ -11,7 +11,7 @@ from instances.jobs import migration_target
 from molnheim.middleware import error_text
 
 from . import get_instance
-from .migration import migration_refusal
+from .migration import destinations, migration_refusal
 
 
 @superuser_only
@@ -34,8 +34,8 @@ def quick_action(request, pk, action):
             else:
                 context["freeze"] = vm.status == 1 and vm.guest_agent_ready
         else:
-            hosts = list(Compute.objects.exclude(pk=vm.compute_id).order_by("name"))
-            context["error"] = migration_refusal(vm, len(hosts) + 1, vm.proxy.get_hostdevs())
+            hosts, context["more_hosts"] = destinations(vm.compute)
+            context["error"] = migration_refusal(vm, Compute.objects.count(), vm.proxy.get_hostdevs())
             if not context["error"]:
                 targets = []
                 for host in hosts:
@@ -45,7 +45,7 @@ def quick_action(request, pk, action):
                         continue
                     targets.append((host, vm.compute.shares_cluster(host)))
                 context["targets"] = targets
-                if not targets:
+                if not targets and not context["more_hosts"]:
                     context["error"] = _("No host can take this VM right now.")
     except libvirtError as exc:
         context["error"] = error_text(request, exc)

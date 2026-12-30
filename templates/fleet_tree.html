@@ -43,7 +43,17 @@
     </div>
   </form>
 </dialog>
-<aside class="fleet-tree" data-stale="{% trans 'Inventory status may be outdated. Retrying automatically.' %}" data-online="{% trans 'Online' %}" data-slow="{% trans 'Slow to answer' %}" data-states="{% url 'instances:states' %}?inventory=1" data-running="{{ running.0 }}" data-paused="{{ paused.0 }}" data-stopped="{{ stopped.0 }}" data-missing="{% trans 'Guest agent channel missing' %}" data-disconnected="{% trans 'Guest agent not connected' %}" data-differs="{% trans 'Differs from its saved settings: shut it down and start it to use them' %}" data-unknown="{% trans 'Unknown' %}" data-user="{{ request.user.pk }}" aria-label="{% trans 'Inventory' %}">
+<template id="tree-vm-actions">{# of every VM of the tree: fleet_tree.js puts the VM in the place of the zeros #}
+  <a data-power="5" href="{% url 'instances:poweron' 0 %}">{% trans "Start" %}</a>
+  <a data-power="1" href="{% url 'instances:poweroff' 0 %}">{% trans "Shutdown" %}</a>
+  {% url 'instances:instance' 0 as detail %}
+  <a href="{% url 'console' 0 '00000000-0000-0000-0000-000000000000' %}" data-window="console-00000000-0000-0000-0000-000000000000"><i class="bi bi-terminal" aria-hidden="true"></i> {% trans "Open console" %}</a>
+  <a data-quick="{% url 'instances:quick_action' 0 'snapshots' %}" href="{{ detail }}#snapshots"><i class="bi bi-camera" aria-hidden="true"></i> {% trans "Create snapshot" %}</a>
+  <a data-quick="{% url 'instances:quick_action' 0 'migrate' %}" href="{{ detail }}#migrate"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> {% trans "Migrate to new host" %}</a>
+  <a href="{{ detail }}#settings"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i> {% trans "Edit settings" %}</a>
+  <a data-pick-group href="{{ detail }}?group_picker=1"><i class="bi bi-folder" aria-hidden="true"></i> {% trans "Move to group" %}</a>
+</template>
+<aside class="fleet-tree"{% if large_inventory %} data-find="{% url 'inventory_find' %}"{% endif %} data-stale="{% trans 'Inventory status may be outdated. Retrying automatically.' %}" data-online="{% trans 'Online' %}" data-slow="{% trans 'Slow to answer' %}" data-states="{% url 'instances:states' %}?inventory=1" data-running="{{ running.0 }}" data-paused="{{ paused.0 }}" data-stopped="{{ stopped.0 }}" data-missing="{% trans 'Guest agent channel missing' %}" data-disconnected="{% trans 'Guest agent not connected' %}" data-differs="{% trans 'Differs from its saved settings: shut it down and start it to use them' %}" data-unknown="{% trans 'Unknown' %}" data-addresses="{% url 'instances:nic_addresses' 0 %}" data-user="{{ request.user.pk }}" aria-label="{% trans 'Inventory' %}">
   <div class="tree-toolbar d-flex align-items-center gap-1 p-2"><input type="search" class="form-control form-control-sm" aria-label="{% trans 'Search' %}" placeholder="{% trans 'Search' %}">
     <button id="inventory-empty" type="button" class="btn btn-sm text-body" aria-pressed="false" data-hide="{% trans 'Hide empty branches' %}" data-show="{% trans 'Show empty branches' %}" hidden>
       <i class="bi bi-eye" aria-hidden="true"></i>
@@ -59,23 +69,24 @@
       <option value="pin">{% trans "Pinned" %}</option>
       <option value="recent">{% trans "Recently viewed" %}</option>
       <option value="1">{{ running.0 }}</option>
-      <option value="3">{{ paused.0 }}</option>
+      {% if not large_inventory %}<option value="3">{{ paused.0 }}</option>{# known by asking every host #}{% endif %}
       <option value="5">{{ stopped.0 }}</option>
       <option value="warning">{% trans "Warnings" %}</option>
       <option value="busy">{% trans "Busy" %}</option>
     </select>
-    <button type="button" class="btn btn-sm text-body" data-expand-all title="{% trans 'Expand all' %}" aria-label="{% trans 'Expand all' %}"><i class="bi bi-arrows-expand" aria-hidden="true"></i></button>
+    <button type="button"{% if large_inventory %} hidden{% endif %} class="btn btn-sm text-body" data-expand-all title="{% trans 'Expand all' %}" aria-label="{% trans 'Expand all' %}"><i class="bi bi-arrows-expand" aria-hidden="true"></i></button>
     <button type="button" class="btn btn-sm text-body" data-collapse-all title="{% trans 'Collapse all' %}" aria-label="{% trans 'Collapse all' %}"><i class="bi bi-arrows-collapse" aria-hidden="true"></i></button>
   </div>
   <div class="tree-resizer" tabindex="0" role="separator" aria-orientation="vertical" aria-label="{% trans 'Inventory width' %}" aria-valuemin="240" aria-valuemax="520" aria-valuenow="272"></div>
-  <div class="tree-preview card p-2 shadow small" popover="manual" data-address="{% trans 'IP address' %}" data-memory="{% trans 'RAM' %}"></div>
+  <div class="tree-preview card p-2 shadow small" popover="manual" data-address="{% trans 'IP address' %}" data-memory="{% trans 'Memory' %}"></div>
   <div class="fleet-scroll" id="inventory-list">
     <div id="tree-no-match" class="small text-body-secondary p-2" role="status" hidden>{% trans "No matches" %}</div>
     <div class="d-flex align-items-center">
       <a class="tree-link" href="{% url 'computes' %}?inventory=1" {% if not scope_query and not selected and not compute %}aria-current="page"{% endif %}><i class="bi bi-globe"></i> <span>{% trans "Inventory" %}</span></a>
       <template><a href="{% url 'placement' %}?create=organization">{% trans "Create organization" %}</a></template>
     </div>
-    {% include "fleet_branch.html" %}
+    <div data-branches>{% include "fleet_branch.html" %}</div>
+    <div data-found hidden></div>
   </div>
 </aside>
 <script defer src="{% static 'js/fleet_tree.js' %}"></script>

@@ -121,7 +121,7 @@ class wvmCreate(wvmConnect):
         maximum = int(memory if max_memory is None else max_memory) * 1024
         memory = int(memory) * 1024
         if not 0 < memory <= maximum:
-            raise util.OperationError(gettext_noop("Maximum RAM must be at least current RAM."))
+            raise util.OperationError(gettext_noop("Maximum memory must be at least current memory."))
 
         xml = f"""
                 <domain type='{dom_caps["domain"]}'>

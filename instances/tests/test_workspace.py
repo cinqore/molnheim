@@ -323,13 +323,26 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 409)
 
     def test_template_library_and_placement(self):
+        from computes.models import Cluster
         self.vm.is_template = True
         self.vm.save()
         self.assertNotContains(self.client.get(reverse("instances:flavors"), {"tab": "templates"}), reverse("instances:instance", args=[self.vm.pk]) + "#clone")
         library = self.client.get(reverse("instances:flavors"), {"tab": "templates", "cluster": "lab"})
         self.assertContains(library, reverse("instances:instance", args=[self.vm.pk]) + "#clone")
-        values = {"hosts": [self.host.pk], "datacenter": "North", "customer": "Team", "cluster": "Lab"}
-        self.assertRedirects(self.client.post(reverse("placement"), values), reverse("placement"))
+        url, hosts = reverse("placement"), {"hosts": [self.host.pk]}
+        for wrong in ("", "Lba", "999"):  # a cluster that is there, never a new one
+            self.assertTrue(self.client.post(url, {**hosts, "cluster": wrong}).context["form"].errors["cluster"])
+        self.assertFalse(Cluster.objects.filter(name="Lba").exists())
+        lab = Cluster.objects.create(datacenter="North", customer="Team", name="Lab")
+        self.assertRedirects(self.client.post(url, {**hosts, "cluster": lab.pk}), url + "?show=hosts", fetch_redirect_response=False)
+        page = self.client.get(url, {"show": "hosts"})
+        self.assertContains(page, "1 host was moved to Team / North / Lab.")
+        self.assertContains(self.client.post(url, {**hosts, "cluster": lab.pk}, follow=True), "The chosen hosts are in Team / North / Lab already.")
+        self.assertTrue(self.client.post(url, {"cluster": lab.pk}).context["form"].errors["hosts"])
+        Compute.objects.create(name="aaa", hostname="aaa", type=4)
+        page = self.client.get(url, {"edit": self.host.pk})
+        self.assertContains(page, f'value="{self.host.pk}" checked')
+        self.assertEqual(page.context["hosts"][0].pk, self.host.pk)  # the ticked one is in sight
         self.assertContains(self.client.get(reverse("inventory")), "Team / North / Lab")
 
     def test_manage_cluster_membership(self):
@@ -337,7 +350,7 @@ class WorkspaceTests(TestCase):
         url = reverse("placement")
         data = {"datacenter": "East", "customer": "Test", "cluster": "Web"}
         cluster = Cluster.objects.create(datacenter="East", customer="Test", name="Web")
-        self.assertContains(self.client.get(url), "Test / East / Web")
+        self.assertContains(self.client.get(url), 'Web <span class="small text-body-secondary">East</span>')
         manage = f"{url}?manage={cluster.pk}"
         data["revision"] = self.client.get(manage).context["revision"]
         self.assertRedirects(self.client.post(manage, dict(data, hosts=[self.host.pk])), url)
@@ -476,14 +489,14 @@ class WorkspaceTests(TestCase):
         self.assertContains(response, reverse("cluster_new"))
         self.assertNotContains(response, "tree-add")
         detail = reverse("instances:instance", args=[self.vm.pk])
-        console = reverse("console", args=[self.host.pk, self.vm.uuid])
-        self.assertContains(response, f'href="{console}" data-window="console-{self.vm.uuid}"')
+        nobody = "00000000-0000-0000-0000-000000000000"  # fleet_tree.js puts the VM there
+        self.assertContains(response, f'href="{reverse("console", args=[0, nobody])}" data-window="console-{nobody}"', count=1)
         for label in ("Open console", "Create snapshot", "Migrate to new host", "Edit settings", "Move to group"):
             self.assertContains(response, label)
         for tab in ("access", "resize", "graphics", "backups"):
             self.assertNotContains(response, f'href="{detail}#{tab}"')
         for tab in ("snapshots", "settings", "migrate"):
-            self.assertContains(response, f'href="{detail}#{tab}"')
+            self.assertContains(response, f'href="{reverse("instances:instance", args=[0])}#{tab}"')
         self.assertContains(response, "Create organization")
         self.assertContains(response, "Add virtual machine")
         self.assertNotIn(("Acme / Fake"), [name for _value, name, _chosen in self.client.get(reverse("cluster_new") + "?customer=Acme&site=Fake").context["places"]])
@@ -823,8 +836,8 @@ class WorkspaceTests(TestCase):
     def test_rename_keeps_cluster_and_host_placement_together(self):
         from computes.models import Cluster, Datacenter
         url = reverse("placement")
-        data = {"hosts": [self.host.pk], "datacenter": "East", "customer": "Tech", "cluster": "lab"}
-        self.client.post(url, data)
+        lab = Cluster.objects.create(datacenter="East", customer="Tech", name="lab")
+        self.client.post(url, {"hosts": [self.host.pk], "cluster": lab.pk})
         Datacenter.objects.create(name="West")
         site = url + "?site=East"
         self.assertContains(self.client.post(site, {"rename": "", "name": "West"}), "already in use")
@@ -837,8 +850,8 @@ class WorkspaceTests(TestCase):
 
     def test_create_an_empty_organization(self):
         url = reverse("placement")
-        self.assertRedirects(self.client.post(url, {"datacenter": "East", "customer": "Acme", "new_org": ""}), url)
-        self.assertContains(self.client.get(url), "site=East&amp;customer=Acme")
+        self.assertEqual(self.client.post(url + "?create=organization", {"name": "Acme"}).status_code, 302)
+        self.assertContains(self.client.get(url), "customer=Acme")
         self.host.refresh_from_db()
         self.assertEqual(self.host.customer, "")
 
@@ -883,7 +896,7 @@ class WorkspaceTests(TestCase):
         self.assertEqual([row[0] for row in findings(xml)], ["Windows", "Video", "on_crash"])
         now = int(timezone.now().timestamp())
         samples = [[now - 900 + 300*i, 290_000_000_000*i, 1, 5] for i in range(4)]
-        self.assertEqual([row[0] for row in pressure(samples)], ["CPU", "RAM"])
+        self.assertEqual([row[0] for row in pressure(samples)], ["CPU", "Memory"])
         samples[-1][1] = 0
         self.assertFalse(list(pressure(samples)))
 
@@ -900,7 +913,7 @@ class WorkspaceTests(TestCase):
         self.vm.tuning_samples = [[now - 900 + 300*i, 290_000_000_000*i, 1, 5] for i in range(4)]
         self.vm.save(update_fields=["tuning_samples"])
         result = self.client.get(review, {"tab": "resources"})
-        self.assertEqual([row.kind for row in result.context["visible"]], ["CPU", "RAM"])
+        self.assertEqual([row.kind for row in result.context["visible"]], ["CPU", "Memory"])
         self.assertContains(result, "Short of memory")
         self.assertContains(result, 'data-level="warning"', count=2)
         self.assertContains(self.client.get(url), 'id="health-group"')
@@ -910,11 +923,11 @@ class WorkspaceTests(TestCase):
         self.vm.refresh_from_db()
         self.assertEqual(self.vm.tuning_ack, {"CPU": sign})
         result = self.client.get(review, {"tab": "resources"})
-        self.assertEqual([row.kind for row in result.context["visible"]], ["RAM"])
+        self.assertEqual([row.kind for row in result.context["visible"]], ["Memory"])
         self.assertEqual([row.kind for row in result.context["muted"]], ["CPU"])
         xml.assert_not_called()
         xml.return_value = "<domain><devices/></domain>"
-        self.assertFalse(any(row.kind in ("CPU", "RAM")
+        self.assertFalse(any(row.kind in ("CPU", "Memory")
                              for row in self.client.get(review).context["visible"]))
 
     def test_coverage_requires_an_intact_chain(self):

@@ -35,7 +35,7 @@
             const known = [...hosts, ...there].every(host => host.dataset.size), left = room(others);
             if (known && !need) return;
             box.textContent = fill(known ? board.dataset[lost.length > 1 ? need <= left ? 'bothFits' : 'bothShort' : need <= left ? 'fits' : 'short'] : board.dataset.unknown,
-                {other: others.map(side => side.dataset.side.toUpperCase()).join(' + '), need: size(need), free: size(left)});
+                {lost: lost.map(side => side.dataset.side.toUpperCase()).join(' + '), other: others.map(side => side.dataset.side.toUpperCase()).join(' + '), need: size(need), free: size(left)});
             box.classList.toggle('is-fine', known && need <= left);
             box.classList.toggle('is-short', known && need > left);
         }
@@ -164,10 +164,12 @@
             event.dataTransfer.effectAllowed = 'move';
             event.dataTransfer.setData('text/plain', held.querySelector('.rg-host-name').textContent.trim());
             held.classList.add('is-held');
+            setTimeout(() => board.classList.add('is-moving'));  // the place outside the group comes; at once, it would end the drag
         });
         board.addEventListener('dragend', () => {
             held?.classList.remove('is-held');
             held = null;
+            board.classList.remove('is-moving');
             for (const side of squares()) side.classList.remove('is-over');
         });
         board.addEventListener('dragover', event => {

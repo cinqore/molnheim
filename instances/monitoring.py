@@ -29,7 +29,10 @@ from .alarm_words import messages
 from .models import HostAlarm, HostSample, Instance, MonitorEvent, SavedConfig
 
 METRICS = ("cpu", "memory", "storage")
+AT_ONCE, MOST_AT_ONCE = 32, 64  # hosts read side by side, and of many hundreds: each has a connection to the database meanwhile
+START_FOR = 30  # seconds that a pass goes on to the hosts that wait for their turn; the next begins with those left
 _pending = {}
+_begun = {}  # {host: when it was last read, by the monotonic clock}
 _lookups = {}  # {host: the ms its last name lookup took}, until a reading has it
 _late = set()  # hosts that answered, but not yet to everything asked
 logger = logging.getLogger(__name__)
@@ -313,20 +316,31 @@ def sample():
         finally:
             close_old_connections()
 
-    deadline = time.monotonic() + (38 if any(hardware.enabled(h) for h in hosts) else 10)
+    patience = 38 if any(hardware.enabled(h) for h in hosts) else 10  # for each host, from its start
     for pk, thread in list(_pending.items()):
         if not thread.is_alive():
             del _pending[pk]
-    started = []
-    for host in hosts:
+    started, until = [], time.monotonic() + START_FOR
+    at_once = min(MOST_AT_ONCE, max(AT_ONCE, len(hosts) // 24))
+    running = list(_pending.values())[3 * at_once:]  # those stuck since earlier passes do not keep the others waiting, unless they are very many
+    for host in sorted(hosts, key=lambda host: _begun.get(host.pk, 0)):  # those read longest ago first
         if host.pk not in _pending:
-            if sum(t.is_alive() for t in _pending.values()) >= 32:
-                continue
+            while len(running) >= at_once:
+                running = [thread for thread in running if thread.is_alive()]
+                if len(running) >= at_once:
+                    if time.monotonic() > until:
+                        break
+                    time.sleep(.02)
+            if len(running) >= at_once:
+                break
+            _begun[host.pk] = time.monotonic()
             thread = threading.Thread(target=fetch, args=(host,), daemon=True)
             _pending[host.pk] = thread
             _late.discard(host.pk)
             thread.start()
             started.append(thread)
+            running.append(thread)
+    deadline = time.monotonic() + patience
     for thread in started:
         thread.join(max(0, deadline - time.monotonic()))
     current = set(Compute.objects.filter(pk__in=_pending).values_list("pk", flat=True))

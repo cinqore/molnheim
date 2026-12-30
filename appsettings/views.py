@@ -48,7 +48,7 @@ NUMBERS = {
 GROUPS = [
     (gettext_noop("General"), [
         (gettext_noop("Lists and pages"), ["VIEW_INSTANCES_LIST_STYLE", "VM_DRBD_STATUS", "LOGS_PER_PAGE", "SETUP_CHECKLIST"]),
-        (gettext_noop("Notifications"), ["BROWSER_NOTIFICATIONS"]),
+        (gettext_noop("Notifications"), ["BROWSER_NOTIFICATIONS", "RELEASE_CHECK"]),
     ]),
     (gettext_noop("Virtual machines"), [
         (gettext_noop("New VM defaults"), ["INSTANCE_ARCH_DEFAULT_TYPE", "INSTANCE_MACHINE_DEFAULT_TYPE",
@@ -184,7 +184,8 @@ def appsettings(request, mail_form=None):
         settings_by_key.pop(key, None)
     tabs = {}
     for title, sections in GROUPS:
-        shown = [(heading, [settings_by_key.pop(key) for key in keys if key in settings_by_key]) for heading, keys in sections]
+        shown = [(heading, sorted((settings_by_key.pop(key) for key in keys if key in settings_by_key), key=lambda setting: setting.choices == "True,False"))
+                 for heading, keys in sections]  # the switches together, below the fields
         tabs[slugify(title)] = (title, [section for section in shown if section[1]])
     if request.user.is_superuser:  # links to set up a one-time code are sent through it
         tabs["e-mail"] = (gettext_noop("E-mail"), [])

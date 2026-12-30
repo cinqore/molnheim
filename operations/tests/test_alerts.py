@@ -227,6 +227,26 @@ class AlertTests(TestCase):
         self.assertFalse(people.quiet_at(night.replace(hour=12)) or machine.quiet_at(night.replace(hour=7)))
 
     @override_settings(TIME_ZONE="UTC")
+    def test_many_of_one_event_are_one_message_for_people(self):
+        people, few, machine = target(), target(name="few", events=["host.usage"]), target("webhook")
+        with patch("operations.notify.send") as send:
+            for n in range(40):
+                alerts.alert(say("%(name)s: %(message)s", name=f"host-{n:02}", message="gone"), say("gone"), event="host.offline", host=f"host-{n:02}")
+            for n in range(3):
+                alerts.alert(say("Usage %(n)s", n=n), say("Usage"), event="host.usage", host=f"host-{n:02}")
+            alerts.send()
+        told = {}
+        for call in send.call_args_list:
+            told.setdefault(call.args[0], []).append(call.args[2])
+        big = next(row for row in told["email"] if row["event"] == "host.offline")
+        self.assertEqual((big["subject"], big["level"]), ("Host unreachable: 40 at once", "critical"))
+        self.assertEqual((big["text"].split("\n")[0], big["text"].split("\n")[-1], len(big["text"].split("\n"))), ("host-00: gone", "and 10 more", 31))
+        self.assertEqual(len([row for row in told["email"] if row["event"] == "host.usage"]), 6)  # three are few: each to both targets
+        self.assertEqual({row["event"] for row in told["webhook"]}, {"host.offline"})
+        self.assertEqual(len(told["webhook"]), alerts.ROWS)  # a machine gets each, some a pass
+        self.assertFalse(Delivery.objects.filter(target__in=[people, few], sent_at=None).exists())
+        self.assertEqual(Delivery.objects.filter(target=machine, sent_at=None).count(), 43 - alerts.ROWS)
+
     def test_a_refused_message_of_the_quiet_hours_is_tried_again_whole(self):
         night = timezone.now().replace(hour=23, minute=0, second=0, microsecond=0)
         target(quiet_from=time(22), quiet_to=time(7))

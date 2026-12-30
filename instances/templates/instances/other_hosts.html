@@ -1,0 +1,6 @@
+{% load i18n %}{# the way to a host that a long inventory does not list: find_host.js adds what is chosen to the select above #}
+<div class="mt-2" data-other-hosts="{% url 'instances:host_names' %}" data-select="{{ select }}">
+  <label class="form-label small mb-1" for="{{ select }}-find">{% trans "The hosts of its cluster are listed. Find another" %}</label>
+  <input type="search" class="form-control form-control-sm" id="{{ select }}-find" autocomplete="off" placeholder="{% trans "Name of the host, or its cluster" %}">
+  <div class="list-group mt-1 small" role="group" aria-label="{% trans "Hosts" %}" data-none="{% trans "No host has that name." %}" aria-live="polite"></div>
+</div>

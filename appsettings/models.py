@@ -18,6 +18,14 @@ class AppSettings(models.Model):
     description = models.CharField(_("description"), max_length=100, null=True)
 
 
+class Release(models.Model):
+    """The latest version that GitHub told of (appsettings.release), in the one row 1."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    version = models.CharField(max_length=30, default="")
+    asked = models.DateTimeField(null=True)
+
+
 class PanelBackup(models.Model):
     """One schedule per installation, consumed under the backup command's file lock."""
 

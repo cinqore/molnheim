@@ -26,7 +26,7 @@ from operations.utils import safe_text, said, say
 from vmbackups.schedule import WINDOW, occurrences
 from vrtManager.util import ConnectionFailed
 
-from .chosen import ScopeMixin, days_field, days_of, scope_of, told
+from .chosen import ScopeMixin, VMsWidget, days_field, days_of, scope_of, told
 from .models import Instance, SnapshotPolicy, SnapshotRun
 
 logger = logging.getLogger(__name__)
@@ -147,7 +147,7 @@ class SnapshotPolicyForm(ScopeMixin, forms.ModelForm):
         labels = {"name": gettext_lazy("Name"), "instances": gettext_lazy("VMs"), "tag": gettext_lazy("Tag"), "compute": gettext_lazy("Host"),
                   "time": gettext_lazy("At"), "keep": gettext_lazy("Snapshots kept per VM"), "enabled": gettext_lazy("Enabled")}
         widgets = {"time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
-                   "instances": forms.SelectMultiple(attrs={"data-searchable": "1"})}
+                   "instances": VMsWidget(attrs={"data-searchable": "1"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

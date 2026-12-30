@@ -52,10 +52,10 @@ class HostBusyTests(TestCase):
                 page = self.client.get(url)
                 self.assertContains(page, "Busy with a backup")
                 self.assertContains(page, "Its VMs keep running")
-                self.assertNotContains(page, "Not connected")
+                self.assertNotContains(page, ">Offline<")
             states = self.client.get(reverse("instances:states")).json()["computes"]
             self.assertEqual(states[str(compute.pk)], {"ok": False, "slow": True})
         with patch("computes.models.connection_manager.get_connection", side_effect=util.ConnectionFailed("refused")):
             page = self.client.get(reverse("overview", args=[compute.pk]))
-            self.assertContains(page, "Not connected")
+            self.assertContains(page, ">Offline<")
             self.assertEqual(self.client.get(reverse("instances:states")).json()["computes"][str(compute.pk)], {"ok": False})

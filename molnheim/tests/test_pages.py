@@ -73,8 +73,9 @@ class PageTests(TestCase):
                 self.assertEqual(len(pages[name].xpath('//aside[@class="fleet-tree"]//a[@aria-current="page" and @data-host]')), 1, name)
             tree, = pages[name].xpath('//aside[@class="fleet-tree"]')
             # Menu templates are inert until a row is opened.
-            self.assertTrue(tree.xpath('.//template/a[contains(@href, "#snapshots")]'))
-            self.assertFalse(tree.xpath('.//template/a[contains(@href, "#resize")]'))
+            menu, = pages[name].xpath('//template[@id="tree-vm-actions"]')
+            self.assertTrue(menu.xpath('./a[contains(@href, "#snapshots")]'))
+            self.assertFalse(menu.xpath('./a[contains(@href, "#resize")]'))
             for menu in tree.xpath(".//template"):
                 menu.drop_tree()
             self.assertNotIn("Storage", tree.text_content())
@@ -95,7 +96,7 @@ class PageTests(TestCase):
     def test_every_page_has_one_main_heading_and_no_empty_one(self):
         # screen readers go to a page's h1; an empty heading is read as nothing. Not
         # pages of the panel: a tab's fragment, the cloud-init data source, the API docs
-        parts = {"cluster_storage", "tuning_review", "inventory", "inventory_resources", "activity", "instances:host_devices", "instances:processor_form", "instances:suggested_fixes", "tuning_host_qemu", "ds_openstack_index", "schema-redoc", "schema-swagger-ui"}
+        parts = {"cluster_storage", "tuning_review", "inventory", "inventory_find", "instances:favorites", "instances:vm_names", "instances:host_names", "inventory_resources", "activity", "instances:host_devices", "instances:processor_form", "instances:suggested_fixes", "tuning_host_qemu", "pies", "ds_openstack_index", "schema-redoc", "schema-swagger-ui"}
         for name, page in self.pages():
             if name in parts:
                 continue

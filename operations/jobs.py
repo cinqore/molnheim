@@ -108,6 +108,9 @@ def register(cls):
 PERIODIC = []
 
 
+SYSTEM = "Molnheim (system)"  # who starts what the panel does by itself
+
+
 def register_periodic(fn):
     """A task of an app (its jobs.py) that the worker runs about once a
     minute, apart from the jobs: one pass of all such tasks at a time."""
@@ -513,7 +516,7 @@ def start_system(label, *, kind="panel.maintenance", phase="", actor=None, ip=No
     now = timezone.now()
     return Operation.objects.create(
         kind=kind, resource=kind, resource_label=label, user=actor,
-        username=actor.get_username() if actor else "Molnheim (system)", client_ip=ip,
+        username=actor.get_username() if actor else SYSTEM, client_ip=ip,
         submission_key=uuid4().hex, state=Operation.RUNNING, worker=Operation.REQUEST,
         started_at=now, heartbeat_at=now, phase=phase, params={"routine": True} if routine else {})
 

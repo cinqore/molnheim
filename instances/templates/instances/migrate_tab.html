@@ -24,6 +24,7 @@
                         </select>
                     </div>
                 </div>
+                {% if more_hosts %}{% include "instances/other_hosts.html" with select="migrate_compute" %}{% endif %}
                 {% if home_hosts %}<p class="rg-note mt-3 mb-0" id="migrate-leaves" hidden><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% blocktrans with name=home_name %}This host is not in the redundancy group {{ name }}: the VM is not redundant there.{% endblocktrans %}</p>{% endif %}
                 <p class="small text-body-secondary mt-3 mb-0">
                     {% if instance.status == 1 %}{% trans "The VM is running: it migrates live, or paused for the transfer when Live migration is off." %}

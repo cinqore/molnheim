@@ -57,9 +57,12 @@ The first release of Molnheim. This is what it can do.
 ### Watching over it all
 
 - See the use of processors, memory, storage and disks on a dashboard, from all organizations down to one VM.
+- Work with hundreds of clusters, thousands of hosts and tens of thousands of VMs: overviews are tables with the clusters to look at first, the inventory reads a branch as you open it, and a search finds a VM by its name, tag, group or place.
+- Get one message when many hosts are lost at once, not one for each.
 - Find the busiest VMs on a heatmap.
+- See in pie charts how the VMs of an organization, a cluster or a host divide: state, memory, disk space, guest systems, backups and redundancy. The usage of a month is divided by organization the same way.
 - See a year of history for each VM, and when a storage pool, the memory or the processors will be full.
-- Get a list of what needs attention, and fix many settings with one click.
+- Get one list of what needs attention, and fix many settings with one click.
 - Change the rules it looks for, or write your own.
 - Read sensors, disks, RAID arrays, network ports and clocks of the hosts.
 - Be told when a host is slow to answer, and see which part is slow.
@@ -67,6 +70,7 @@ The first release of Molnheim. This is what it can do.
 - See missing patches from SUSE Multi-Linux Manager or Uyuni, and install them.
 - Send events to Rocket.Chat, a webhook, e-mail, syslog, SNMP, or browsers and phones, with quiet hours.
 - Get a weekly summary.
+- Be told when a new version of Molnheim is out, if you switch that on.
 - Report what each organization used in a month, with your own prices.
 - Read the numbers with Prometheus.
 

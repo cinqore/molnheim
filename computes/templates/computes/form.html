@@ -50,7 +50,7 @@
             <div class="col-sm-4">{% bootstrap_field form.placement wrapper_class="" %}</div>
         </div>
         <p class="form-text mb-0"><span id="host-no-cluster" hidden>{% trans "This site has no cluster yet." %}</span>
-            <a href="{% url 'placement' %}?create=1" target="_top">{% trans "New organization, site or cluster" %}</a></p>
+            <a href="{% url 'placement' %}" target="_top">{% trans "New organization, site or cluster" %}</a></p>
     </fieldset>
     <div class="border-top pt-3">
         {% bootstrap_field form.details %}

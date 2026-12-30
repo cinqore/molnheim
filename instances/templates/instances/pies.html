@@ -1,0 +1,12 @@
+{# pie charts with their numbers beside them, and the busiest VMs (instances.pies); pies.js puts them in the page and lights up a part #}
+{% load i18n common_tags %}{% if pies %}<div class="pies">{% for pie in pies %}
+<figure class="card pie-card" data-pie><figcaption><i class="bi bi-{{ pie.icon }}" aria-hidden="true"></i> {{ pie.title }}</figcaption>
+  <div class="pie-body">
+  <div class="pie"><svg viewBox="0 0 42 42" aria-hidden="true" focusable="false">{% for row in pie.rows %}<circle class="pie-{{ row.colour }}" data-part="{{ forloop.counter }}" cx="21" cy="21" r="15.9155" stroke-dasharray="{{ row.length }} 100" stroke-dashoffset="{{ row.offset }}"/>{% endfor %}</svg>
+    <div class="pie-middle" aria-hidden="true"><strong data-middle{% if pie.long %} class="pie-long"{% endif %}>{{ pie.middle }}</strong><small data-under>{{ pie.under }}</small></div></div>
+  <ul class="pie-key">{% for row in pie.rows %}<li data-part="{{ forloop.counter }}" data-percent="{{ row.percent }}%"><i class="pie-dot pie-{{ row.colour }}" aria-hidden="true"></i>{% if row.url %}<a class="pie-name" href="{{ row.url }}" title="{{ row.name }}">{{ row.name }}</a>{% else %}<span class="pie-name" title="{{ row.name }}">{{ row.name }}</span>{% endif %}<span class="pie-amount">{{ row.amount }}<small>{{ row.percent }}%</small></span></li>{% endfor %}</ul>
+  </div></figure>{% endfor %}</div>{% endif %}
+{% if busiest %}<h3 class="h6 mt-4 mb-2">{% trans "Busiest virtual machines" %} <span class="fw-normal text-body-secondary small">{% trans "average of the last 7 days" %}</span></h3>
+<div class="busy-lists">{% for title, icon, rows in busiest %}<section class="card busiest"><h4><i class="bi bi-{{ icon }}" aria-hidden="true"></i> {{ title }}</h4>
+  <ul>{% for vm, width, says in rows %}<li><a class="text-truncate" href="{% url 'instances:instance' vm.pk %}">{{ vm.name }}</a><span class="small text-body-secondary">{{ says }}</span><span class="vm-meter-bar" aria-hidden="true"><span style="width:{{ width }}%"></span></span></li>{% endfor %}</ul></section>{% endfor %}</div>{% endif %}
+{% if not pies %}<p class="text-body-secondary mb-0">{% trans "No virtual machines." %}</p>{% endif %}

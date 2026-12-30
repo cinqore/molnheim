@@ -61,3 +61,11 @@ def mine(request, part):
         vm.console = "console" in rights[vm.pk] and not vm.compute.read_only
         vm.details, vm.backed_up = "details" in rights[vm.pk], backups.get(vm.uuid)
     return render(request, "instances/my_vms.html", {"vms": vms, "more": more})
+
+
+@never_cache
+@require_GET
+def favorites(request):
+    """The dashboard's list of the VMs with a star, which the browser keeps: uuids, with commas."""
+    uuids = request.GET.get("uuids", "").split(",")[:100]
+    return render(request, "instances/favorites.html", {"vms": visible_vms(request.user).filter(uuid__in=[uuid for uuid in uuids if uuid]).order_by("name")})

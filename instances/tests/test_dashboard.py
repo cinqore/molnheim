@@ -103,7 +103,7 @@ class DashboardTests(TestCase):
         from instances.dashboard import folded
 
         def row(kind, at, detail, job=None):
-            return kind, at, "vm", detail, False, job
+            return kind, at, "vm", detail, False, "eva", job
         rows = folded([row("change", 9, "backed up"), row("job", 8, "Backup", 2), row("change", 7, "backed up"), row("change", 6, "edited"),
                        row("change", 5, "backed up"), row("job", 4, "Backup", 1)])
         self.assertEqual([(one["kind"], one["at"], one["detail"], one["count"], one["since"], one["job"]) for one in rows],
@@ -124,10 +124,13 @@ class DashboardTests(TestCase):
         with audit(request, None, "Network lan", "autostart on"):
             pass
         write("cron", "host-a", "web", "VM web: power off", True)
+        write("eva", "-", "-", "Login", True)
         page = html.fromstring(self.client.get("/").content)
         rows = [" ".join(row.text_content().split()) for row in page.xpath("//tr[@data-kind='change']")]
-        self.assertTrue(any(row.endswith("web Shut down") for row in rows))
+        self.assertTrue(any(row.endswith("web Shut down · cron") for row in rows))
         self.assertEqual(sum("Network lan" in row for row in rows), 1)
+        self.assertEqual(page.xpath("//tr[@data-kind='change']/td[2][normalize-space()='-']"), [])  # a sign-in is of who did it
+        self.assertTrue(any("eva" in row and "·" not in row for row in rows))
         self.assertTrue(any("Network lan Autostart turned on" in row for row in rows))
 
     def test_refresh_across_ranges(self):

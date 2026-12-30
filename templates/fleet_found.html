@@ -1,0 +1,7 @@
+{% load i18n %}{# what a search of a large inventory found (computes.inventory.find), in the place of its tree #}
+<div>
+{% for cluster in clusters %}<a class="tree-link" href="{% url 'computes' %}?site={{ cluster.datacenter|urlencode }}&amp;customer={{ cluster.customer|urlencode }}&amp;cluster={{ cluster.name|urlencode }}"><i class="bi bi-diagram-3"></i> <span>{{ cluster.name }}</span><small class="tree-place">{% if cluster.customer %}{{ cluster.customer }} / {% endif %}{{ cluster.datacenter }}</small></a>
+{% endfor %}{% for host in hosts %}<a class="tree-link" data-host="{{ host.pk }}" href="{% url 'overview' host.pk %}"><i class="bi bi-hdd-rack"></i> <span>{{ host.name }}</span><small class="tree-place">{{ host.cluster }}</small></a>
+{% endfor %}{% for vm in vms %}{% include "fleet_vm.html" with cluster_id=vm.tree_cluster found=True %}
+{% endfor %}{% if shown < total %}<p class="small text-body-secondary p-2 mb-0">{% blocktrans with all=total %}{{ shown }} of {{ all }}. Type more to find the others.{% endblocktrans %}</p>{% endif %}
+</div>

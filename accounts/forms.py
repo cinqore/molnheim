@@ -4,6 +4,8 @@ from django.core.validators import MaxLengthValidator
 from django.forms import CharField, EmailField, Form, ModelForm, Select, TypedChoiceField, ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from instances.chosen import VMWidget
+
 from .models import UserInstance, UserSSHKey
 from .utils import validate_ssh_key
 
@@ -27,7 +29,7 @@ class UserInstanceForm(ModelForm):
         help_texts = {"is_vnc": _("Requires Change settings and Open console"),
                       **dict.fromkeys(("is_snapshot", "is_backup", "is_clone", "is_hardware"), _("Requires Change settings"))}
         # a list of every user and every VM
-        widgets = {"user": Select(attrs={"data-searchable": ""}), "instance": Select(attrs={"data-searchable": ""})}
+        widgets = {"user": Select(attrs={"data-searchable": ""}), "instance": VMWidget(attrs={"data-searchable": ""})}
 
 
 class UniqueEmailMixin:

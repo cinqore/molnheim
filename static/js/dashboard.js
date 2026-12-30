@@ -7,10 +7,10 @@
         const countsBox = document.getElementById('instance-counts');
         countsBox.after(countsNotice);
         return panelFetch(countsUrl, AbortSignal.timeout(15000)).then(response => response.json()).then(counts => {
-            document.getElementById("instance-total").textContent = Object.values(counts).reduce((a, b) => a + b, 0);
+            document.getElementById("instance-total").textContent = Object.values(counts).reduce((a, b) => a + b, 0).toLocaleString(PAGE_LANGUAGE);
             for (const cell of document.querySelectorAll("#instance-counts [data-count]")) {
                 const key = cell.dataset.count;
-                cell.textContent = counts[key];
+                cell.textContent = Number(counts[key]).toLocaleString(PAGE_LANGUAGE);
                 if (key === "paused" || key === "unknown") cell.parentElement.hidden = !counts[key];
             }
             panelFeedback.clear(countsNotice);
@@ -184,12 +184,18 @@
     });
     menu.append(again);
     lists.forEach(place);
-    function favorites() {
-        let count = 0;
-        document.querySelectorAll("[data-star]").forEach(link => {
-            link.hidden = get("molnheim.favorite." + id + "." + link.dataset.star) !== "1";
-            if (!link.hidden) count++;
-        });
+    async function favorites() {
+        const box = document.querySelector("[data-stars]"), start = "molnheim.favorite." + id + ".";
+        let uuids = "";
+        try { uuids = Object.keys(localStorage).filter(key => key.startsWith(start) && localStorage.getItem(key) === "1").map(key => key.slice(start.length)).sort().slice(0, 100).join(","); } catch {}
+        if (box && uuids !== (box.dataset.shown || "")) {  // read again when the stars are others
+            try {
+                const part = uuids && new DOMParser().parseFromString(await (await panelFetch(box.dataset.stars + "?uuids=" + encodeURIComponent(uuids))).text(), "text/html").querySelector("[data-user]");
+                box.replaceChildren(...part ? part.childNodes : []);
+                box.dataset.shown = uuids;
+            } catch { return; }
+        }
+        const count = box?.children.length || 0;
         const none = document.getElementById("no-stars");
         if (none) none.hidden = count > 0;
         document.querySelector('[data-widget="Favorites"]')?.toggleAttribute("data-empty", !count);
@@ -298,6 +304,7 @@
         panel.querySelectorAll('[data-level-points]').forEach(c => Chart.getChart(c)?.destroy());
         panel.replaceChildren(...updated.childNodes);
         drawLevelCharts(panel);
+        drawLevelTables(panel);
         drawHeatmap();
         if (panel === health) drawHostCharts(Boolean(keep));
     }
@@ -314,7 +321,8 @@
         }
         panelFeedback.clear(refreshNotice);
         for (const panel of panels) {
-            if (panel.contains(document.activeElement)) continue;
+            if (panel.querySelector('[data-level-find]')?.value || panel.querySelector('.level-table th[aria-sort]')) continue;  // searched or sorted by the reader
+            if (panel.querySelector('[data-pies]') || panel.contains(document.activeElement)) continue;  // pies.js asks for its own
             if (Array.from(panel.querySelectorAll("select")).some(select =>
                 Array.from(select.options).some(option => option.selected !== option.defaultSelected))) continue;
             if (panel.querySelector("input[name=host]:checked:not([checked]), input[name=host][checked]:not(:checked)")) continue;

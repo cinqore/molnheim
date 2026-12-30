@@ -33,10 +33,10 @@ from vrtManager.storage import FILE_POOL_TYPES
 from accounts.models import UserInstance, UserSSHKey
 from appsettings.settings import app_settings
 from computes import pool as resource_pool
-from computes import apart, automation, bmc, drills, elsewhere, focus, frozen, lost, patch_rounds, plan_mail, ready, rescue, spare
+from computes import apart, automation, bmc, compare, drills, elsewhere, focus, frozen, lost, patch_rounds, plan_mail, ready, rescue, spare
 from computes.models import Compute
 from computes.reach import Reach
-from instances import addresses, setup, snooze, summary, utils
+from instances import addresses, days, setup, snooze, summary, utils
 from instances.activity import require_idle
 from instances.cloudinit import chosen, user_data as cloud_data
 from instances.chosen import scope_of
@@ -46,6 +46,7 @@ from instances.schedules import run_schedules
 from instances.states import state_reason
 from logs.audit import write
 from molnheim import sealed
+from appsettings import release
 from operations import alerts, claims, heartbeat
 from operations.events import EVENTS
 from operations.utils import REPORTED, safe_text, said, say
@@ -2112,6 +2113,7 @@ class RestartVM(ShutdownVM):
 
 register_periodic(run_schedules)
 register_periodic(sample)
+register_periodic(days.run)
 
 
 @register
@@ -2426,11 +2428,13 @@ register_periodic(apart.sync)
 register_periodic(elsewhere.run)
 register_periodic(bmc.run)
 register_periodic(heartbeat.run)
+register_periodic(release.run)
 register_periodic(patch_rounds.run)
 register_periodic(lost.run)
 register_periodic(resource_pool.run)
 register_periodic(plan_mail.run)
 register_periodic(ready.run)
+register_periodic(compare.run)
 register_periodic(summary.run)
 register_periodic(sealed.reseal)
 register_periodic(snooze.run)

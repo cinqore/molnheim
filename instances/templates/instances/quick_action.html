@@ -33,6 +33,7 @@
       <option value="{{ host.pk }}" {% if peer %}data-peer{% endif %}>{{ host.name }} · {{ host.placement }}</option>
     {% endfor %}
   </select>
+  {% if more_hosts %}{% include "instances/other_hosts.html" with select="quick-host" %}{% endif %}
   {% if instance.status == 1 %}
   <p class="form-text" data-live hidden>{% trans "Live migration. The VM keeps running." %}</p>
   <p class="text-warning small mt-2" data-pause hidden>{% trans "The VM will pause during transfer." %}</p>

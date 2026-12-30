@@ -2,9 +2,7 @@
     <details class="mt-3 host-sensors" {% if not on_dashboard or "hardware" in selected.sample.warnings %}open{% endif %}>
       <summary>{% trans "Hardware sensors" %} · {{ selected.name }} · {% blocktrans count count=sensors.count|default:0 %}{{ count }} reading{% plural %}{{ count }} readings{% endblocktrans %}</summary>
       <p class="form-text">{% if on_dashboard %}{% trans "The temperature graph shows the hottest sensor on a 0–150 °C scale." %}{% else %}{% trans "Last sample" %} · {% if selected.sample.at %}{{ selected.sample.at|when }}{% else %}{% trans "Waiting for first sample" %}{% endif %}{% endif %}</p>
-      {% for fault in told.faults %}<p class="alert alert-warning">{{ fault|alarm_words }}</p>{% endfor %}
-      {% for text in sensors.problems %}<p class="alert alert-warning">{{ text|alarm_words }}</p>{% endfor %}
-      {% if told.error %}<p class="alert alert-warning">{{ told.error|alarm_words }}</p>{% endif %}
+      {% if told.faults or sensors.problems or told.error %}<ul class="alert alert-warning list-unstyled">{% for fault in told.faults %}<li>{{ fault|alarm_words }}</li>{% endfor %}{% for text in sensors.problems %}<li>{{ text|alarm_words }}</li>{% endfor %}{% if told.error %}<li>{{ told.error|alarm_words }}</li>{% endif %}</ul>{% endif %}
       {% missing_tools told as lacks %}{% if lacks.rows %}<div class="alert alert-warning"><ul class="mb-0 ps-3">{% for row in lacks.rows %}<li>{{ row.text }}</li>{% endfor %}</ul>{% if lacks.command %}<div class="mt-2">{% trans "Run on the host as root:" %} <code class="user-select-all">{{ lacks.command }}</code></div>{% endif %}</div>{% endif %}
       {% if sensors.groups %}
       <div class="table-responsive"><table class="table table-sm">

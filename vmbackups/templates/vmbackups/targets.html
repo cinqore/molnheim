@@ -4,11 +4,12 @@
 
 {% block title %}{% trans "Backup targets" %}{% endblock %}
 
-{% block page_heading %}{% if not request.in_panel %}<a href="{% url 'vmbackups:index' %}">{% trans "Backups" %}</a> / {% endif %}{% trans "Backup targets" %}{% endblock page_heading %}
+{% block page_heading %}{% if request.in_panel %}{% trans "Backup targets" %}{% else %}{% trans "Backups" %}{% endif %}{% endblock page_heading %}
 
-{% block page_heading_extra %}<a class="btn btn-primary btn-sm" href="{% url 'vmbackups:target_new' %}">{% bs_icon 'plus' %} {% trans "New target" %}</a>{% endblock page_heading_extra %}
+{% block page_heading_extra %}<a class="btn btn-primary btn-sm" href="{% url 'vmbackups:target_new' %}"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{% bs_icon 'plus' %} {% trans "New target" %}</a>{% endblock page_heading_extra %}
 
 {% block content %}
+{% if not request.in_panel %}{% include "backup_tabs.html" %}{% endif %}
     <p class="text-body-secondary">{% blocktrans %}A backup target is a directory or NFS storage pool made on the hosts. Use storage apart from the VMs' disks: a target on the same storage is lost with it.{% endblocktrans %}</p>
 
     {% if targets %}
@@ -20,8 +21,8 @@
             <tbody>
             {% for target in targets %}
                 <tr>
-                    <td><a href="{% url 'vmbackups:target' target.id %}">{{ target.name }}</a></td>
-                    <td data-label="{% trans "Storage pools" %}"><div>{% for row in target.pools.all %}<span class="badge text-bg-light border me-1">{{ row.compute.name }}: {{ row.pool }}</span>{% empty %}–{% endfor %}</div></td>
+                    <td class="text-nowrap"><a href="{% url 'vmbackups:target' target.id %}"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{{ target.name }}</a></td>
+                    <td data-label="{% trans "Storage pools" %}"><div>{% regroup target.shown_pools by pool as pools %}{% for pool in pools %}<div><strong class="fw-semibold">{{ pool.grouper }}</strong> <span class="text-body-secondary">{% blocktrans count counter=pool.list|length %}on {{ counter }} host{% plural %}on {{ counter }} hosts{% endblocktrans %}</span> <span class="small text-body-secondary">{% for row in pool.list|slice:":4" %}{{ row.compute.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if pool.list|length > 4 %} …{% endif %}</span></div>{% empty %}–{% endfor %}</div></td>
                     <td class="text-end" data-label="{% trans "Backups" %}">{{ target.backup_count }}</td>
                 </tr>
             {% endfor %}
@@ -29,7 +30,7 @@
         </table>
     </div>
     {% else %}
-        {% trans "No backup target yet" as title %}{% trans "Backups need a place to go: a directory or NFS storage pool apart from the VMs' disks." as text %}{% url 'vmbackups:target_new' as url %}{% trans "New target" as label %}{% include "common/empty.html" with icon="hdd-network" %}
+        {% trans "No backup target yet" as title %}{% trans "Backups need a place to go: a directory or NFS storage pool apart from the VMs' disks." as text %}{% url 'vmbackups:target_new' as url %}{% trans "New target" as label %}{% if not request.in_panel %}{% trans "Backups" as beside %}{% endif %}{% include "common/empty.html" with icon="hdd-network" %}
     {% endif %}
 
 {% endblock %}

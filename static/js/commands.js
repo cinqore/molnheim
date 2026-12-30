@@ -5,6 +5,7 @@
     const list = dialog.querySelector('[role=listbox]');
     const status = dialog.querySelector('[role=status]');
     if (/Mac|iPhone|iPad/.test(navigator.platform)) trigger.querySelector('kbd').textContent = '⌘ K';
+    let large = false, fixed = 0, looking, asked = '';  // a large inventory is searched by the panel: items beyond the fixed ones are what it found
     let index, items, timer, generation = 0, pending, failure;
 
     // What can be done with a VM: "restart web-03", or a VM's name alone, which lists it all.
@@ -39,7 +40,7 @@
             form.submit();
         };
         if (verb.asks === undefined) return send();
-        confirmAction(verb.label + ' · ' + vm.name, templates.dataset.question.replace('%(name)s', vm.name), false, send, null);
+        confirmAction([verb.label, vm.name, vm.place].filter(Boolean).join(' · '), templates.dataset.question.replace('%(name)s', vm.name), false, send, null);
     }
     function actions(words) {
         if (!words[0]) return [];
@@ -62,7 +63,7 @@
         }
         found.sort((a, b) => b.rank - a.rank);
         return found.slice(0, 20).map(({verb, vm, rank}) => ({
-            label: verb.label + ' · ' + vm.name, icon: verb.icon, href: '#', act: () => run(verb, vm), after: !rank
+            label: verb.label + ' · ' + vm.name, place: vm.place, icon: verb.icon, href: '#', act: () => run(verb, vm), after: !rank
         }));
     }
 
@@ -101,6 +102,7 @@
             row.tabIndex = -1;
             row.setAttribute('role', 'option');
             row.textContent = item.label;
+            if (item.place) row.append(' ', Object.assign(document.createElement('small'), {textContent: item.place}));
             const icon = document.createElement('i');
             icon.className = item.icon;
             row.prepend(icon);
@@ -111,9 +113,41 @@
         status.textContent = failure ? '⚠' : pending ? '…' : list.children.length ? '↑ ↓   ↵   Esc  ·  ' + status.dataset.address : status.dataset.empty;
     }
 
+    async function look() {
+        const said = word => word.length > 1 && verbs.some(verb => verb.words.some(known => known.startsWith(word)));
+        const words = input.value.trim().split(/\s+/).filter(Boolean), names = words.filter(word => !said(word.toLowerCase())).join(' ') || words.join(' ');
+        const token = generation;
+        if (names === asked) return;
+        asked = names;
+        const url = new URL(document.getElementById('work-dock').dataset.inventory, location.href);
+        url.searchParams.set('palette', '1');
+        url.searchParams.set('q', names);
+        try {
+            const found = names.length < 2 ? null : new DOMParser().parseFromString(await (await panelFetch(url)).text(), 'text/html').querySelector('[data-commands]');
+            if (token !== generation || names !== asked) return;
+            items.length = fixed;
+            guests = [];
+            if (found) collect(found.querySelectorAll('a[href]'));
+            render();
+            const hosts = new Set(guests.map(vm => vm.host));
+            if (hosts.size) readStates('?hosts=' + [...hosts].join(','), token);
+        } catch { if (token === generation) asked = ''; }
+    }
+    function readStates(query, token) {
+        fetch(templates.dataset.states + query).then(response => response.json()).then(data => {
+            states = {};
+            for (const [host, answer] of Object.entries(data.computes)) {
+                for (const [uuid, vm] of Object.entries(answer.vms || {})) states[host + ':' + uuid] = vm[1];
+            }
+            if (token === generation && !pending) render();
+        }).catch(() => {});
+    }
+
     function search() {
         clearTimeout(timer);
         render();
+        clearTimeout(looking);
+        if (large) looking = setTimeout(look, 200);
         const q = input.value.trim();
         const token = generation;
         if (!/^[\da-f:.]+$/i.test(q) || !/[.:]/.test(q)) return;
@@ -134,10 +168,11 @@
     function collect(links) {
         for (const link of links) {
             if (/logout/.test(link.href) || link.getAttribute('href').startsWith('#')) continue;
-            const label = link.title || link.textContent.trim().replace(/\s+/g, ' ');
-            items.push({label, href: link.href, icon: link.querySelector('i')?.className || 'bi bi-arrow-up-right',
+            const about = link.querySelector('small'), place = about?.textContent.trim() || '';
+            const label = link.title || (about ? [...link.childNodes].filter(node => node !== about).map(node => node.textContent).join('') : link.textContent).trim().replace(/\s+/g, ' ');
+            items.push({label, place, href: link.href, icon: link.querySelector('i')?.className || 'bi bi-arrow-up-right',
                 act: 'adminPanel' in link.dataset || 'ownPanel' in link.dataset ? () => link.click() : undefined,  // beside the page, as from the menu
-                search: (label + ' ' + (link.dataset.keywords || '')).toLowerCase()});
+                search: (label + ' ' + place + ' ' + (link.dataset.keywords || '')).toLowerCase()});
             if (link.dataset.vm) guests.push({...link.dataset, pk: link.dataset.vm, href: link.getAttribute('href'),
                 may: link.dataset.may.split(' '), search: items.at(-1).search});
         }
@@ -160,19 +195,16 @@
         collect(document.querySelectorAll('#navbar a.nav-link[href], #navbar a.dropdown-item[href]'));
         render();
         // which of them run: what does not apply now is left out once that is known
-        fetch(templates.dataset.states).then(response => response.json()).then(data => {
-            states = {};
-            for (const [host, answer] of Object.entries(data.computes)) {
-                for (const [uuid, vm] of Object.entries(answer.vms || {})) states[host + ':' + uuid] = vm[1];
-            }
-            if (token === generation && !pending) render();
-        }).catch(() => {});
         try {
             const response = await fetch(document.getElementById('work-dock').dataset.inventory + '?palette=1');
             const root = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-commands]');
             if (token !== generation) return;
             if (!response.ok || root?.dataset.commands !== document.getElementById('notifications').dataset.user) throw Error();
             collect(root.querySelectorAll('a[href]'));
+            large = root.hasAttribute('data-large');
+            fixed = items.length;
+            asked = '';
+            if (!large) readStates('', token);
         } catch { if (token === generation) failure = true; }
         if (token === generation) {
             pending = false;

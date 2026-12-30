@@ -212,3 +212,16 @@ class StorageRefusalTests(TestCase):
         response = self.client.delete(f"/api/v1/computes/{self.compute.id}/storages/b1/volumes/{self.backup.prefix}-vda.qcow2/")
         self.assertEqual(response.status_code, 409)
         mock_wvm.return_value.del_volume.assert_not_called()
+
+
+class TargetListTests(TestCase):
+    def test_a_pool_that_many_hosts_have_is_one_line(self):
+        self.client.force_login(User.objects.create_superuser("targets", password="test"))
+        target = BackupTarget.objects.create(name="nas")
+        for number in range(6):
+            host = Compute.objects.create(name=f"host-{number}", hostname=f"host-{number}", login="u", type=2)
+            BackupTargetPool.objects.create(target=target, compute=host, pool="backup" if number < 5 else "spare")
+        page = self.client.get(reverse("vmbackups:targets"))
+        self.assertContains(page, "on 5 hosts")
+        self.assertContains(page, "host-0, host-1, host-2, host-3 …")
+        self.assertContains(page, "on 1 host<")

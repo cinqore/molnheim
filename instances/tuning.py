@@ -16,6 +16,7 @@ from libvirt import libvirtError
 from lxml import etree
 
 from admin.decorators import superuser_only
+from computes.inventory import many, picked
 from computes.models import Compute
 from vrtManager import util
 from vrtManager.connection import wvmConnect
@@ -24,6 +25,9 @@ from molnheim.middleware import same_origin_referer
 from operations.models import Operation
 from . import rules, snooze
 from .models import Instance
+
+
+CHECKED = 200  # VMs that the page checks, one after another
 
 
 def migration_volumes(destination, definitions):
@@ -85,10 +89,19 @@ def tuning(request):
     if tab == "hosts":  # where the forecast was before it had pages of its own
         return redirect("forecast")
     guests = Instance.objects.filter(is_template=False).select_related("compute").order_by("name")
+    large, scope = many(), {}
+    if large:  # a cluster's VMs are checked now; of all, those that the monitor found something on
+        within, scope = picked(request)
+        if within is not None:
+            guests = guests.filter(compute__in=within)
+        if within is None or guests.count() > CHECKED:
+            guests = guests.exclude(open_findings=[])
+        scope["with_findings"] = guests.count()
+        guests = guests[:CHECKED]
     from computes.jobs import parallel_limit
 
     return render(request, "tuning.html", {"tab": "resources" if tab == "resources" else "configuration",
-                                           "guests": guests, "batches": parallel_limit() > 0,
+                                           "guests": guests, "large": large, "checked": CHECKED, **scope, "batches": parallel_limit() > 0,
                                            "remediating": Operation.objects.filter(kind="instances.remediate", state__in=Operation.ACTIVE).exists()})
 
 

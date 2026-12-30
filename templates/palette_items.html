@@ -1,19 +1,19 @@
 {% load i18n vm_states %}
-<div data-commands="{{ user.pk }}">
-{% if user.is_superuser %}
+<div data-commands="{{ user.pk }}"{% if large %} data-large{% endif %}>
+{% if user.is_superuser and not searched %}
 <a href="{% url 'instances:index' %}?new=1"><i class="bi bi-plus-lg"></i> {% trans "New VM" %}</a>
-<a href="{% url 'placement' %}?create=1"><i class="bi bi-diagram-3"></i> {% trans "Create cluster" %}</a>
+<a href="{% url 'cluster_new' %}" data-own-panel="{% trans 'New cluster' %}"><i class="bi bi-diagram-3"></i> {% trans "Create cluster" %}</a>
 <a href="{% url 'add_host' %}"><i class="bi bi-hdd-rack"></i> {% trans "Add host" %}</a>
 <a href="{% url 'balance' %}"><i class="bi bi-speedometer"></i> {% trans "Cluster resources" %}</a>
 <a href="{% url 'vmbackups:index' %}?tab=all"><i class="bi bi-archive"></i> {% trans "All backups" %}</a>
-{% for cluster in clusters %}
+{% endif %}{% if user.is_superuser %}{% for cluster in clusters %}
 <a href="{% url 'computes' %}?site={{ cluster.datacenter|urlencode }}&amp;customer={{ cluster.customer|urlencode }}&amp;cluster={{ cluster.name|urlencode }}"><i class="bi bi-diagram-3"></i> {{ cluster }} <small>{% trans "Cluster" %}</small></a>
 {% endfor %}
 {% for host in hosts %}
-<a href="{% url 'overview' host.pk %}" data-keywords="{% for tag in host.tags.all %}{{ tag.name }} {% endfor %}{{ host.placement }}"><i class="bi bi-hdd-rack"></i> {{ host.name }} <small>{{ host.hostname }}</small></a>
+<a href="{% url 'overview' host.pk %}" data-keywords="{% for tag in host.tags.all %}{{ tag.name }} {% endfor %}{{ host.placement }}"><i class="bi bi-hdd-rack"></i> {{ host.name }} <small>{{ host.hostname }} · {{ host.placement }}</small></a>
 {% endfor %}
 {% endif %}
 {% for vm in vms %}{% vm_may vm as may %}
-<a href="{% url 'instances:instance' vm.pk %}" data-vm="{{ vm.pk|stringformat:'d' }}" data-host="{{ vm.compute_id|stringformat:'d' }}" data-uuid="{{ vm.uuid }}" data-name="{{ vm.name }}" data-may="{% if vm.is_template %}template {% if 'clone' in may %}clone{% endif %}{% else %}{{ may|join:' ' }}{% if user.is_superuser %} admin{% endif %}{% endif %}" data-keywords="{{ vm.uuid }}{% if user.is_superuser %} {{ vm.vm_group }} {{ vm.compute.placement }} {% for tag in vm.tags.all %}{{ tag.name }} {% endfor %}{% endif %}"><i class="bi bi-display"></i> {{ vm.name }} <small>{% if vm.is_template %}{% trans "Template" %}{% else %}VM{% endif %}{% if user.is_superuser %} · {{ vm.compute.name }}{% endif %}</small></a>
+<a href="{% url 'instances:instance' vm.pk %}" data-vm="{{ vm.pk|stringformat:'d' }}" data-host="{{ vm.compute_id|stringformat:'d' }}" data-uuid="{{ vm.uuid }}" data-name="{{ vm.name }}"{% if user.is_superuser %} data-place="{{ vm.compute.name }} · {{ vm.compute.placement }}"{% endif %} data-may="{% if vm.is_template %}template {% if 'clone' in may %}clone{% endif %}{% else %}{{ may|join:' ' }}{% if user.is_superuser %} admin{% endif %}{% endif %}" data-keywords="{{ vm.uuid }}{% if user.is_superuser %} {{ vm.vm_group }} {{ vm.compute.placement }} {% for tag in vm.tags.all %}{{ tag.name }} {% endfor %}{% endif %}"><i class="bi bi-display"></i> {{ vm.name }} <small>{% if vm.is_template %}{% trans "Template" %}{% else %}VM{% endif %}{% if user.is_superuser %} · {{ vm.compute.name }} · {{ vm.compute.placement }}{% endif %}</small></a>
 {% endfor %}
 </div>

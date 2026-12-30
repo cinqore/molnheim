@@ -23,7 +23,9 @@ logger = logging.getLogger(__name__)
 
 TRIES = 10  # passes, about a minute apart, before a notice is given up
 ROWS = 20  # notices a target gets a pass
-TOGETHER = 200  # of its quiet hours, in one message
+TOGETHER = 200  # of its quiet hours, or of one event, in one message
+ALIKE = 5  # notices of one event that wait at once and are one message for people
+NAMED = 30  # of them that the message lists
 KEPT = timedelta(days=30)
 
 
@@ -112,6 +114,31 @@ def together(target, rows):
     return found
 
 
+def alike(target, rows):
+    """Notices of one event that came at once, as when a whole site is lost, as one message: a line each."""
+    rows = sorted(rows, key=lambda row: row.alert_id)
+    first, critical = rows[0].alert, any(row.alert.level == CRITICAL for row in rows)
+    found = message(target, Alert(subject=first.subject, text=[], event=first.event, level=CRITICAL if critical else first.level, resolved=first.resolved, path=first.path))
+    with translation.override(target.language or settings.LANGUAGE_CODE):
+        said = _("%(name)s: %(count)s at once") % {"name": found["name"], "count": len(rows)}
+        found["subject"] = _("Over: %(subject)s") % {"subject": said} if first.resolved else said
+        lines = [words(row.alert.subject) for row in rows[:NAMED]]
+        if len(rows) > NAMED:
+            lines.append(_("and %(count)s more") % {"count": len(rows) - NAMED})
+    found["text"] = "\n".join(lines)
+    return found
+
+
+def _same_event(target, waiting):
+    """The waiting notices of the target in groups of one event that are to be one message; none for a machine, which is to get each."""
+    if not _joins(target) and target.kind != "browser":
+        return []
+    groups = {}
+    for row in waiting.exclude(alert__event__in=("panel.summary", "job.failed"))[:TOGETHER]:
+        groups.setdefault((row.alert.event, row.alert.resolved), []).append(row)
+    return [rows for rows in groups.values() if len(rows) >= ALIKE]
+
+
 def _attempt(kind, config, messages):
     """Sends the messages in turn until one fails: [None for each sent, then the error]."""
     results = []
@@ -139,16 +166,18 @@ def send():
         waiting = Delivery.objects.filter(target=target, sent_at=None, tries__lt=TRIES).select_related("alert").order_by("tries", "pk")
         if quiet:
             waiting = waiting.filter(alert__level=CRITICAL, alert__resolved=False)
-        chosen = list(waiting[:ROWS])
         one = []
         if not quiet and target.quiet_from and _joins(target):
             one = [row for row in waiting.exclude(alert__event="panel.summary")[:TOGETHER] if target.quiet_at(row.alert.created_at) and not urgent(row)]
         if len(one) > 1:
             if one := [row for row in one if _claim(row)]:
                 work.append((target, one, [together(target, one)]))
-            taken = {row.pk for row in one}
-            chosen = [row for row in chosen if row.pk not in taken]
-        for row in chosen:
+            waiting = waiting.exclude(pk__in=[row.pk for row in one])
+        for group in _same_event(target, waiting):
+            waiting = waiting.exclude(pk__in=[row.pk for row in group])
+            if group := [row for row in group if _claim(row)]:
+                work.append((target, group, [alike(target, group)]))
+        for row in list(waiting[:ROWS]):
             if _claim(row):
                 rows.append(row)
         if rows:

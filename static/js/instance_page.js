@@ -630,6 +630,9 @@
     // the tab a redirect points to; a template opens on its clone form
     window.addEventListener("hashchange", openSection);
     restoreInstanceTab(document, location.hash || summary.dataset.opensOn, show_tab, load_osinfo);
+    // come here by a link to a part of a tab, such as the redundancy among the settings
+    const part = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (part && part.parentElement.closest(".tab-pane") && !part.classList.contains("tab-pane")) addEventListener("load", openSection);
     // none open (a template has no Access tab): the first section the page has
     if (!document.querySelector("#navbtn [role=tab].active")) {
         var first = document.querySelector("#navbtn [role=tab]");

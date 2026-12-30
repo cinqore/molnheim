@@ -11,6 +11,18 @@ function labelOriginal() {
 document.querySelectorAll("select[data-searchable]").forEach(function (select) {
     new TomSelect(select, {
         onInitialize: labelOriginal,
+        refreshThrottle: 0,  // at once: Enter just after typing takes what was typed, not the first of all
+        ...select.hasAttribute("data-empty") && {allowEmptyOption: true, plugins: ["dropdown_input"]},  // its first choice, all of them, can be taken again
+        // the VMs of a large inventory: looked for as they are typed (instances.chosen)
+        ...select.dataset.remote && {
+            shouldLoad: function (text) { return text.trim().length > 1; },
+            load: function (text, done) {
+                this.clearOptions();
+                fetch(select.dataset.remote + "?q=" + encodeURIComponent(text), {headers: {"X-Requested-With": "XMLHttpRequest"}})
+                    .then(response => response.json()).then(answer => done(answer.found)).catch(() => done());
+            },
+            score: () => () => 1,  // the panel has chosen them
+        },
         // the box leaves its focused, taller look at once: else the next tap's
         // button moves away under the finger on a phone
         onItemAdd: function () { this.blur(); },
@@ -29,6 +41,7 @@ function isTagName(input) {
 }
 document.querySelectorAll("select[data-tags]").forEach(function (select) {
     new TomSelect(select, {
+        refreshThrottle: 0,
         onInitialize: labelOriginal,
         create: function (input) {
             return {value: tagName(input), text: tagName(input)};

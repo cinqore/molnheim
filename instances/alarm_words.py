@@ -8,7 +8,7 @@ from operations.utils import say
 
 RULES = [(re.compile(pattern, re.S), text) for pattern, text in (
     (r"Host unreachable", _("Host unreachable")),
-    (r"Connected", _("Connected")),
+    (r"Connected", _("Online")),
     (r"(?P<metric>CPU|MEMORY|STORAGE) at (?P<value>[\d.]+)% \(threshold (?P<limit>\d+)%\)", _("%(metric)s at %(value)s%% (limit %(limit)s%%)")),
     (r"Hardware alert: (?P<name>.+) (?P<value>-?[\d.]+ \S+) · (?P<state>.+)", _("%(name)s: %(value)s (%(state)s)")),
     (r"Slow to answer: (?P<value>[\d.]+) s for a small question", _("Slow to answer: %(value)s s for a small question")),

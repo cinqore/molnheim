@@ -1,6 +1,6 @@
 {% load i18n vm_states %}
 {% for branch in branches %}
-<details data-key="{{ branch.kind }}:{{ branch.query }}" {% if branch.kind != "group" %}open{% endif %}>
+<details data-key="{{ branch.kind }}:{{ branch.query }}"{% if branch.later %} data-later="{% url 'inventory_branch' %}?{{ branch.query }}"{% if branch.has_hosts %} data-holds{% endif %}{% elif branch.kind != "group" %} open{% endif %}>
   <summary {% if branch.kind == "logical" or branch.kind == "group" %}data-drop-cluster="{{ branch.cluster_id|default:'' }}" data-group="{% if branch.kind == 'group' %}{{ branch.full }}{% endif %}"{% endif %}>
     <a class="tree-link" {% if branch.kind == "group" and branch.cluster_id %}
        draggable="true" data-move="{% url 'placement' %}?manage={{ branch.cluster_id }}&amp;change=move_group"
@@ -14,7 +14,7 @@
       {% elif branch.kind == "logical" %}<i class="bi bi-collection"></i>
       {% elif branch.kind == "group" %}<i class="bi bi-folder2"></i>
       {% else %}<i class="bi bi-hdd-rack {% if branch.online == True %}text-success{% elif branch.online == False %}{% if branch.off %}text-body-secondary{% else %}text-danger{% endif %}{% endif %}"></i>{% endif %}
-      <span>{{ branch.name }}</span>{% if branch.kind != "host" %}<small>{{ branch.count }}</small>{% endif %}
+      <span>{{ branch.name }}</span>{% if branch.kind != "host" %}<small>{{ branch.count|floatformat:"0g" }}</small>{% endif %}
     </a>
     <template>
       {% if branch.kind == "host" %}
@@ -63,31 +63,9 @@
     </template>
   </summary>
   <div class="tree-level">
-    {% if branch.children %}{% include "fleet_branch.html" with branches=branch.children %}{% endif %}
+    {% if branch.children and not branch.later %}{% include "fleet_branch.html" with branches=branch.children %}{% endif %}
     {% for vm in branch.vms %}
-      <a class="tree-link" draggable="true" data-move="{% url 'vm_group' vm.pk %}" data-cluster="{{ branch.cluster_id|default:'' }}" data-group="{{ vm.vm_group }}" data-host="{{ vm.compute_id }}" data-state="{{ vm.tree_info.0 }}" data-activity="{{ vm.activity.label }}" data-uuid="{{ vm.uuid }}" data-host-name="{{ vm.tree_host }}" data-address-url="{% url 'instances:nic_addresses' vm.pk %}" data-agent="{% if not vm.agent_acknowledged %}{{ vm.agent_issue }}{% endif %}" data-warning="{% if not vm.disk_acknowledged %}{{ vm.disk_warning }}{% endif %}" data-differs="{{ vm.config_differs|yesno:'1,' }}" {% if vm.pk == current_vm.pk %}aria-current="page"{% endif %} href="{% url 'instances:instance' vm.pk %}">
-        {% vm_state vm.tree_info.0 as state %}
-        <i class="bi bi-display" role="img" aria-label="{{ state.0 }}"></i>
-        <span>{{ vm.name }}</span>
-        <i data-alert class="bi bi-exclamation-triangle-fill text-warning" hidden></i>
-        <i data-task class="bi bi-{{ vm.activity.icon }} text-info" {% if not vm.activity %}hidden{% endif %} aria-label="{{ vm.activity.label }}"></i>
-        <b data-percent class="small text-info">{% if vm.activity.percent != None %}{{ vm.activity.percent }}%{% endif %}</b>
-      </a>
-      <template>
-        {% url 'instances:instance' vm.pk as detail %}
-        {% url 'console' vm.compute_id vm.uuid as console_url %}
-        {% if not vm.is_template %}
-        <a data-power="5" href="{% url 'instances:poweron' vm.pk %}">{% trans "Start" %}</a>
-        <a data-power="1" href="{% url 'instances:poweroff' vm.pk %}">{% trans "Shutdown" %}</a>
-        {% endif %}
-        {% if console_url %}
-        <a href="{{ console_url }}" data-window="console-{{ vm.uuid }}"><i class="bi bi-terminal" aria-hidden="true"></i> {% trans "Open console" %}</a>
-        {% endif %}
-        <a data-quick="{% url 'instances:quick_action' vm.pk 'snapshots' %}" href="{{ detail }}#snapshots"><i class="bi bi-camera" aria-hidden="true"></i> {% trans "Create snapshot" %}</a>
-        <a data-quick="{% url 'instances:quick_action' vm.pk 'migrate' %}" href="{{ detail }}#migrate"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> {% trans "Migrate to new host" %}</a>
-        <a href="{{ detail }}#settings"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i> {% trans "Edit settings" %}</a>
-        <a data-pick-group href="{{ detail }}?group_picker=1"><i class="bi bi-folder" aria-hidden="true"></i> {% trans "Move to group" %}</a>
-      </template>
+      {% include "fleet_vm.html" with cluster_id=branch.cluster_id %}
     {% endfor %}
   </div>
 </details>

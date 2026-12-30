@@ -82,6 +82,10 @@ def storage_pools(request):
         except libvirtError:
             return HttpResponseBadRequest()
         return render(request, "pool_links.html", {"host": host, "pools": pools})
+    from computes.views import choose_cluster
+
+    if page := choose_cluster(request, _("Storage"), _("The storage pools are shown by cluster.")):
+        return page
     hosts = sorted(Compute.objects.prefetch_related("tags"), key=lambda host: (host.placement, host.name))
     navigation = fleet_tree.tree(request, hosts)
     if navigation.get("active_cluster"):

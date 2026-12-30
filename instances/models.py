@@ -84,7 +84,7 @@ class Instance(models.Model):
     drbd = models.CharField(_("drbd"), max_length=24, default="None")
     tags = models.ManyToManyField("computes.Tag", blank=True, related_name="instances", verbose_name=_("tags"))
     agent_issue = models.CharField(max_length=16, default="", editable=False)
-    # how full the guest's file systems are, {"asked", "read", "rows"} (note_file_systems)
+    # how full the guest's file systems are, {"asked", "read", "rows"}, and its system, {"os", "os_at"} (note_file_systems)
     file_systems = models.JSONField(default=dict, editable=False)
     # since when it runs, and which run that is: "host:libvirt's number"; "" while it is off, "?" before it was read (note_running)
     running_since = models.DateTimeField(null=True, editable=False)
@@ -632,6 +632,11 @@ class Instance(models.Model):
         except (libvirtError, KeyError, TypeError, ValueError):
             if now - before.get("read", 0) > 86400:
                 found["rows"] = []
+        if now - before.get("os_at", 0) > 86400 and found.get("read") == now:  # an agent that just answered
+            from .addresses import read_os
+
+            if name := read_os(domain, timeout=3):
+                found.update(os=name[0][:80], os_at=now)
         self.file_systems = found
         Instance.objects.filter(pk=self.pk, uuid=self.uuid).update(file_systems=found)
         return True
@@ -840,6 +845,35 @@ class PoolSample(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["compute", "name", "day"], name="one_pool_sample_a_day")]
+
+
+class HostDay(models.Model):
+    """What a host's samples of a finished day come to (instances.days), for the forecast of many hosts: means in percent."""
+    compute = models.ForeignKey(Compute, on_delete=models.CASCADE, related_name="+")
+    day = models.DateField(db_index=True)
+    cpu = models.FloatField(null=True)
+    memory = models.FloatField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["compute", "day"], name="one_host_day")]
+
+
+class VMDay(models.Model):
+    """The same of a VM, as VMSample has it: means, the most its disks took, and its highest readings."""
+    instance = models.ForeignKey(Instance, on_delete=models.CASCADE, related_name="+")
+    day = models.DateField(db_index=True)
+    cpu = models.FloatField(null=True)
+    memory = models.FloatField(null=True)
+    held = models.FloatField(null=True)
+    network = models.FloatField(null=True)
+    disk_bytes = models.BigIntegerField(null=True)
+    cpu_most = models.FloatField(null=True)
+    memory_most = models.FloatField(null=True)
+    held_most = models.FloatField(null=True)
+    network_most = models.FloatField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["instance", "day"], name="one_vm_day")]
 
 
 class LostStart(models.Model):

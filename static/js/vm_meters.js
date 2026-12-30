@@ -48,7 +48,7 @@
     const status = meters.querySelector('[data-sample-status]');
     const units = {cpu: '%', ram: ' MiB', network: ' Mbit/s', disk: ' MB/s'};
     const series = {cpu: [], ram: [], network: [], disk: []};
-    let sample;
+    let sample, last;
     function draw(readings, message, memory = {}) {
         const {source, used, total, rss} = ramUse(memory);
         const ram = meters.querySelector('[data-meter=ram]');
@@ -65,9 +65,12 @@
             card.querySelector('strong').textContent = memory
                 ? (Number.isFinite(value) ? formatNumber(value) : '—') + ' / ' + display(total)
                 : display(value);
-            card.querySelector('.vm-trend').setAttribute('d', path);
+            const line = card.querySelector('.vm-trend'), moved = last ? Math.min(238, (now - last) * 238 / 60000) : 0;
+            line.setAttribute('d', path);
+            if (moved && window.glide) window.glide(line, moved);  // motion.js
             card.querySelector('[data-reference]').textContent = cpu ? '0–100%' : memory ? '0–' + display(total) : display(peak);
         }
+        last = now;
         if (status.textContent !== message) status.textContent = message;
     }
     const monitor = pollWhileVisible(interval, () => $.ajax({

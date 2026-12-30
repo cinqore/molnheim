@@ -1,5 +1,6 @@
 # Modified for Molnheim.
 from admin.decorators import superuser_only
+from computes import inventory as fleet_tree
 from computes.models import Compute
 from django.contrib import messages
 from django.http import Http404, JsonResponse
@@ -73,6 +74,26 @@ def move_disk(request, pk):
     return _back(request, pk, "disks")
 
 
+NEAR = 40  # hosts that a VM's destinations are all of; of more, those of its cluster are offered, and another is looked for by its name
+
+
+def destinations(host):
+    """(the hosts that a VM of this one is offered to go to, whether there are others)"""
+    others = Compute.objects.exclude(pk=host.pk).order_by("name")
+    if others.count() <= NEAR:
+        return list(others), False
+    beside = [other for other in others.filter(cluster=host.cluster, customer=host.customer) if host.shares_cluster(other)]
+    return beside, True
+
+
+@superuser_only
+def host_names(request):
+    """The hosts whose name, address or place has every word, for find_host.js."""
+    words = request.GET.get("q", "").split()[:5]
+    found = fleet_tree.matching(words)[1][:10] if words else ()
+    return JsonResponse({"found": [{"value": str(host.pk), "text": f"{host.name} · {host.placement}"} for host in found]})
+
+
 @superuser_only
 def migrate_targets(request, pk):
     """The Migrate tab's destinations that cannot be chosen, {id: why}: one
@@ -84,7 +105,7 @@ def migrate_targets(request, pk):
     if instance.held_by_job:
         return JsonResponse({"detail": _("Wait for the current VM job to finish.")}, status=409)
     refused = {}
-    for target in Compute.objects.exclude(pk=instance.compute_id):
+    for target in destinations(instance.compute)[0]:
         try:
             migration_target(instance, target.pk)
         except libvirtError as err:

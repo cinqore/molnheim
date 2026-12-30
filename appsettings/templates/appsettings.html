@@ -42,7 +42,7 @@
     <section class="card mb-3" aria-labelledby="settings-heading-{{ forloop.counter }}">
         <div class="card-header"><h2 class="h5 mb-0" id="settings-heading-{{ forloop.counter }}">{% if heading %}{% trans heading %}{% else %}{{ group_title }}{% endif %}</h2></div>
         <div class="card-body row g-3">
-            {% for setting in settings %}
+            {% for setting in settings %}{% if setting.choices == "True,False" %}{% ifchanged setting.choices %}{% if not forloop.first %}<div class="w-100 mt-0"></div>{% endif %}{% endifchanged %}{% endif %}
                 <div class="col-md-6">
                 {% if setting.choices == "True,False" %}
                     {# an unchecked box posts nothing: the hidden False goes first, a checked box's True wins #}

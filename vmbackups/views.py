@@ -12,7 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.conf import settings
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q
+from django.db.models import Count, Q
 from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -45,6 +45,7 @@ from vrtManager.util import OperationError
 from . import files
 from .forms import PolicyForm, RestoreDiskForm, RestoreForm, TargetLimitForm, TargetPoolForm
 from .jobs import _over_names, _over_plan, _proxy, _vm_pool
+from .coverage import of as usable_points
 from .models import Backup, BackupPolicy, BackupRun, BackupTarget
 from .utils import inside_vm_pool, pending_deletes, targets_by_host
 
@@ -66,7 +67,9 @@ def connect(compute):
 @superuser_only
 def targets(request):
     rows = BackupTarget.objects.annotate(backup_count=Count("backups")).prefetch_related("pools__compute").order_by("name")
-    return render(request, "vmbackups/targets.html", {"targets": rows})
+    for target in rows:
+        target.shown_pools = sorted(target.pools.all(), key=lambda row: (row.pool, row.compute.name))
+    return render(request, "vmbackups/targets.html", {"targets": rows, "tabs": backup_tabs()})
 
 
 @superuser_only
@@ -288,63 +291,61 @@ def _back_up_from(coverage):
     return sorted(offered.values(), key=lambda target: target.name)
 
 
+LISTED = 300  # VMs that a page lists: more are told of by organization, and by cluster
+
+
+def _parts(rows, clusters, scope):
+    """How the VMs of each organization, or of each cluster of one, are protected: the worst first."""
+    numbers, parts = {(cluster.customer, cluster.datacenter, cluster.name): cluster.pk for cluster in clusters}, {}
+    for row in rows:
+        host = row.vm.compute
+        place = (host.customer, host.site_name, host.cluster)
+        if scope:
+            key = {"scope": str(numbers.get(place, scope)), "name": host.cluster or host.name, "place": host.site_name}
+        else:
+            key = {"scope": f"org:{host.customer}", "name": host.customer or "Default", "place": ""}
+        part = parts.setdefault((key["name"], key["place"]), {**key, "all": 0, "missing": 0, "overdue": 0, "unscheduled": 0})
+        part["all"] += 1
+        part["missing"] += not row.point
+        part["overdue"] += bool(row.overdue)
+        part["unscheduled"] += not row.upcoming
+    for part in parts.values():
+        part["percent"] = round(100 * (part["all"] - part["missing"]) / part["all"])
+    return sorted(parts.values(), key=lambda part: (part["percent"], part["name"].casefold(), part["place"]))
+
+
 def protection(hosts=None, members=None, schedules=(), deleting=()):
     """Count usable chains and compare the latest point with the schedules' last windows."""
     from .schedule import last_closed, upcoming as next_start
 
     now = timezone.now()
-    upcoming, due = {}, {}
+    upcoming, due, times = {}, {}, {}
     for policy, guest, *_details in schedules:
         if not policy.enabled:
             continue
-        if start := next_start(policy, now):
+        if policy.pk not in times:
+            times[policy.pk] = next_start(policy, now), last_closed(policy, now)
+        following, closed = times[policy.pk]
+        if start := following:
             upcoming[guest.pk] = min(start, upcoming.get(guest.pk, start))
-        if start := last_closed(policy, now):
+        if start := closed:
             due[guest.pk] = max(start, due.get(guest.pk, start))
 
-    vms = Instance.objects.filter(is_template=False).select_related("compute").order_by("name")
+    vms = Instance.objects.filter(is_template=False).order_by("name").defer("open_findings", "tuning_ack", "elsewhere")
     if hosts is not None:
         vms = vms.filter(compute__in=hosts)
     if members is not None:
         vms = vms.filter(pk__in=members)
-    backups = Backup.objects.filter(instance__in=vms, state=Backup.READY).annotate(
-        base_uuid=F("manifest__parent")).only(
-        "uuid", "instance_id", "parent_id", "created_at", "verified_at", "damage").order_by("-created_at", "-pk")
-    by_id = {b.pk: b for b in backups if str(b.uuid) not in deleting}
-    chains, latest = {}, {}
-    counts, excluded = Counter(), Counter()
-    for point in by_id.values():
-        path = {}
-        item = point
-        usable, checked = False, None
-        while item and item.pk not in chains and item.pk not in path and not item.damage:
-            path[item.pk] = item
-            if not item.parent_id:
-                usable = not item.base_uuid
-                break
-            item = by_id.get(item.parent_id)
-        if item and item.pk in chains:
-            usable, checked = chains[item.pk]
-        for part in reversed(path.values()):
-            if part.parent_id:
-                checked = min(checked, part.verified_at) if checked and part.verified_at else None
-            else:
-                checked = part.verified_at
-            chains[part.pk] = usable, checked
-        if usable:
-            counts[point.instance_id] += 1
-            latest.setdefault(point.instance_id, (point, checked))
-        else:
-            excluded[point.instance_id] += 1
-
-    rows = []
+    (latest, counts, excluded), kept_at = usable_points(vms, deleting)
+    rows, places = [], Compute.objects.in_bulk() if hosts is None else {host.pk: host for host in hosts}
     for vm in vms:
+        vm.compute = places[vm.compute_id]
         point, checked = latest.get(vm.pk, (None, None))
         overdue = vm.pk in due and (not point or point.created_at < due[vm.pk])
         rows.append(CoverageRow(vm=vm, point=point, checked=checked, count=counts[vm.pk],
                          excluded=excluded[vm.pk], upcoming=upcoming.get(vm.pk), overdue=overdue))
     rows.sort(key=lambda row: (bool(row.point), not row.overdue, bool(row.checked)))
-    return {"coverage": rows, "unscheduled": sum(not row.upcoming for row in rows),
+    return {"coverage": rows, "kept_at": kept_at, "unscheduled": sum(not row.upcoming for row in rows),
             "unverified": sum(bool(row.point) and not row.checked for row in rows),
             "excluded_chains": sum(bool(row.excluded) for row in rows),
             "coverage_percent": round(100 * len(latest) / len(rows), 1) if rows else None,
@@ -353,7 +354,7 @@ def protection(hosts=None, members=None, schedules=(), deleting=()):
 
 
 def backup_tabs():
-    return [("protection", _("Latest backups")), ("runs", _("Scheduled backups")), ("all", _("All backups"))]
+    return [("protection", _("Latest backups")), ("runs", _("Last runs")), ("all", _("All backups"))]
 
 
 @superuser_only
@@ -365,15 +366,10 @@ def index(request):
         tab = "all" if {"vm", "target", "state", "page"} & request.GET.keys() else "protection"
     rows = Backup.objects.select_related("target", "instance", "policy", "operation")
     navigation, hosts = {}, None
-    clusters = Cluster.objects.order_by("customer", "datacenter", "name")
-    selected = request.GET.get("scope", "")
+    scoped, scope_choice = fleet_tree.picked(request) if "scope" in request.GET or "cluster" not in request.GET else (None, {})
+    selected = scope_choice.get("selected_scope", "")
     if selected:
-        fleet = list(Compute.objects.prefetch_related("tags"))
-        if selected.startswith("org:"):
-            hosts = [h for h in fleet if h.customer == selected[4:]]
-        else:
-            cluster = get_object_or_404(clusters, pk=selected if selected.isdecimal() else 0)
-            hosts = [h for h in fleet if cluster.contains(h)]
+        hosts = scoped
         rows = rows.filter(instance__compute__in=hosts)
         navigation["cluster_fields"] = {"scope": selected}
         navigation["physical_query"] = urlencode(navigation["cluster_fields"])
@@ -411,8 +407,7 @@ def index(request):
     fields = navigation.get("cluster_fields", {})
     context = {
         "tab": tab, "tabs": backup_tabs(),
-        "scopes": clusters, "selected_scope": selected, "scope_fields": urlencode(fields),
-        "orgs": clusters.order_by("customer").values_list("customer", flat=True).distinct(), **navigation}
+        **scope_choice, "scope_fields": urlencode(fields), **navigation}
     deleting = pending_deletes()
     if tab == "all":
         # schedules add a backup of each VM a night: the list is read a page at a time, as the jobs are
@@ -433,7 +428,7 @@ def index(request):
     schedules = []
     counts = Counter()
     for policy in BackupPolicy.objects.order_by("name"):
-        guests = policy.vms()
+        guests = policy.vms().only("pk", "name", "compute")
         if hosts is not None:
             guests = guests.filter(compute__in=hosts)
         if members is not None:
@@ -450,8 +445,14 @@ def index(request):
         grave = ["failed", "skipped", "running"]
         schedules.sort(key=lambda row: grave.index(row[-1]) if row[-1] in grave else len(grave))  # then by schedule and VM, as read
         return render(request, "vmbackups/index.html", {
-            **context, "schedules": schedules, "outcomes": [(label, counts[key]) for key, label in BackupRun.OUTCOMES.items()]})
+            **context, "schedules": schedules[:LISTED], "schedules_cut": len(schedules) if len(schedules) > LISTED else 0, "outcomes": [(label, counts[key]) for key, label in BackupRun.OUTCOMES.items()]})
     covered = protection(hosts, members, schedules, deleting)
+    whole = covered["coverage"]
+    covered["all_count"] = len(whole)
+    if len(whole) > LISTED:
+        if not selected.isdecimal() and not navigation.get("active_cluster"):
+            return render(request, "vmbackups/index.html", {**context, **covered, "coverage": [], "parts": _parts(whole, scope_choice["scopes"], selected)})
+        covered.update(coverage=whole[:LISTED], coverage_cut=True)
     return render(request, "vmbackups/index.html", {**context, "offered": _back_up_from(covered["coverage"]), **covered})
 
 
@@ -662,7 +663,7 @@ def policies(request):
             worst = next((outcome for outcome in WORST_FIRST if day_counts[outcome]), None)
             text = ", ".join(str(DAY_COUNTS[o] % {"n": day_counts[o]}) for o in WORST_FIRST if day_counts[o])
             policy.history.append({"day": day, "outcome": worst, "text": text})
-    return render(request, "vmbackups/policies.html", {"policies": rows, "days": days})
+    return render(request, "vmbackups/policies.html", {"policies": rows, "days": days, "tabs": backup_tabs()})
 
 
 @superuser_only

@@ -72,7 +72,7 @@ class VmReportTests(TestCase):
         rows, coverage = self.sheets(response)
         self.assertEqual(rows[0], ["VM", "State", "Host", "OS", "OS family", "vCPUs", "Memory (MiB)", "IP addresses",
                                    "Address sources", "MAC addresses", "Owners", "Tags", "In the panel"])
-        self.assertEqual(rows[1], ["vm-a", "Active", "host-one", "AlmaLinux 10.0", "Linux", 2, 2048,
+        self.assertEqual(rows[1], ["vm-a", "Running", "host-one", "AlmaLinux 10.0", "Linux", 2, 2048,
                                    "192.0.2.10, 2001:db8::10", "ARP, agent", "52:54:00:00:00:01", "vr-owner", "prod, web", "yes"])
         self.assertEqual(rows[2][:3] + rows[2][-1:], ["made-with-virsh", "Off", "host-two", "no"])
         self.assertIn("Hosts not reached: host-three", coverage)

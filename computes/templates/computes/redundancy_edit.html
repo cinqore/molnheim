@@ -7,7 +7,7 @@
 <form method="post" id="redundancy-form" class="host-form">{% csrf_token %}
 {% if wrong %}<div class="alert alert-danger" role="alert">{{ wrong }}</div>{% endif %}
 {% if only %}<p class="text-body-secondary">{% trans "A VM is in one group at most: one that you add here leaves the group it is in." %}</p>{% endif %}<div{% if only %} hidden{% endif %}><div class="mb-4"><label class="form-label" for="rg-name">{% trans "Name" %}</label><input class="form-control" id="rg-name" name="group_name" value="{{ board.name }}" maxlength="40" required autocomplete="off"></div>
-<h2 class="rg-heading">{% trans "Which hosts take over" %}</h2>
+<h2 class="rg-heading">{% trans "If a host is lost, where do its VMs start?" %}</h2>
 {% include "computes/redundancy_mode.html" %}
 <h2 class="rg-heading">{% trans "Hosts" %}</h2>
 {% include "computes/redundancy_board.html" with edit=True %}

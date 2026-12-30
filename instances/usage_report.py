@@ -27,9 +27,11 @@ from admin.decorators import superuser_only
 from appsettings.mail import ready as mail_ready
 from computes.models import Compute
 from logs.audit import audit
+from molnheim.common_tags import binary_size
 
 from .export import answer
 from .forecast import sizes
+from .pies import pie
 from .models import Instance, UsageDay, UsagePrice, VMSample
 
 logger = logging.getLogger(__name__)
@@ -257,6 +259,22 @@ def _save_mail(request, back):
     return redirect(back)
 
 
+def _pies(rows, total, prices, priced):
+    """Who had how much of the month: the amounts, or without prices the memory, the storage and the backups."""
+    def named(amount):
+        return [(row.get("name") or row["customer"] or _("Default"), amount(row), "", row.get("url", "")) for row in rows]
+
+    def gib(amount):
+        return binary_size(amount * GIB)
+
+    colours = {}
+    found = [pie(title, icon, named(lambda row, kind=kind: row["mean"][kind]), gib(total["mean"][kind]), _("in total"), gib, colours)
+             for title, icon, kind in ((_("Memory"), "memory", "memory"), (_("Storage"), "device-hdd", "disk"), (_("Backups"), "archive", "backup"))]
+    if priced:
+        found.insert(0, pie(_("Amount"), "receipt", named(lambda row: float(row["cost"]["sum"])), f"{total['cost']['sum']:,.0f}", prices.currency or _("in total"), "{:,.2f}".format, colours))
+    return [one for one in found if one][:3]
+
+
 @never_cache
 @superuser_only
 @require_http_methods(["GET", "POST"])
@@ -284,10 +302,12 @@ def report(request):
     before, after = (first - timedelta(days=1)).replace(day=1), (first + timedelta(days=32)).replace(day=1)
     today = timezone.localdate()
     priced = any(getattr(prices, kind) for kind in KINDS)
+    parts, total = shown(parts, days, whole, prices) if days else [], shown([together(rows)], days, whole, prices)[0] if days else None
     return render(request, "instances/usage_report.html", {
+        "pies": _pies(parts, total, prices, priced) if len(parts) > 1 else [],
         "tab": "usage", "first": first, "last": min(first + timedelta(days=whole - 1), today), "running": first == today.replace(day=1), "organization": organization,
-        "rows": sorted(shown(parts, days, whole, prices), key=lambda row: (-row["cost"]["sum"], (row.get("name") or row["customer"]).casefold())) if days else [],
-        "total": shown([together(rows)], days, whole, prices)[0] if days else None, "vms": len(rows), "days": days, "whole": whole, "prices": prices, "priced": priced, "form": form, "mail_form": MailForm(instance=prices), "mail_ready": mail_ready(),
+        "rows": sorted(parts, key=lambda row: (-row["cost"]["sum"], (row.get("name") or row["customer"]).casefold())),
+        "total": total, "vms": len(rows), "days": days, "whole": whole, "prices": prices, "priced": priced, "form": form, "mail_form": MailForm(instance=prices), "mail_ready": mail_ready(),
         "open": form.is_bound, "before": _address(before, organization) if earliest and before >= earliest.replace(day=1) else None,
         "after": _address(after, organization) if after <= today else None, "all": _address(first), "csv": reverse("usage_csv") + "?" + _address(first, organization).partition("?")[2]})
 

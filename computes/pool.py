@@ -321,7 +321,7 @@ def account(cluster, members):
         limit = int(row["cpus"] * say_["cpu"])
         on_cpus, off_cpus = sum(size[1] for size in row["on"].values()), sum(size[1] for size in row["off"].values())
         counted_cpus = on_cpus + (off_cpus if say_["mode"] == ALL else 0)
-        rows.append({"host": host, "group": ", ".join(group["name"] for group in groups_of(cluster, host.pk)), "stands": host.pk in waiting, "away": bool(host.maintenance), "vms": len(row["on"]), "resting": len(row["off"]),
+        rows.append({"host": host, "group": ", ".join(group["name"] for group in groups_of(cluster, host.pk)), "stands": host.pk in waiting, "together": together.get(host.pk), "away": bool(host.maintenance), "vms": len(row["on"]), "resting": len(row["off"]),
                      "memory": {"size": row["size"], "own": own, "on": on, "off": off, "kept": min(kept.get(host.pk, 0), max(0, left)), "free": max(0, left - kept.get(host.pk, 0)),
                                 "over": max(0, -left), "all_over": max(0, on + off + own - row["size"])},
                      "cpus": {"cores": row["cpus"], "limit": limit, "on": on_cpus, "off": off_cpus, "free": max(0, limit - counted_cpus), "over": max(0, counted_cpus - limit) if limit else 0}})
@@ -335,6 +335,36 @@ def account(cluster, members):
         memory["parts"] = [(key, _part(memory[key], memory["size"])) for key in ("own", "on", "off", "kept") if key != "off" or say_["mode"] == ALL]
         cpus["parts"] = [(key, _part(cpus[key], cpus["limit"])) for key in ("on", "off") if key != "off" or say_["mode"] == ALL]
     return {"rows": rows, "total": total, "silent": [host for host in members if host.pk not in found]}
+
+
+def _ring(parts):
+    """The parts of an account as arcs of a circle: (which, its length, where it begins)."""
+    rings, start = [], 0
+    for key, share in parts:
+        if share:
+            rings.append((key, f"{max(.4, share - .8):.2f}", f"{-start:.2f}"))
+            start += share
+    return rings
+
+
+def of_groups(cluster, members):
+    """{the key of a redundancy group: what the hosts that its VMs run on have together, KiB: size, own, on, off, kept, free, largest: the largest VM that one of them
+    takes now, count: how many these are, ring}. Without those of which a host does not answer."""
+    from .failover import hosts_in, key
+
+    rows, found = {row["host"].pk: row for row in account(cluster, members)["rows"]}, {}
+    for group in cluster.redundancy:
+        hosts = hosts_in(group)
+        use = [rows[pk]["memory"] | {"kept_here": rows[pk]["memory"]["kept"] if rows[pk]["together"] is None else rows[pk]["together"]} for pk in hosts if pk in rows and not rows[pk]["stands"] and not rows[pk]["away"]]
+        if not use or not hosts <= rows.keys():
+            continue
+        one = {name: sum(row[name] for row in use) for name in ("size", "own", "on", "off")} | {"kept": sum(row["kept_here"] for row in use), "largest": max(row["free"] for row in use), "count": len(use)}
+        if cluster.account["mode"] != ALL:
+            one["off"] = 0
+        one["free"] = max(0, one["size"] - one["own"] - one["on"] - one["off"] - one["kept"])
+        one["ring"] = _ring([(name, _part(one[name], one["size"])) for name in ("own", "on", "off", "kept")])
+        found[key(group)] = one
+    return found
 
 
 def _gib(kib):
@@ -509,6 +539,8 @@ def page(request):
     navigation, cluster = availability._cluster(request)
     members = focus.members(cluster)
     found = account(cluster, members)
+    for one in ("memory", "cpus") if found["total"] else ():
+        found["total"][one]["ring"] = _ring(found["total"][one]["parts"])
     storage = [{**pool, "share": min(100, _part(pool["used"], pool["capacity"])), "promise": min(100, _part(pool["promised"], pool["capacity"])) - min(100, _part(pool["used"], pool["capacity"])),
                 "over": max(0, pool["promised"] - pool["capacity"])} for pool in cluster.pool_seen.get("storage", ())]
     from instances import forecast

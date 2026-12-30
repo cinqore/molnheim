@@ -12,30 +12,38 @@
 
 {% block page_heading_extra %}
 {% if not active_cluster %}
-<form method="get" data-filter-form><input type="hidden" name="tab" value="{{ tab }}">
-<select class="form-select form-select-sm" aria-label="{% trans 'Backup scope' %}" name="scope">
-<option value="">{% trans "All organizations" %}</option>
-{% for org in orgs %}<option value="org:{{ org }}" {% if selected_scope == "org:"|add:org %}selected{% endif %}>{{ org|default:"Default" }}</option>{% endfor %}
-<optgroup label="{% trans 'Clusters' %}">{% for c in scopes %}<option value="{{ c.pk }}" {% if selected_scope == c.pk|stringformat:"s" or active_cluster == c.pk %}selected{% endif %}>{{ c }}</option>{% endfor %}</optgroup>
-</select></form>
+{% include "scope_select.html" %}
 {% endif %}
-<a class="btn btn-outline-secondary btn-sm" href="{% url 'vmbackups:policies' %}" data-own-panel="{% trans 'Backups' %}">{% trans "Schedules" %}</a>
-<a class="btn btn-outline-secondary btn-sm" href="{% url 'vmbackups:targets' %}" data-own-panel="{% trans 'Backups' %}">{% trans "Backup targets" %}</a>
+{% if active_cluster or logical_root %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'vmbackups:policies' %}" data-own-panel="{% trans 'Backups' %}">{% trans "Schedules" %}</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'vmbackups:targets' %}" data-own-panel="{% trans 'Backups' %}">{% trans "Backup targets" %}</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if active_cluster %}{% include "fleet_context.html" %}{% endif %}
 {% include "backup_tabs.html" %}
-{% if tab == "protection" %}
+{% if tab == "protection" and parts %}
+<section class="card mb-3" id="backup-parts">
+<p class="fleet-line px-3 pt-3 mb-2"><span>{% trans "Backed up" %} <strong>{{ covered|floatformat:"0g" }} / {{ all_count|floatformat:"0g" }}</strong> ({{ coverage_percent|floatformat:"-1" }}%)</span>
+<span>{% trans "Verified" %} <strong>{{ verified|floatformat:"0g" }}</strong></span> <span>{% trans "Unprotected" %} <strong>{{ missing|floatformat:"0g" }}</strong></span> <span>{% trans "Overdue" %} <strong>{{ overdue|floatformat:"0g" }}</strong></span></p>
+<div class="table-responsive"><table class="table table-hover align-middle mb-0 table-stack stack-inset" data-sortable>
+<thead><tr><th>{% if selected_scope %}{% trans "Cluster" %}{% else %}{% trans "Organization" %}{% endif %}</th><th class="text-end" data-sort-method="number">{% trans "VMs" %}</th><th data-sort-method="number">{% trans "Backed up" %}</th><th class="text-end" data-sort-method="number">{% trans "Unprotected" %}</th><th class="text-end" data-sort-method="number">{% trans "Overdue" %}</th><th class="text-end" data-sort-method="number">{% trans "No schedule" %}</th></tr></thead>
+<tbody>{% for part in parts %}<tr><td class="stack-first"><a class="fw-semibold" href="?scope={{ part.scope|urlencode }}">{{ part.name }}</a>{% if part.place %} <span class="small text-body-secondary">{{ part.place }}</span>{% endif %}</td>
+<td class="text-end" data-label="{% trans "VMs" %}" data-sort="{{ part.all|stringformat:"d" }}">{{ part.all|floatformat:"0g" }}</td>
+<td data-label="{% trans "Backed up" %}" data-sort="{{ part.percent }}"><span class="level-bar"><span class="progress" role="progressbar" aria-label="{% trans "Backed up" %}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ part.percent }}"><span class="progress-bar{% if part.percent < 90 %} bg-warning{% endif %}" style="width:{{ part.percent }}%"></span></span><strong>{{ part.percent|percent }}</strong></span></td>
+<td class="text-end{% if part.missing %} text-danger-emphasis fw-semibold{% endif %}" data-label="{% trans "Unprotected" %}" data-sort="{{ part.missing|stringformat:"d" }}">{{ part.missing|floatformat:"0g" }}</td><td class="text-end" data-label="{% trans "Overdue" %}" data-sort="{{ part.overdue|stringformat:"d" }}">{{ part.overdue|floatformat:"0g" }}</td><td class="text-end" data-label="{% trans "No schedule" %}" data-sort="{{ part.unscheduled|stringformat:"d" }}">{{ part.unscheduled|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="card-footer small text-body-secondary">{% trans "Go down to a cluster for its VMs, to back them up or to put them on a schedule." %}{% if kept_at %} {% blocktrans with time=kept_at|when %}The numbers are of {{ time }}.{% endblocktrans %}{% endif %}</div></section>
+{% elif tab == "protection" %}
 <section id="backup-coverage" class="card mb-3">
-<p class="fleet-line px-3 pt-3 mb-0" data-figures><span>{% trans "Backed up" %} <strong>{{ covered }} / {{ coverage|length }}</strong>{% if coverage %} ({{ coverage_percent|floatformat:"-1" }}%){% endif %}</span>
+<p class="fleet-line px-3 pt-3 mb-0" data-figures><span>{% trans "Backed up" %} <strong>{{ covered }} / {{ all_count }}</strong>{% if coverage %} ({{ coverage_percent|floatformat:"-1" }}%){% endif %}</span>
 <span>{% trans "Verified" %} <strong>{{ verified }}</strong></span>
 <span>{% trans "Unprotected" %} <strong>{{ missing }}</strong></span>
 <span>{% trans "Overdue" %} <strong>{{ overdue }}</strong></span></p>
+{% if coverage_cut %}<p class="px-3 pt-2 small text-body-secondary mb-0">{% blocktrans with shown=coverage|length %}The {{ shown }} least protected are listed.{% endblocktrans %}</p>{% endif %}
 {% if coverage %}
-<div class="card-body gap-2 flex-wrap align-items-center" id="coverage-filters" hidden>
+<div class="d-flex flex-wrap align-items-center justify-content-between column-gap-4 row-gap-2 p-3">
+<div class="gap-2 flex-wrap align-items-center" id="coverage-filters" hidden>
     <label class="small" for="coverage-state">{% trans "Show" %}</label>
     <select id="coverage-state" class="form-select form-select-sm w-auto mw-100">
-        <option value="">{% trans "All VMs" %} ({{ coverage|length }})</option>
+        <option value="">{% trans "All VMs" %} ({{ all_count }})</option>
         <option value="missing">{% trans "Unprotected" %} ({{ missing }})</option>
         <option value="overdue">{% trans "Overdue" %} ({{ overdue }})</option>
         <option value="unscheduled">{% trans "No schedule" %} ({{ unscheduled }})</option>
@@ -47,15 +55,15 @@
     <button class="btn btn-sm btn-outline-secondary" type="button">{% trans "Clear filters" %}</button>
     <output class="small" aria-live="polite"></output>
 </div>
-<p class="px-3 small text-body-secondary">{% trans "Coverage counts VMs with a usable restore point. A covered VM can still be overdue or have no schedule." %}</p>
 {# where the Back up buttons below send a VM's backup: at once, to the target chosen here #}
-<div class="d-flex flex-wrap align-items-center gap-2 px-3 pb-3" id="backup-now" data-token="{{ csrf_token }}" data-schedule="{% url 'vmbackups:policy_new' %}" data-title="{% trans 'Backups' %}"
+<div class="d-flex flex-wrap align-items-center gap-2" id="backup-now" data-token="{{ csrf_token }}" data-schedule="{% url 'vmbackups:policy_new' %}" data-title="{% trans 'Backups' %}"
      data-queued="{% trans 'Backup queued' %}" data-failed="{% trans 'Submission could not be confirmed. Check Jobs before trying again.' %}" data-elsewhere="{% trans "This target has no storage pool on the VM's host." %}"
      data-question="{% trans 'Back up the chosen VMs now? A running VM keeps running. Those beyond what the target takes at once wait their turn.' %}">
 {% if offered %}
     <label class="small" for="backup-to">{% trans "Back up to" %}</label>
     <select id="backup-to" class="form-select form-select-sm w-auto mw-100">{% for target in offered %}<option value="{{ target.pk }}">{{ target.name }}</option>{% endfor %}</select>
 {% else %}<span class="small text-warning-emphasis">{% trans "No backup target has a storage pool on these hosts." %} <a href="{% url 'vmbackups:targets' %}" data-own-panel="{% trans 'Backups' %}">{% trans "Backup targets" %}</a></span>{% endif %}
+</div>
 </div>
 <div class="table-responsive"><table class="table align-middle mb-0 table-stack stack-inset">
 <thead class="stack-head"><tr><th style="width:1%"><input type="checkbox" class="form-check-input" id="backup-all" aria-label="{% trans 'Choose the VMs shown' %}"> <label class="d-md-none fw-normal ms-1" for="backup-all">{% trans "Choose the VMs shown" %}</label></th><th>{% trans "VM" %}</th><th>{% trans "Restore points" %}</th><th>{% trans "Latest usable backup" %}</th>
@@ -83,7 +91,7 @@
 <div class="px-3 py-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="coverage-rest" data-text="{% trans 'Show all %(count)s' %}" hidden></button></div>
 <p id="coverage-empty" hidden class="card-body mb-0">{% trans "No VMs match these filters." %}</p>
 {% else %}<p class="card-body mb-0">{% trans "No VMs in this scope." %}</p>{% endif %}
-<div class="card-footer small text-body-secondary">{% trans "Overdue means no usable backup since the last scheduled time whose six-hour window has closed. Verification shows the oldest check in the latest usable chain." %}</div></section>
+<div class="card-footer small text-body-secondary">{% trans "Coverage counts VMs with a usable restore point. A covered VM can still be overdue or have no schedule." %} {% trans "Overdue means no usable backup since the last scheduled time whose six-hour window has closed. Verification shows the oldest check in the latest usable chain." %}</div></section>
 {% if offered %}<div class="chosen-bar" id="chosen-vms" role="group" aria-label="{% trans "The chosen VMs" %}" hidden><div class="d-flex flex-wrap align-items-center gap-2">
     <span class="small" aria-live="polite">{% trans "Chosen" %}: <strong data-count></strong></span>
     <button type="button" class="btn btn-sm btn-primary" id="backup-chosen" data-title="{% trans 'Back up chosen' %}">{% bs_icon 'archive' %} {% trans "Back up chosen" %}</button>
@@ -93,6 +101,7 @@
 {% elif tab == "runs" %}
 <section class="card mb-3" aria-label="{% trans "Scheduled backups" %}">
 <div class="card-body d-flex flex-wrap gap-4">{% for label,count in outcomes %}<span>{{ label }} <strong>{{ count }}</strong></span>{% endfor %}</div>
+{% if schedules_cut %}<p class="px-3 small text-body-secondary mb-2">{% blocktrans with shown=schedules|length all=schedules_cut %}The first {{ shown }} of {{ all }}, those that failed first. Choose a cluster to see the others.{% endblocktrans %}</p>{% endif %}
 {% if schedules %}<div class="table-responsive"><table class="table mb-0 align-middle table-stack stack-inset">
 <thead><tr><th>VM</th><th>{% trans "Schedule" %}</th><th>{% trans "Last run" %}</th><th>{% trans "Status" %}</th></tr></thead>
 <tbody>{% for policy,guest,run,label,status in schedules %}

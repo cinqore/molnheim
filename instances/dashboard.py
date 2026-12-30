@@ -9,7 +9,8 @@ from accounts.rights import may_somewhere, visible_vms
 from admin.decorators import superuser_only
 from django.contrib import messages
 from django.db import connection
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Avg, Count, OuterRef, Subquery
+from django.db.models.functions import TruncHour
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,7 +28,7 @@ from computes.models import Cluster, Compute
 from logs.audit import audit
 from logs.models import Logs
 from logs.words import told as said_of
-from operations.jobs import action_of
+from operations.jobs import SYSTEM, action_of
 from molnheim.build_info import REVISION, VERSION
 from molnheim.common_tags import binary_size
 from molnheim.middleware import same_origin_referer
@@ -35,7 +36,8 @@ from operations.models import Operation, last_seen, worker_gone
 from operations.said import in_words
 from operations.templatetags.operations import state_label
 from operations.utils import shown_label
-from . import attention, heatmap, levels
+from . import attention, heatmap, levels, pies
+from appsettings import release
 from appsettings.setup import checklist
 
 from .mine import limited
@@ -87,6 +89,8 @@ def graph(host, hours, start, rows):
 
 
 TREND = 96  # parts of the day a level's graph has a point for
+MANY = 40  # hosts: the graphs of more have a point for each hour, which the database counts
+MOVES = 5  # suggestions to move VMs that the dashboard shows
 
 
 def trends(hosts):
@@ -95,8 +99,14 @@ def trends(hosts):
     now = timezone.now()
     step = 86400 // TREND
     readings = {host.pk: {"cpu": {}, "memory": {}, "disk_io": {}, "disk_iops": {}} for host in hosts}
-    for pk, at, *values in HostSample.objects.filter(compute_id__in=list(readings), at__gte=now - timedelta(days=1)).order_by("at") \
-            .values_list("compute_id", "at", "cpu", "memory", "disk_io", "disk_iops").iterator():
+    rows = HostSample.objects.filter(compute_id__in=list(readings), at__gte=now - timedelta(days=1))
+    if len(hosts) > MANY:
+        step = 3600
+        rows = rows.order_by().annotate(hour=TruncHour("at")).values("compute_id", "hour").annotate(a=Avg("cpu"), b=Avg("memory"), c=Avg("disk_io"), d=Avg("disk_iops")).order_by("hour") \
+            .values_list("compute_id", "hour", "a", "b", "c", "d")
+    else:
+        rows = rows.order_by("at").values_list("compute_id", "at", "cpu", "memory", "disk_io", "disk_iops")
+    for pk, at, *values in rows.iterator():
         slot = int(at.timestamp() // step * step + step / 2) * 1000
         for metric, value in zip(readings[pk], values):
             if value is not None:
@@ -159,32 +169,43 @@ def alarms(request):
     return redirect(same_origin_referer(request, reverse("attention")))
 
 
-def balance(hosts, vms):
-    """Review candidates only. Migration still needs the ordinary target checks."""
+def balance(hosts):
+    """[(host, one of its cluster with room)], the fullest first. Review candidates only. Migration still needs the ordinary target checks."""
     eligible = [h for h in hosts if h.fresh and h.sample.online and not h.maintenance
                 and None not in (h.sample.cpu, h.sample.memory)]
-    if len(eligible) < 2:
-        return
     pressure = lambda h: max(h.sample.cpu, h.sample.memory)
+    found, places = [], {}
     for host in eligible:
+        if host.cluster:
+            places.setdefault((host.customer, host.site_name, host.cluster), []).append(host)
+    for host in sorted(eligible, key=pressure, reverse=True):
         if pressure(host) < 75:
-            continue
-        target = min((peer for peer in eligible if peer.pk != host.pk and host.shares_cluster(peer)), key=pressure, default=None)
+            break
+        target = min((peer for peer in places.get((host.customer, host.site_name, host.cluster), ()) if peer.pk != host.pk), key=pressure, default=None)
         if target and pressure(target) <= 65 and pressure(host) - pressure(target) >= 25:
-            guests = [vm for vm in vms if vm["compute_id"] == host.pk and not vm["is_template"]]
-            if guests:
-                yield host, target, guests
+            found.append((host, target))
+    return found
+
+
+def suggested(hosts):
+    """([(host, target, the host's VMs)], how many suggestions there are more than those)"""
+    found = balance(hosts)
+    guests = {}
+    for vm in Instance.objects.filter(compute__in=[host.pk for host, _target in found], is_template=False).order_by("name"):
+        guests.setdefault(vm.compute_id, []).append(vm)
+    found = [(host, target, guests[host.pk]) for host, target in found if host.pk in guests]
+    return found[:MOVES], len(found) - len(found[:MOVES])
 
 
 def told(logs, jobs):
     """The rows of the log and of the jobs, each action once: a job writes its row of the log as it ends, and is
-    shown itself, as it leads to the details."""
+    shown itself, as it leads to the details. Each with who did it, where that was a user."""
     rows, left = [], list(logs)
     for op in jobs:
         done = op.kind == "panel.change" and op.state == Operation.SUCCEEDED
         failed = op.state in (Operation.FAILED, Operation.UNCERTAIN)
         rows.append(("change" if op.kind == "panel.change" else "job", op.finished_at or op.created_at, op.resource_label,
-                     in_words(op) if done else f"{in_words(op)} · {state_label(op.state)}", failed, op.pk))
+                     in_words(op) if done else f"{in_words(op)} · {state_label(op.state)}", failed, "" if op.username == SYSTEM else op.username, op.pk))
         if op.finished_at is None:
             continue
         names = {op.resource_label, op.resource_label.rsplit("/", 1)[-1]} - {""}
@@ -193,8 +214,8 @@ def told(logs, jobs):
         if own:
             left.remove(own)
     for row in left:
-        subject = row.instance or row.host or row.user
-        rows.append(("change", row.date, subject, said_of(row.message, f"VM {subject}")[0], row.success is False, None))
+        subject = next((name for name in (row.instance, row.host) if name and name != "-"), row.user)
+        rows.append(("change", row.date, subject, said_of(row.message, f"VM {subject}")[0], row.success is False, row.user if row.user != subject else "", None))
     return rows
 
 
@@ -209,19 +230,22 @@ def folded(events):
         else:
             row = last[kind] = {"kind": kind, "at": at, "said": said, "job": job, "count": 1, "since": at}
             rows.append(row)
-    return [{**row, "subject": row["said"][0], "detail": row["said"][1], "warning": row["said"][2]} for row in rows]
+    return [{**row, "subject": row["said"][0], "detail": row["said"][1], "warning": row["said"][2], "who": row["said"][3]} for row in rows]
 
 
 def guarded(hosts):
-    """How many VMs are redundant, for one line: {all, on, look}, or None where there are no redundancy groups.
+    """How many VMs are redundant, for one line: {all, on, look, none}, or None where there are no redundancy groups.
     hosts: those of a level, or None for all."""
-    if not any(Cluster.objects.values_list("redundancy", flat=True)):
+    places = {(row["customer"], row["datacenter"], row["name"]) for row in Cluster.objects.exclude(redundancy=[]).values("customer", "datacenter", "name")}
+    if not places:
         return None
-    vms = Instance.objects.filter(is_template=False).select_related("compute")
-    vms = list(vms if hosts is None else vms.filter(compute__in=hosts))
-    states = list(availability.standing(vms).values())
-    ready, look = states.count(availability.READY), states.count(availability.LOOK)
-    return {"all": len(vms), "on": ready + look, "look": look} if ready or look else None
+    vms = Instance.objects.filter(is_template=False)
+    vms = vms if hosts is None else vms.filter(compute__in=hosts)
+    hosts = Compute.objects.all() if hosts is None else hosts
+    within = vms.filter(compute__in=[host.pk for host in hosts if (host.customer, host.site_name, host.cluster) in places])
+    states = list(availability.standing(list(within.select_related("compute"))).values())
+    ready, look, count = states.count(availability.READY), states.count(availability.LOOK), vms.count()
+    return {"all": count, "on": ready + look, "look": look, "none": count - ready - look} if ready or look else None
 
 
 def dashboard_data(request, charts=True):
@@ -242,8 +266,12 @@ def dashboard_data(request, charts=True):
     if user.is_superuser:
         from .workspace import new_alarms
 
-        context["attention_count"], context["alarm_count"] = attention.count(), len(new_alarms())
-        top = charts and not levels.scope(request)
+        top = not levels.scope(request)
+        if top or not charts:  # a level tells of its own alarms
+            (context["attention_count"], context["critical_count"]), context["alarm_count"] = attention.count(), len(new_alarms())
+            context["other_count"] = context["attention_count"] - context["critical_count"]
+        top = charts and top
+        context["release"] = release.newer() if top else None
         context["setup"] = checklist(user) if top else None
         context["setup_hidden"] = bool(top and not context["setup"] and checklist(user, hidden=True))
     names, hosts = (), None
@@ -253,7 +281,8 @@ def dashboard_data(request, charts=True):
         names = levels.scope(request)
         hosts = levels.within(latest(), names)
         if user.is_superuser:
-            context["moves"] = list(balance(hosts, context["vms"]))
+            context["moves"], context["more_moves"] = suggested(hosts)
+            context["moves_count"] = len(context["moves"]) + context["more_moves"]
         ranges = {"live": 0.5, "1": 1, "24": 24, "168": 168, "720": 720, "8760": 8760}
         hours = ranges.get(request.GET.get("hours"), 0.5 if user.is_superuser else 24)
         intervals = (5, 10, 30, 60)
@@ -264,17 +293,19 @@ def dashboard_data(request, charts=True):
             ids = set(request.GET.getlist("host"))
             chosen = [host for host in hosts if str(host.pk) in ids] or (hosts if ids == {"all"} else [])
             start = timezone.now() - timedelta(hours=hours)
-            trends(hosts)
+            shown = levels.fork(names, hosts) if not names else names
+            # the hosts of a cluster have its page; above it, those of a small level only
+            context["hosts_shown"] = len(names) == len(levels.KEYS) or len(hosts) <= levels.SHOWN or bool(ids)
+            if context["hosts_shown"] or not levels.tabled(shown, hosts):
+                trends(hosts)
             guests = Counter(vm["compute_id"] for vm in context["vms"] if not vm["is_template"])
-            shown = levels.fork(names, hosts) if not names and hosts else names
             context["level"] = level = levels.overview(shown, hosts, guests)
             if shown != names:  # the first page, but of the only organization, site or cluster there is
                 level.update(depth=0, crumbs=[], query="")
+            context["pies"] = pies.address(names) if level["vms"] else ""
             if names:
                 context["instance_count"] = level["vms"]
                 context["alarms"] = HostAlarm.objects.filter(resolved_at=None, compute__in=hosts).select_related("compute").order_by("-opened_at")
-            # the hosts of a cluster have its page; above it, those of a small level only
-            context["hosts_shown"] = len(names) == len(levels.KEYS) or len(hosts) <= levels.SHOWN or bool(ids)
             samples = {host.pk: [] for host in chosen}
             query = HostSample.objects.filter(compute_id__in=list(samples), at__gte=start)
             for row in query.defer("hardware", "warnings").order_by("at").iterator():
@@ -300,9 +331,9 @@ def dashboard_data(request, charts=True):
     if charts:
         context["heat"] = heatmap.build(user, levels.fork(names, hosts) if hosts and not names else names, hosts)
     if user.has_perm("accounts.view_events"):
-        events = [("alarm", e.at, e.subject, alarm_words(e.detail), e.warning, None) for e in MonitorEvent.objects.order_by("-at")[:25]]
+        alarms = [("alarm", e.at, e.subject, alarm_words(e.detail), e.warning, "", None) for e in MonitorEvent.objects.order_by("-at")[:25]]
         logs, jobs = list(Logs.objects.order_by("-date")[:25]), list(ops[:25])
-        alarms = list(events)
+        events = [(*row[:5], row[6]) for row in alarms]
         events.extend(("change", e.date, e.instance or e.host or e.user, e.message, e.success is False, None) for e in logs)
         events.extend(("job", op.finished_at or op.created_at, op.resource_label, f"{_(action_of(op))} · {state_label(op.state)}",
                        op.state in (Operation.FAILED, Operation.UNCERTAIN), op.pk) for op in jobs)

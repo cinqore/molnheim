@@ -102,7 +102,10 @@ class NavbarTests(TestCase):
         self.owner.is_superuser = True
         self.owner.save()
         policies, target = reverse("vmbackups:policies"), reverse("vmbackups:target_new")
-        self.assertContains(self.client.get(reverse("vmbackups:index")), f'href="{policies}" data-own-panel="Backups"')
+        for address in reverse("vmbackups:index"), reverse("protection"), policies, reverse("vmbackups:targets"):  # tabs of the whole panel's backups
+            tabs = html.fromstring(self.client.get(address).content).xpath('//nav[@aria-label="Backups"]/a/@href')
+            self.assertEqual(tabs[-2:], [policies, reverse("vmbackups:targets")])
+        self.assertContains(self.client.get(reverse("protection") + "?site=Default&customer=&cluster=Default"), f'href="{policies}" data-own-panel="Backups"')  # beside a cluster's
         page = html.fromstring(self.client.get(policies + "?panel=1").content)
         self.assertEqual(page.xpath('//nav[@aria-label="Backups"]/a/@href'), [policies, reverse("instances:snapshot_schedules"), reverse("vmbackups:targets")])
         self.assertEqual(self.client.get(policies)["X-Frame-Options"], "DENY")

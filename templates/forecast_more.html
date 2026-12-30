@@ -1,0 +1,1 @@
+{% load i18n %}{% if all > shown|length %}<p class="small text-body-secondary mt-2 mb-0">{% blocktrans with shown=shown|length|floatformat:"0g" all=all|floatformat:"0g" %}{{ shown }} of {{ all }} are shown. Go down to a cluster or a host for the others.{% endblocktrans %}</p>{% endif %}

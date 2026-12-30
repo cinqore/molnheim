@@ -268,6 +268,20 @@ class BrowserTests(StaticLiveServerTestCase):
         self.assertFalse(page.is_visible("#vm-panel"))
         self.assertEqual(page.problems, [])
 
+    def test_a_part_of_a_pie_tells_its_share(self):
+        page = self.open("light")
+        page.goto(self.live_server_url + "/")
+        card = page.locator("[data-pie]").first
+        middle = card.locator("[data-middle]")
+        before = middle.inner_text()
+        card.locator(".pie-key li").first.hover()
+        page.wait_for_selector(".pie-lit")
+        self.assertIn("%", middle.inner_text())
+        page.locator("h1").first.hover()
+        page.wait_for_selector(".pie-lit", state="detached")
+        self.assertEqual(middle.inner_text(), before)
+        self.assertEqual(page.problems, [])
+
     def test_the_heatmap_is_drawn_for_memory(self):
         page = self.open("dark")
         page.goto(self.live_server_url + reverse("index"))
@@ -380,14 +394,28 @@ class BrowserTests(StaticLiveServerTestCase):
         self.assertNotEqual(title.input_value(), "another")
         self.assertEqual(page.problems, [])
 
+    def test_numbers_and_bars_arrive_at_what_they_say(self):
+        page = self.open("light")
+        said = "[...document.querySelectorAll('.fleet-tile > strong')].map(box => box.textContent)"
+        page.goto(self.live_server_url + "/")
+        page.wait_for_selector("html:not(.arrive)", state="attached")
+        moved = page.evaluate(said)
+        page.emulate_media(reduced_motion="reduce")
+        page.reload()
+        self.assertFalse(page.evaluate("'chartMotion' in window"))
+        self.assertEqual(page.evaluate(said), moved)
+        self.assertEqual(page.problems, [])
+
     def test_a_schedule_is_made_beside_the_backups(self):
         BackupTargetPool.objects.create(target=self.policy.target, compute=self.host, pool="default-pool", pool_uuid="u")
         page = self.open("light")
         listed = self.live_server_url + reverse("vmbackups:index")
         page.goto(listed)
         page.locator("main, #main").get_by_role("link", name="Schedules", exact=True).click()
+        listed = self.live_server_url + reverse("vmbackups:policies")
+        page.wait_for_url(listed)
+        page.locator("#main").get_by_role("link", name="New schedule").first.click()
         frame = page.frame_locator(PANEL)
-        frame.get_by_role("link", name="New schedule").first.click()
         frame.locator("[name=name]").fill("beside")
         frame.get_by_role("link", name="Cancel").click()  # asks nothing
         frame.get_by_role("link", name="Snapshot schedules").click()
@@ -764,16 +792,20 @@ class BrowserTests(StaticLiveServerTestCase):
             page.click("#redundancy .rg-top a.btn")
             frame = page.frame_locator(PANEL)
             card, second = (frame.locator(f"[data-host='{host.pk}']") for host in (self.host, other))
+            where = lambda: [frame.locator(f"[data-side={side}] [data-host]").count() for side in "ab"]
+            card.wait_for()
+            self.assertEqual(where(), [1, 1])  # of two hosts, one is on each side at once
+            self.assertFalse(frame.locator(".rg-pool").is_visible())
             if look == "dark":
-                card.locator(".rg-grip").drag_to(frame.locator("[data-side=a]"))
-                second.focus()
-                page.keyboard.press("ArrowRight")
-                page.keyboard.press("ArrowRight")
+                card.locator(".rg-grip").drag_to(frame.locator("[data-side=b]"))
+                self.assertEqual(where(), [0, 2])
+                card.focus()
+                page.keyboard.press("ArrowLeft")
             else:  # a finger selects and puts
-                for one, side in ((card, "a"), (second, "b")):
+                for one, side in ((card, "b"), (card, "a")):
                     one.click()
                     frame.locator(f"[data-side={side}] header").click()
-            self.assertEqual([frame.locator(f"[data-side={side}] [data-host]").count() for side in "ab"], [1, 1])
+            self.assertEqual(where(), [1, 1])
             self.assertEqual({key: value for key, value in page.frames[1].evaluate(CHECK).items() if value}, {})
             with page.expect_navigation():
                 frame.locator(".host-form-foot .btn-primary").click()
@@ -858,6 +890,26 @@ class BrowserTests(StaticLiveServerTestCase):
                 continue
         page.wait_for_load_state()
         self.assertFalse(page.is_visible("#vm-panel"))
+        self.assertEqual(page.problems, [])
+
+    def test_a_panel_leads_to_a_section_of_the_page_beneath(self):
+        page = self.open("dark")
+        vm = self.live_server_url + reverse("instances:instance", args=[self.vm.pk])
+        seen = "() => { const box = document.getElementById('vm-redundancy')?.getBoundingClientRect(); return box && box.height && box.top >= 0 && box.top < innerHeight }"
+        for start in (vm + "#logs", vm + "#vm-redundancy", self.live_server_url + reverse("protection") + "?customer=Example&site=Site&cluster=Main"):
+            page.goto("about:blank")
+            page.goto(start)
+            page.wait_for_load_state()
+            if start.endswith("#vm-redundancy"):  # and from a link to it elsewhere
+                page.wait_for_function(seen)
+                page.keyboard.press("Escape")
+                page.wait_for_selector("#settings-dialog", state="hidden")
+            link = page.locator(f"a[data-vm-panel][href='{reverse('instances:protection', args=[self.vm.pk])}']").first
+            link.evaluate("link => link.click()")
+            page.frame_locator(PANEL).locator("a[href$='#vm-redundancy']").first.click()
+            page.wait_for_function(seen)
+            page.wait_for_selector("#vm-panel", state="hidden")
+            self.assertEqual(page.url, vm + "#vm-redundancy")
         self.assertEqual(page.problems, [])
 
     def test_the_start_order_is_dragged(self):

@@ -183,6 +183,9 @@ jobs:
     name: Docker Image
     if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read  # the published image, where the repository is private
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -282,6 +285,19 @@ jobs:
             sudo apt-get install -y podman
           fi
           sudo env CI=true bash dev/test-offline-engines.sh
+
+      # From the image this repository published last; a fork, or a repository that published none yet, has nothing to update from
+      - name: Update from the published version
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin || true
+          if ! docker pull -q "$image"; then
+            echo "::notice::No published image to update from: skipped"
+            exit 0
+          fi
+          bash dev/test-update.sh "$image" molnheim:ci
 
       - name: Scan the runtime image
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0

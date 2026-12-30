@@ -111,7 +111,7 @@ class VerifyBackupTests(TransactionTestCase):
         self.assertIsNone(row.checked)
         Backup.objects.filter(pk=self.incremental.pk).update(damage=["disk"])
         row = protection()["coverage"][0]
-        self.assertEqual((row.point, row.count, row.excluded), (self.full, 1, 1))
+        self.assertEqual((row.point.pk, row.count, row.excluded), (self.full.pk, 1, 1))
         self.assertTrue(row.checked)
         Backup.objects.filter(pk=self.incremental.pk).update(parent=None, damage=[])
         self.assertEqual(protection(deleting={str(self.full.uuid)})["missing"], 1)
@@ -121,7 +121,7 @@ class VerifyBackupTests(TransactionTestCase):
 
         start = timezone.localtime(timezone.now(), timezone.get_default_timezone()).replace(
             hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        policy = SimpleNamespace(enabled=True, weekdays="0123456", created_at=start - timedelta(minutes=1),
+        policy = SimpleNamespace(pk=1, enabled=True, weekdays="0123456", created_at=start - timedelta(minutes=1),
                                  time=timezone.localtime(start, timezone.get_default_timezone()).time())
         schedules = [(policy, self.vm)]
         with patch("vmbackups.views.timezone.now", return_value=start + timedelta(hours=5)):

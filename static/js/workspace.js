@@ -96,9 +96,9 @@
             let changed = false;
             for (const badge of counts) {
                 const value = data?.[badge.dataset.count] ?? '—';
-                if (badge.firstElementChild.textContent === value) continue;
+                if (badge.lastElementChild.textContent === badge.title + ' ' + value) continue;
                 badge.hidden = value === '0';
-                badge.firstElementChild.textContent = value;
+                badge.firstElementChild.textContent = Number(value) > 999 ? '999+' : value;
                 badge.lastElementChild.textContent = badge.title + ' ' + value;
                 if (badge.dataset.count === 'alarms' && badge.parentElement.hasAttribute('aria-label')) {
                     badge.parentElement.setAttribute('aria-label', badge.hidden ? badge.title : badge.lastElementChild.textContent);

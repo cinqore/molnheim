@@ -210,11 +210,11 @@ class OldSnapshotTests(Base):
         old = timezone.now() - timedelta(days=40)
         Instance.objects.filter(pk=self.vm.pk).update(oldest_snapshot=old)
         self.assertContains(self.client.get(reverse("attention")), "Old snapshots")
-        self.assertEqual(attention.count(), 1)
+        self.assertEqual(attention.count()[0], 1)
         self.client.post(reverse("acknowledge_snapshots", args=[self.vm.pk]))
-        self.assertEqual(attention.count(), 0)
+        self.assertEqual(attention.count()[0], 0)
         Instance.objects.filter(pk=self.vm.pk).update(oldest_snapshot=old + timedelta(days=1))
-        self.assertEqual(attention.count(), 1)
+        self.assertEqual(attention.count()[0], 1)
 
 
 class OldestSnapshotTests(SimpleTestCase):

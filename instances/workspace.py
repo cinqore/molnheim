@@ -1,14 +1,16 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import sha256
 
 from django import forms
+from django.contrib import messages
 from django.db import transaction
 from django.db.models import Value
 from django.db.models.functions import Concat
 from django.http import Http404
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.translation import gettext_lazy as _
+from django.urls import reverse
+from django.utils.translation import gettext_lazy as _, ngettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -30,6 +32,8 @@ from .dashboard import latest
 from .models import HostAlarm, Instance
 
 
+FOUND = 20  # of each kind that a search of a large inventory gives
+STALE = 20  # hosts without a reading that are told of one by one
 LONG = 90  # letters of a change told in the corner
 
 
@@ -37,7 +41,10 @@ def new_alarms():
     """[(key, host, what is wrong)] of the hosts, as the Health page has them: one that is acknowledged is no longer told of."""
     alarms = [(f"alarm-{alarm.pk}", alarm.compute.name, _("Unreachable") if alarm.category == "offline" else alarm_words(alarm.detail))
               for alarm in HostAlarm.objects.filter(resolved_at=None, acknowledged_at=None).select_related("compute").order_by("-opened_at")]
-    return alarms + [(f"alarm-stale-{host.pk}", host.name, _("No recent data")) for host in latest() if not host.fresh]
+    stale = [host for host in latest() if not host.fresh]
+    if len(stale) > STALE:  # it is the monitor, or the network, rather than each of them
+        return alarms + [("alarm-stale", ngettext("%(count)s host", "%(count)s hosts", len(stale)) % {"count": len(stale)}, _("No recent data"))]
+    return alarms + [(f"alarm-stale-{host.pk}", host.name, _("No recent data")) for host in stale]
 
 
 @login_required
@@ -90,9 +97,19 @@ def inventory(request):
     vms = Instance.objects.order_by("name")
     if not user.is_superuser:
         vms = visible_vms(user, vms)
+        if "palette" in request.GET and vms.count() > fleet_tree.MANY:
+            words = request.GET.get("q", "").split()[:5]
+            found = fleet_tree.having(vms, words, places=False)[:FOUND] if words else vms.none()
+            return render(request, "palette_items.html", {"large": True, "searched": bool(words), "vms": found.select_related("compute").prefetch_related("userinstance_set")})
         if "palette" in request.GET:
             return render(request, "palette_items.html", {"vms": vms.select_related("compute").prefetch_related("userinstance_set")})
         return render(request, "inventory.html", {"owned": vms})
+    if "palette" in request.GET and fleet_tree.many():  # what is typed is looked for here (commands.js)
+        words = request.GET.get("q", "").split()[:5]
+        found = fleet_tree.matching(words) if words else (Cluster.objects.none(), Compute.objects.none(), vms.none())
+        clusters, hosts, vms = (rows[:FOUND] for rows in found)
+        return render(request, "palette_items.html", {"large": True, "searched": bool(words), "clusters": clusters, "hosts": hosts.prefetch_related("tags"),
+                                                      "vms": vms.select_related("compute").prefetch_related("tags", "compute__tags")})
     if "palette" in request.GET:
         return render(request, "palette_items.html", {
             "vms": vms.select_related("compute").prefetch_related("tags", "compute__tags"),
@@ -157,6 +174,26 @@ class PlacementForm(forms.Form):
     cluster = forms.CharField(max_length=80, required=False, label=_("Cluster"))
 
 
+class MoveForm(forms.Form):
+    """Hosts to another cluster: one that is there, so that a slip of the pen makes no new one."""
+    hosts = forms.ModelMultipleChoiceField(queryset=Compute.objects.all(), label=_("Hosts"))
+    cluster = forms.ModelChoiceField(queryset=Cluster.objects.order_by("customer", "datacenter", "name"), label=_("Cluster"), empty_label=_("Choose a cluster"),
+                                     widget=forms.Select(attrs={"class": "form-select"}))
+
+
+def _move(request, form):
+    """The chosen hosts to the chosen cluster, and how many were not there already."""
+    to, moved = form.cleaned_data["cluster"], 0
+    with audit(request, None, f"Inventory {to}", f"save placement {to}"):
+        for host in form.cleaned_data["hosts"]:
+            if not to.contains(host):
+                with audit(request, host, f"Host {host.name}", f"move {host.placement} → {to}"):
+                    Compute.objects.filter(pk=host.pk).update(datacenter=to.datacenter, customer=to.customer, cluster=to.name)
+                moved += 1
+        redundancy.tidy()
+    return moved
+
+
 def rename_branch(hosts, site, org, name):
     """Update the saved inventory and host placement together, including legacy dc- tags."""
     sites = set(Datacenter.names(hosts))
@@ -191,7 +228,6 @@ def rename_branch(hosts, site, org, name):
 
 def create_branch(request, hosts, kind):
     """Only the new name is editable. Resolve its parent from the inventory."""
-    from django.urls import reverse
     from urllib.parse import urlencode
 
     org = request.GET.get("customer", "")
@@ -204,12 +240,19 @@ def create_branch(request, hosts, kind):
     pairs = fleet_tree.branches(hosts, clusters.all())
     names = {customer for customer, _site in pairs}
     parents = []
-    if kind != "organization":
+    if kind != "organization" and "customer" not in request.GET:  # from the Inventory page, where none is chosen yet
+        form.fields["organization"] = forms.ChoiceField(label=_("Organization"), required=False, widget=forms.Select(attrs={"class": "form-select"}),
+                                                        choices=[(name, name or "Default") for name in sorted(names | {""}, key=str.casefold)])
+        form.order_fields(["organization", "name"])
+    elif kind != "organization":
         if org not in names:
             raise Http404
         parents.append(org or "Default")
     if form.is_valid():
         name = form.cleaned_data["name"]
+        if "organization" in form.cleaned_data:
+            org = form.cleaned_data["organization"]
+            parents.append(org or "Default")
         if kind == "organization":
             duplicate = name == "Default" or name in names
             path = dict(customer=name)
@@ -231,8 +274,6 @@ def create_branch(request, hosts, kind):
 
 
 def edit_inventory(request, selected, hosts):
-    from django.contrib import messages
-    from django.urls import reverse
     from urllib.parse import urlencode
 
     q = request.GET
@@ -411,7 +452,6 @@ def placement(request):
         selected = get_object_or_404(Cluster.objects.select_for_update(), pk=request.GET["manage"])
     hosts = list(Compute.objects.prefetch_related("tags").order_by("name"))
     if "change" in request.GET:
-        from django.contrib import messages
         if request.method != "POST":
             raise Http404
         try:
@@ -474,7 +514,6 @@ def placement(request):
                     selected.vm_groups.append(name)
                     selected.save(update_fields=["vm_groups"])
             from urllib.parse import urlencode
-            from django.urls import reverse
             query = urlencode(dict(site=selected.datacenter, customer=selected.customer, cluster=selected.name, group=name))
             return redirect(reverse("instances:index") + "?" + query)
         return render(request, "placement.html", {**fleet_tree.tree(request, hosts),
@@ -491,12 +530,18 @@ def placement(request):
                     return redirect("placement")
                 entry.skip = True
             rename.add_error("name", _("This name is already in use."))
-    default = Cluster.default()
-    initial = {"datacenter": request.GET.get("site", default.datacenter), "customer": request.GET.get("customer", default.customer),
-               "cluster": request.GET.get("cluster", ""), "hosts": request.GET.getlist("node")}
-    for host in hosts:
-        if str(host.pk) == request.GET.get("edit"):
-            initial = dict(hosts=[host.pk], datacenter=host.site_name, customer=host.customer, cluster=host.cluster)
+    if not selected:
+        data = request.POST if request.method == "POST" and "rename" not in request.POST else None
+        form = MoveForm(data, initial={"hosts": [*request.GET.getlist("node"), *request.GET.getlist("edit")]})
+        if form.is_valid():
+            count, to = _move(request, form), form.cleaned_data["cluster"]
+            if not count:
+                messages.info(request, _("The chosen hosts are in %(cluster)s already.") % {"cluster": to})
+                return redirect(reverse("placement") + "?show=hosts")
+            messages.success(request, ngettext("%(count)s host was moved to %(cluster)s.", "%(count)s hosts were moved to %(cluster)s.", count) % {"count": count, "cluster": to})
+            return redirect(reverse("placement") + "?show=hosts")
+        ticked = {str(pk) for pk in form["hosts"].value() or ()}
+        hosts.sort(key=lambda host: str(host.pk) not in ticked)  # in sight, also of very many
     revision = ""
     if selected:
         # A stale form must not silently evict hosts added by another administrator.
@@ -504,7 +549,7 @@ def placement(request):
         revision = sha256(repr((selected.datacenter, selected.customer, selected.name, selected.placement_rule, placements)).encode()).hexdigest()
         initial = dict(datacenter=selected.datacenter, customer=selected.customer, cluster=selected.name,
                        hosts=[h.pk for h in hosts if selected.contains(h)])
-    data = request.POST.copy() if request.method == "POST" and "rename" not in request.POST else None
+        data = request.POST.copy() if request.method == "POST" else None
     if data is not None and mode == "members":
         for field in ("datacenter", "customer", "cluster"):
             data[field] = initial[field]
@@ -513,79 +558,68 @@ def placement(request):
         if data.get("placement_rule") not in dict(Cluster.POLICIES):
             from django.http import HttpResponseBadRequest
             return HttpResponseBadRequest()
-    form = PlacementForm(data, initial=initial)
-    new_org = "new_org" in request.POST
-    if new_org:
-        form.fields["customer"].required = True
-    if selected or new_org or "new_site" in request.POST:
+    if selected:
+        form = PlacementForm(data, initial=initial)
         form.fields["hosts"].required = False
-    if not new_org and "new_site" not in request.POST:
         form.fields["cluster"].required = True
-    if selected and request.method == "POST" and request.POST.get("revision") != revision:
-        return render(request, "placement_conflict.html", status=409)
-    if form.is_valid():
+        if request.method == "POST" and request.POST.get("revision") != revision:
+            return render(request, "placement_conflict.html", status=409)
+    if selected and form.is_valid():
         values = form.cleaned_data.copy()
         members = values.pop("hosts")
         key = dict(datacenter=values["datacenter"], customer=values["customer"], name=values["cluster"])
-        duplicates = Cluster.objects.filter(**key)
-        if selected:
-            duplicates = duplicates.exclude(pk=selected.pk)
-        if selected and duplicates.exists():
+        if Cluster.objects.filter(**key).exclude(pk=selected.pk).exists():
             form.add_error("cluster", _("This cluster already exists."))
         if form.is_valid():
             destination = " / ".join(filter(None, (key["customer"] or "Default", key["datacenter"], key["name"])))
-            with audit(request, None, f"Inventory {selected or destination}", f"save placement {destination}"):
+            with audit(request, None, f"Inventory {selected}", f"save placement {destination}"):
                 Datacenter.objects.get_or_create(name=values["datacenter"])
-                if values["customer"] or "new_site" in request.POST:
+                if values["customer"]:
                     Organization.objects.get_or_create(site=values["datacenter"], name=values["customer"])
-                if selected:
-                    member_ids = set(members.values_list("pk", flat=True))
-                    changes = key.copy()
-                    if mode == "edit":
-                        changes["placement_rule"] = data["placement_rule"]
-                    Cluster.objects.filter(pk=selected.pk).update(**changes)
-                    for host in hosts:
-                        if selected.contains(host) and host.pk not in member_ids:
-                            with audit(request, host, f"Host {host.name}", f"remove from {selected}") as entry:
-                                host.default_cluster()
-                                Compute.objects.filter(pk=host.pk).update(cluster=host.cluster, datacenter=host.datacenter, customer=host.customer)
-                                entry.action += f" → {host.cluster}"
-                elif new_org or "new_site" in request.POST:
-                    return redirect("placement")
-                elif values["cluster"]:
-                    Cluster.objects.get_or_create(**key)
+                member_ids = set(members.values_list("pk", flat=True))
+                changes = key.copy()
+                if mode == "edit":
+                    changes["placement_rule"] = data["placement_rule"]
+                Cluster.objects.filter(pk=selected.pk).update(**changes)
+                for host in hosts:
+                    if selected.contains(host) and host.pk not in member_ids:
+                        with audit(request, host, f"Host {host.name}", f"remove from {selected}") as entry:
+                            host.default_cluster()
+                            Compute.objects.filter(pk=host.pk).update(cluster=host.cluster, datacenter=host.datacenter, customer=host.customer)
+                            entry.action += f" → {host.cluster}"
                 for host in members:
                     if (host.site_name, host.customer, host.cluster) != (key["datacenter"], key["customer"], key["name"]):
                         with audit(request, host, f"Host {host.name}", f"move {host.placement} → {destination}"):
                             Compute.objects.filter(pk=host.pk).update(**values)
                 redundancy.tidy()
                 if mode in ("members", "edit"):
-                    from django.urls import reverse
                     from urllib.parse import urlencode
                     path = dict(site=key["datacenter"], customer=key["customer"], cluster=key["name"])
                     return redirect(reverse("computes") + "?" + urlencode(path))
                 return redirect("placement")
     fields = []
-    for key in ("customer", "datacenter", "cluster"):  # as the inventory tree nests them
-        form.fields[key].widget.attrs.update({"list": key, "class": "form-control"})
-        names = Datacenter.names(hosts) if key == "datacenter" else sorted({getattr(h, key) for h in hosts} - {""})
-        if key == "customer":
-            names = sorted(set(names).union(Organization.objects.values_list("name", flat=True)))
-        if key == "cluster":
-            names = sorted(set(names).union(Cluster.objects.values_list("name", flat=True)))
-        elif mode == "edit":
+    for key in ("customer", "datacenter", "cluster") if selected else ():  # as the inventory tree nests them
+        form.fields[key].widget.attrs["class"] = "form-control"
+        if key != "cluster" and mode == "edit":
             # the existing ones: a new organization or site is made in the tree
-            saved = Organization.objects.values_list("site", flat=True) if key == "datacenter" else ()
-            names = sorted({*names, *saved, form[key].value() or ""} - {""})
-            choices = [(name, name) for name in names]
+            names = Datacenter.names(hosts) if key == "datacenter" else {host.customer for host in hosts}
+            saved = Organization.objects.values_list("site" if key == "datacenter" else "name", flat=True)
+            choices = [(name, name) for name in sorted({*names, *saved, form[key].value() or ""} - {""})]
             if key == "customer":
                 choices.insert(0, ("", "Default"))
             form.fields[key].widget = forms.Select(attrs={"class": "form-select"}, choices=choices)
-            names = []
-        fields.append((form[key], names))
-    return render(request, "placement.html", {**fleet_tree.tree(request, hosts),
+        fields.append(form[key])
+    if selected:
+        hosts.sort(key=lambda host: (not selected.contains(host), host.customer != selected.customer, host.site_name != selected.datacenter))  # its own first, then those near
+    managed = list(Cluster.objects.order_by("customer", "datacenter", "name"))
+    members = Counter((host.customer, host.site_name, host.cluster) for host in hosts)
+    for cluster in managed:
+        cluster.host_count = members[cluster.customer, cluster.datacenter, cluster.name]
+    # two things to do, a tab each: the clusters, and hosts to move between them
+    show = "" if selected else "hosts" if data is not None or {"show", "edit", "node"} & request.GET.keys() else "clusters"
+    return render(request, "placement.html", {**fleet_tree.tree(request, hosts), "show": show,
         "hosts": hosts, "rename": rename, "form": form, "fields": fields,
-        "revision": revision, "managed": Cluster.objects.all(), "selected": selected})
+        "revision": revision, "managed": managed, "selected": selected})
 
 
 @superuser_only

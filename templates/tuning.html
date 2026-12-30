@@ -2,6 +2,7 @@
 {% load i18n static operations %}
 {% block title %}{% trans "Optimization" %}{% endblock %}
 {% block page_heading %}{% trans "Health" %}{% endblock %}
+{% block page_heading_extra %}{% if large %}{% include "scope_select.html" %}{% endif %}{% endblock %}
 {% block content %}
 {% include "tuning_tabs.html" %}
 {% if tab == "resources" %}
@@ -9,9 +10,10 @@
 {% else %}
 <p class="text-body-secondary">{% trans "Review settings for the next start. Acknowledging a finding silences it for this VM for all administrators." %}</p>
 {% endif %}
-{% include "health_filters.html" with grouping=True %}
-<label class="mb-3"><input type="checkbox" class="form-check-input" id="show-muted"> {% trans "Acknowledged" %}</label>
-<output id="scan-status" data-label="{% trans 'Checking VMs' %}" class="ms-2 small" aria-live="polite">…</output>
+{% if large %}<p class="small text-body-secondary">{% if selected_scope %}{% blocktrans with shown=guests|length %}{{ shown }} VMs of the scope chosen above are checked now.{% endblocktrans %}{% else %}{% blocktrans %}{{ with_findings }} VMs had a finding when the monitor last read them. The first {{ checked }} are listed: choose a cluster above to check all of its VMs.{% endblocktrans %}{% endif %}</p>{% endif %}
+<div class="health-tools">{% include "health_filters.html" with grouping=True scoped=large %}
+<label class="small"><input type="checkbox" class="form-check-input" id="show-muted"> {% trans "Acknowledged" %}</label>
+<output id="scan-status" data-label="{% trans 'Checking VMs' %}" class="small text-body-secondary" aria-live="polite">…</output></div>
 {# a problem's button shows its findings alone and chooses them all; several can be on #}
 <div id="kinds" class="kind-chips mb-3" role="group" aria-label="{% trans "Problems" %}" data-alone="{% trans "Fixed one VM at a time" %}" hidden></div>
 {# the VMs that could not be read, in one row by host: most often their host is down #}
@@ -49,4 +51,4 @@
 </div>
 {% include "snooze_dialog.html" %}
 {% endblock %}
-{% block script %}<script defer src="{% static 'js/tuning.js' %}"></script>{% endblock %}
+{% block script %}{% if large %}<script src="{% static 'js/filter_form.js' %}"></script>{% endif %}<script defer src="{% static 'js/tuning.js' %}"></script>{% endblock %}

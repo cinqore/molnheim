@@ -2043,8 +2043,10 @@ class CheckTarget(Kind):
 from .schedule import run_schedules  # noqa: E402 (it submits this module's kinds)
 
 register_periodic(run_schedules)
+from . import coverage  # noqa: E402
 from .extras import run as run_extras  # noqa: E402
 from instances import snapshot_schedule  # noqa: E402  (it uses the backup schedules' times)
 
 register_periodic(snapshot_schedule.run)
 register_periodic(run_extras)
+register_periodic(coverage.run)

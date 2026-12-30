@@ -1,0 +1,5 @@
+{% load i18n %}{# the search of a large inventory's VMs, in all of the level #}
+<form method="get" class="vm-search mb-3" role="search">
+  {% for key, value in request.GET.items %}{% if key != "q" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+  <div class="input-group"><input type="search" class="form-control" name="q" value="{{ asked }}" required aria-label="{% trans "Find VMs" %}" placeholder="{% if request.user.is_superuser %}{% trans "Name, tag, VM group, host or cluster" %}{% else %}{% trans "Name, tag or VM group" %}{% endif %}"><button class="btn btn-primary">{% trans "Find VMs" %}</button></div>
+</form>

@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from computes.models import Compute
-from instances.chosen import ScopeMixin, days_field, in_groups
+from instances.chosen import ScopeMixin, VMsWidget, days_field, in_groups
 from instances.setup import paths
 from instances.models import Instance
 
@@ -140,7 +140,7 @@ class PolicyForm(ScopeMixin, forms.ModelForm):
                   "copy_keep_monthly": _("Monthly copies kept"),
                   "frozen": _("Require frozen file systems"), "enabled": _("Enabled")}
         widgets = {"time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
-                   "instances": forms.SelectMultiple(attrs={"data-searchable": "1"})}
+                   "instances": VMsWidget(attrs={"data-searchable": "1"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

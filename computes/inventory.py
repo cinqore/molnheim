@@ -1,10 +1,24 @@
 """Inventory branches and matching list scopes share the same placement fields."""
 from urllib.parse import urlencode
 
-from django.db.models import Q, prefetch_related_objects
+from django.db.models import Case, Count, IntegerField, Q, When, prefetch_related_objects
+from django.http import Http404
+from django.shortcuts import render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from .models import Cluster, Compute, Datacenter, Organization
+from .models import Cluster, Compute, Datacenter, Organization, Tag
+
+
+MANY = 500  # hosts and VMs: a tree of more has only the cluster that is open, and reads another as it is opened
+FOUND = 60  # of each kind that a search of such a tree shows
+
+
+def many():
+    """Whether there are more hosts and VMs than one page lists."""
+    from instances.models import Instance
+
+    return Compute.objects.count() + Instance.objects.filter(is_template=False).count() > MANY
 
 
 def group_members(vms, group):
@@ -59,6 +73,13 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
     scope = selected or {k: request.GET[k] for k in ("site", "customer", "cluster", "node", "group", "logical") if k in request.GET}
     organizations = {}
     saved_clusters = list(Cluster.objects.all())
+    large = many()
+    # of a large inventory: the one place whose hosts and VMs are in the page
+    opened = (scope.get("customer"), scope.get("site"), scope.get("cluster", "")) if large else None
+
+    def shut(path):
+        """Whether that site or cluster is read once it is opened."""
+        return large and any(path.get(key, "") != value for key, value in zip(("customer", "site", "cluster"), opened) if key in path)
 
     def child(nodes, kind, name, path):
         return nodes.setdefault((kind, path.get("customer"), name), dict(kind=kind, name=name, query=urlencode(path),
@@ -71,9 +92,11 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
         path = {"site": site, "customer": org}
         node = child(organization["children"], "site", site, path)
         lineage = [organization, node]
+        node["later"] = shut(path)
         if cluster:
             path["cluster"] = cluster
             lineage.append(child(node["children"], "cluster", cluster, path))
+            lineage[-1]["later"] = shut(path)
         return path, lineage
 
     def section(cluster, path, kind):
@@ -104,6 +127,8 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
             for node in lineage:
                 node["protected"] = True
         lineage[-1]["pk"] = saved.pk
+        if lineage[-1]["later"]:
+            continue
         section(lineage[-1], path, "physical")
         logical = section(lineage[-1], path, "logical")
         for group in saved.vm_groups:
@@ -111,8 +136,11 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
         if current and saved.contains(current.compute):
             group_names.update(saved.vm_groups)
 
-    guests_by_host = {}
-    for vm in Instance.objects.filter(compute__in=hosts, is_template=False).only(
+    guests_by_host, counted, inside = {}, {}, hosts
+    if large:
+        counted = dict(Instance.objects.filter(is_template=False).order_by().values_list("compute").annotate(Count("pk")))
+        inside = [host for host in hosts if (host.customer, host.site_name, host.cluster) == opened]
+    for vm in Instance.objects.filter(compute__in=inside, is_template=False).only(
                 "pk", "name", "compute_id", "vm_group", "uuid", "is_template", "config_differs", "disk_warning", "agent_issue",
                 "disk_acknowledged", "agent_acknowledged").order_by("name"):
         guests_by_host.setdefault(vm.compute_id, []).append(vm)
@@ -124,17 +152,21 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
             node["has_hosts"] = True
         if str(host.pk) == scope.get("node"):
             title.append(host.name)
+        sample = samples.get(host.pk)
+        if summarize:
+            for ancestor in lineage:
+                ancestor.setdefault("members", []).append((host, sample.sample if sample and sample.fresh and sample.sample.online else None))
+        if large and (host.customer, host.site_name, host.cluster) != opened:
+            for node in lineage:
+                node["count"] += counted.get(host.pk, 0)
+            continue
         physical = section(lineage[-1], path, "physical")
         physical["count"] += 1
         logical = section(lineage[-1], path, "logical")
         node = child(physical["children"], "host", host.name, dict(path, node=str(host.pk)))
         node["pk"] = host.pk
-        sample = samples.get(host.pk)
         node["off"] = host.off_since is not None
         node["online"] = sample.sample.online if sample and sample.fresh else None
-        if summarize:
-            for ancestor in lineage:
-                ancestor.setdefault("members", []).append((host, sample.sample if node["online"] else None))
         members = guests_by_host.get(host.pk, [])
         for node in lineage:
             node["count"] += len(members)
@@ -161,10 +193,101 @@ def tree(request, hosts, rows=(), selected=None, current=None, summarize=False):
     physical = {k: v for k, v in scope.items() if k not in ("group", "logical")}
     active_cluster = next((c.pk for c in saved_clusters if physical == {
         "site": c.datacenter, "customer": c.customer, "cluster": c.name}), None)
-    return {"branches": ordered(organizations), "scope_query": urlencode(scope),
+    return {"branches": ordered(organizations), "large_inventory": large, "scope_query": urlencode(scope),
             "scope_title": " / ".join(filter(None, title[2:] if active_cluster else title)), "active_cluster": active_cluster,
+            "cluster_place": [(name, reverse("computes") + "?" + urlencode(query)) for name, query in (
+                (physical["customer"], {"customer": physical["customer"]}),
+                (physical["site"], {"customer": physical["customer"], "site": physical["site"]})) if name] if active_cluster else [],
             "physical_query": urlencode(physical),
             "group_names": sorted(group_names), "current_vm": current, "scope_group": scope.get("group") or logical, "logical_root": logical}
+
+
+def branch(request):
+    """What is below a site or a cluster of a large inventory, for the tree that opens it."""
+    q = request.GET
+    scope = {key: q[key] for key in ("site", "customer", "cluster") if key in q}
+    if not {"site", "customer"} <= scope.keys():
+        raise Http404
+    nodes = tree(request, list(Compute.objects.order_by("name")), selected=scope)["branches"]
+    for kind, name in (("organization", scope["customer"] or "Default"), ("site", scope["site"]), ("cluster", scope.get("cluster"))):
+        if name is not None:
+            nodes = next((node["children"] for node in nodes if (node["kind"], node["name"]) == (kind, name)), None)
+            if nodes is None:
+                raise Http404
+    return render(request, "fleet_branch.html", {"branches": nodes})
+
+
+def picked(request):
+    """(the hosts of the scope the address asks for or None, what scope_select.html shows): ?scope=org:<name> or a cluster's number, or as a cluster's page
+    links to a list, ?cluster=<its place>."""
+    clusters, fleet = list(Cluster.objects.order_by("customer", "datacenter", "name")), Compute.objects.prefetch_related("tags")
+    scope, hosts = request.GET.get("scope", ""), None
+    if not scope and request.GET.get("cluster"):
+        scope = next((str(cluster.pk) for cluster in clusters if " / ".join((cluster.customer or "Default", cluster.datacenter, cluster.name)) == request.GET["cluster"]), "")
+    if scope.startswith("org:"):
+        hosts = list(fleet.filter(customer=scope[4:]))
+    elif scope:
+        cluster = next((cluster for cluster in clusters if str(cluster.pk) == scope), None)
+        if cluster is None:
+            raise Http404
+        hosts = [host for host in fleet if cluster.contains(host)]
+    return hosts, {"scopes": clusters, "selected_scope": scope, "orgs": sorted({cluster.customer for cluster in clusters}, key=str.casefold)}
+
+
+def having(vms, words, places=True):
+    """Those of the VMs whose name, group, UUID, tags or place have every one of the words. places: False for a user who is not told of the hosts."""
+    for word in words:
+        if not places:
+            vms = vms.filter(Q(name__icontains=word) | Q(uuid__startswith=word))
+            continue
+        vms = vms.filter(Q(name__icontains=word) | Q(vm_group__icontains=word) | Q(uuid__startswith=word) | Q(compute__name__icontains=word) | Q(compute__customer__icontains=word) | Q(compute__cluster__icontains=word)
+                         | Q(compute__datacenter__icontains=word) | Q(pk__in=Tag.objects.filter(name__iexact=word).values("instances")))
+    return vms
+
+
+def matching(words):
+    """(clusters, hosts, VMs) that have every one of the words in their name or place."""
+    from instances.models import Instance
+
+    clusters, hosts = Cluster.objects.order_by("name", "customer", "datacenter"), Compute.objects.order_by("name")
+    for word in words:
+        place = Q(customer__icontains=word) | Q(datacenter__icontains=word)
+        clusters = clusters.filter(Q(name__icontains=word) | place)
+        hosts = hosts.filter(Q(name__icontains=word) | Q(hostname__icontains=word) | Q(cluster__icontains=word) | place)
+    first = words[0] if words else ""
+    # a name that has the first word comes before a place that has it
+    clusters, hosts, vms = (rows.annotate(away=Case(When(name__icontains=first, then=0), default=1, output_field=IntegerField())).order_by("away", *rows.query.order_by)
+                            for rows in (clusters, hosts, having(Instance.objects.filter(is_template=False).order_by("name"), words)))
+    return clusters, hosts, vms
+
+
+def find(request):
+    """The clusters, hosts and VMs of a large inventory that have every word asked for, or are as the filter says: a flat list."""
+    from instances.activity import inventory_activity
+
+    words, mode = request.GET.get("q", "").split()[:5], request.GET.get("mode", "")
+    clusters, hosts, vms = matching(words)
+    vms = vms.select_related("compute")
+    activities = inventory_activity()
+    if mode in ("pin", "recent"):
+        vms = vms.filter(uuid__in=request.GET.get("uuids", "").split(",")[:200])
+    elif mode == "busy":
+        vms = vms.filter(uuid__in=list(activities))
+    elif mode == "warning":
+        vms = vms.filter(Q(config_differs=True) | Q(disk_acknowledged=False) & ~Q(disk_warning="") | Q(agent_acknowledged=False) & ~Q(agent_issue=""))
+    elif mode in ("1", "5"):
+        vms = vms.filter(running_id="") if mode == "5" else vms.exclude(running_id__in=("", "?"))
+    if mode or not words:
+        hosts, clusters = hosts.none(), clusters.none()
+    if not mode and not words:
+        vms = vms.none()
+    total = clusters.count() + hosts.count() + vms.count()
+    clusters, hosts, vms = list(clusters[:FOUND]), list(hosts[:FOUND]), list(vms[:FOUND])
+    kept = {(cluster.customer, cluster.datacenter, cluster.name): cluster.pk for cluster in Cluster.objects.all()} if vms else {}
+    for vm in vms:
+        vm.activity, vm.tree_host = activities.get(str(vm.uuid)), vm.compute.name
+        vm.tree_cluster = kept.get((vm.compute.customer, vm.compute.site_name, vm.compute.cluster))
+    return render(request, "fleet_found.html", {"clusters": clusters, "hosts": hosts, "vms": vms, "total": total, "shown": len(clusters) + len(hosts) + len(vms)})
 
 
 def choose_host(hosts, rule):

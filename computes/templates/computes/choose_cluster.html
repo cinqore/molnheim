@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_heading %}{{ title }}{% if scope_title %} · {{ scope_title }}{% endif %}{% endblock %}
+{% block content %}
+<p class="text-body-secondary">{{ why }} {% trans "Go down to one below." %}</p>
+{% include "instances/level_table.html" with head=level %}
+{% endblock %}
+{% block script %}<script src="{% static 'js/level_table.js' %}"></script>{% endblock %}

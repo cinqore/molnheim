@@ -62,6 +62,10 @@ class Camera:
         self.page.select_option("#heat-count", "100")
         self.scroll("#heatmap")
 
+    def pies(self):
+        self.go("/")
+        self.scroll("[data-pies]")
+
     def health(self):
         self.go("/tuning/", 5000)
         self.page.locator("[data-filters-toggle]").first.click()
@@ -128,13 +132,15 @@ PLACES = {
     "map": "/computes/network-map/?customer=Longship+Retail&site=Aarhus&cluster=Stores", "pool": f"/computes/resources/?{PRODUCTION}", "readiness": f"/computes/readiness/?{PRODUCTION}",
     "plan": f"/computes/recovery-plan/?{PRODUCTION}", "protection": f"/computes/protection/?{PRODUCTION}", "order": f"/computes/start-order/?{PRODUCTION}"}
 SECTIONS = {"administration": ("settings", None), "power": ("power", None), "notifications": ("notify", None), "rocketchat": ("notify", 'a:has-text("Ops chat")'), "roles": ("users", '.admin-menu a:has-text("Roles")')}
-OWN = ("heatmap", "health", "remediate", "patches", "backups", "restore", "vmbackups", "host", "network", "hardware", "availability", "failure")
-ALL = [*PLACES, *SECTIONS, "vm", "settings", *OWN]
+# of a demo with 2,304 hosts more, which takes some minutes to fill
+LARGE = {"large": "/", "branches": "/computes/?customer=Fenrir+Energy&site=Halden"}
+OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "host", "network", "hardware", "availability", "failure")
+ALL = [*PLACES, *LARGE, *SECTIONS, "vm", "settings", *OWN]
 
 
 def take(camera, name):
-    if name in PLACES:
-        camera.go(PLACES[name], 3000)
+    if name in PLACES or name in LARGE:
+        camera.go((PLACES | LARGE)[name], 3000)
     elif name in SECTIONS:
         camera.administration(*SECTIONS[name])
     elif name in ("vm", "settings"):
@@ -153,7 +159,7 @@ def take(camera, name):
 def demo(folder, *options):
     """The demo panel, once it answers."""
     server = subprocess.Popen([sys.executable, str(ROOT / "dev" / "demo.py"), folder, "--port", str(PORT), *options], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _second in range(120):
+    for _second in range(600 if "--large" in options else 120):
         if server.poll() is not None:
             break
         try:
@@ -179,10 +185,10 @@ def main():
     failed = []
     with tempfile.TemporaryDirectory(prefix="molnheim-demo-") as folder, sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=os.environ.get("PLAYWRIGHT_CHANNEL"))
-        for options, names in (((), [name for name in wanted if name != "failure"]), (("--lost",), [name for name in wanted if name == "failure"])):
+        for options, names in (((), [name for name in wanted if name != "failure" and name not in LARGE]), (("--lost",), [name for name in wanted if name == "failure"]), (("--large",), [name for name in wanted if name in LARGE])):
             if not names:
                 continue
-            server = demo(folder, *options)
+            server = demo(f"{folder}/{'large' if '--large' in options else 'demo'}", *options)
             try:
                 page = browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id="UTC", locale="en-GB", device_scale_factor=2000 / 1440, reduced_motion="reduce").new_page()
                 page.set_default_timeout(15000)

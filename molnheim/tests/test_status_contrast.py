@@ -29,7 +29,7 @@ class StatusContrastTests(TestCase):
     def test_status_words_are_in_the_page_s_own_color(self):
         # the test driver has no node memory statistics for the host row
         with patch.object(Compute, "ram_usage", new_callable=PropertyMock, return_value=1):
-            status = self.page("instances:index", compute=False).xpath("//span[normalize-space()='Connected']")
+            status = self.page("instances:index", compute=False).xpath("//span[normalize-space()='Online']")
         self.assertEqual(len(status), 1)
         for span in status:
             self.assertIn(span.get("class"), ("vm-state vm-state-success", "vm-state vm-state-danger"))  # the dot alone is colored

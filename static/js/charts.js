@@ -20,6 +20,7 @@ function formatPercent(value) {
     Chart.defaults.color = style.getPropertyValue("--bs-body-color").trim();
     Chart.defaults.borderColor = style.getPropertyValue("--bs-border-color").trim();
     Chart.defaults.locale = PAGE_LANGUAGE;  // the tooltips' numbers
+    if (typeof chartMotion !== "undefined") Chart.register(chartMotion);  // motion.js
 })();
 
 // labels: one per line. options: max (the y axis top), tooltip(context, text)
@@ -131,6 +132,7 @@ function addPoint(chart, label, values, at) {
         }
     }
     fitSpan(chart);
+    chart.newest = Date.now();  // motion.js marks it
     chart.update();
 }
 

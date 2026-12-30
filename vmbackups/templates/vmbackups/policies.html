@@ -5,11 +5,12 @@
 
 {% block title %}{% trans "Backup schedules" %}{% endblock %}
 
-{% block page_heading %}{% if not request.in_panel %}<a href="{% url 'vmbackups:index' %}">{% trans "Backups" %}</a> / {% endif %}{% trans "Schedules" %}{% endblock page_heading %}
+{% block page_heading %}{% if request.in_panel %}{% trans "Schedules" %}{% else %}{% trans "Backups" %}{% endif %}{% endblock page_heading %}
 
-{% block page_heading_extra %}{% if not request.in_panel %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'instances:snapshot_schedules' %}">{% trans "Snapshot schedules" %}</a> {% endif %}<a class="btn btn-primary btn-sm" href="{% url 'vmbackups:policy_new' %}">{% bs_icon 'plus' %} {% trans "New schedule" %}</a>{% endblock page_heading_extra %}
+{% block page_heading_extra %}{% if not request.in_panel %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'instances:snapshot_schedules' %}"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{% trans "Snapshot schedules" %}</a> {% endif %}<a class="btn btn-primary btn-sm" href="{% url 'vmbackups:policy_new' %}"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{% bs_icon 'plus' %} {% trans "New schedule" %}</a>{% endblock page_heading_extra %}
 
 {% block content %}
+{% if not request.in_panel %}{% include "backup_tabs.html" %}{% endif %}
     {% if policies %}
     <div class="table-responsive mb-4">
         <table class="table table-hover align-middle table-stack">
@@ -20,8 +21,8 @@
             <tbody>
             {% for policy in policies %}
                 <tr>
-                    <td class="text-nowrap"><a href="{% url 'vmbackups:policy' policy.id %}">{{ policy.name }}</a></td>
-                    <td class="text-nowrap"><a class="run-days" aria-label="{% blocktrans with name=policy.name %}The runs of {{ name }}{% endblocktrans %}" href="{% url 'vmbackups:policy' policy.id %}?tab=runs">{% for day in policy.history %}<span class="run-mark run-{{ day.outcome|default:"none" }}" role="img" title="{{ day.day|date:"Y-m-d" }}: {{ day.text|default:_("no run") }}" aria-label="{{ day.day|date:"Y-m-d" }}: {{ day.text|default:_("no run") }}"></span>{% endfor %}</a></td>
+                    <td class="text-nowrap"><a href="{% url 'vmbackups:policy' policy.id %}"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{{ policy.name }}</a></td>
+                    <td class="text-nowrap"><a class="run-days" aria-label="{% blocktrans with name=policy.name %}The runs of {{ name }}{% endblocktrans %}" href="{% url 'vmbackups:policy' policy.id %}?tab=runs"{% if not request.in_panel %} data-own-panel="{% trans 'Backups' %}"{% endif %}>{% for day in policy.history %}<span class="run-mark run-{{ day.outcome|default:"none" }}" role="img" title="{{ day.day|date:"Y-m-d" }}: {{ day.text|default:_("no run") }}" aria-label="{{ day.day|date:"Y-m-d" }}: {{ day.text|default:_("no run") }}"></span>{% endfor %}</a></td>
                     <td data-label="{% trans "VMs" %}"><div>{{ policy.for_whom }}{% if not policy.now %}<div class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% trans "No VM now: it does nothing" %}</div>{% elif not policy.single %}<div class="small text-body-secondary">{% blocktrans count counter=policy.now %}{{ counter }} VM now{% plural %}{{ counter }} VMs now{% endblocktrans %}</div>{% endif %}</div></td>
                     <td data-label="{% trans "Target" %}">{{ policy.target.name }}</td>
                     <td data-label="{% trans "At" %}"><div>{{ policy.time|time:"H:i" }}{% if policy.days %}<div class="small text-body-secondary">{{ policy.days }}</div>{% endif %}</div></td>
@@ -34,7 +35,7 @@
         </table>
     </div>
     {% else %}
-        {% trans "No backup schedule yet" as title %}{% trans "A schedule backs chosen VMs, or every VM of a host, up every day and keeps the newest." as text %}{% url 'vmbackups:policy_new' as url %}{% trans "New schedule" as label %}{% include "common/empty.html" with icon="archive" %}
+        {% trans "No backup schedule yet" as title %}{% trans "A schedule backs chosen VMs, or every VM of a host, up every day and keeps the newest." as text %}{% url 'vmbackups:policy_new' as url %}{% trans "New schedule" as label %}{% if not request.in_panel %}{% trans "Backups" as beside %}{% endif %}{% include "common/empty.html" with icon="archive" %}
     {% endif %}
 
 {% endblock %}

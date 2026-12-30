@@ -5,7 +5,9 @@ require __DIR__ . '/inc/site.php';
 // each picture of assets/img: what it shows, a few words about it, and the text for those who cannot see it
 $parts = [
     'See the load' => [
-        'cluster' => ['A cluster', 'The CPU, memory and disk I/O of its hosts over the last 24 hours, and the space used over the last 30 days.', 'A cluster with graphs of its CPU, memory, disk I/O and storage space, and a heatmap of its virtual machines by host'],
+        'large' => ['Hundreds of clusters', 'Organizations are a table to sort, and the clusters that need a look come first. This panel has 2,318 hosts and 23,000 VMs.', 'The dashboard of 2,318 hosts, with a table of the clusters to look at and one of the organizations'],
+        'cluster' => ['A cluster', 'The CPU, memory and disk I/O of its hosts over the last 24 hours, and the space used over the last 30 days.', 'A cluster with graphs of its CPU, memory, disk I/O and storage space, and pie charts of its virtual machines'],
+        'pies' => ['How it divides', 'Which VMs run, who has the memory and the disk space, what systems the guests are, and how many are backed up and redundant.', 'Six pie charts: virtual machines, memory, disk space, guest systems, backups and redundancy'],
         'heatmap' => ['The busiest machines', 'Every VM as a tile, darker the busier it is. Switch between CPU, memory, disk I/O and disk response.', 'A heatmap of 56 virtual machines, a few of them red and amber'],
         'hardware' => ['The hardware', 'Temperatures, fans, disks, arrays and network ports of a host, with what warns first.', 'The Diagnostics page of a host with its sensors, disks and disk arrays'],
         'forecast' => ['Resource forecast', 'Where processors, memory, storage and network are heading, from the whole fleet down to one host or VM.', 'A graph of the storage used with a dashed line for the months to come'],
@@ -13,6 +15,7 @@ $parts = [
         'usage' => ['Usage and cost', 'What the VMs of each organization had in a month, at your own prices. As a table, on paper, as CSV, by e-mail on the first of the month or through the API.', 'A table with the processors, memory, storage, backups and amount of three organizations'],
     ],
     'Look after the machines' => [
+        'branches' => ['One site of many', 'The inventory reads a branch as you open it, and its search looks in all of them.', 'The inventory opened at one site, beside a table of its twelve clusters'],
         'list' => ['All virtual machines', 'By host or in one list, with the CPU, memory and disk each uses now.', 'The list of virtual machines beside the inventory, with their CPU, memory and disk use'],
         'vm' => ['A virtual machine', 'Its screen, its load and what needs a look, on one page.', 'A virtual machine with its live screen, its load and its notifications'],
         'settings' => ['Its settings', 'They open beside the page you were on. Each says whether it applies now or at the next start.', 'The settings of a virtual machine open in a panel beside its page'],
@@ -36,7 +39,7 @@ $parts = [
         'plan' => ['Recovery plan', 'What to do when everything was off, to print or to get by e-mail, as the panel may be down too.', 'A page with the hosts, their addresses and the steps to start everything again'],
         'failure' => ['A host that failed', 'Where each of its VMs can start instead, once its power is off.', 'The page of a failed host with another host chosen for each of its virtual machines'],
         'notifications' => ['Where events go', 'As many targets as you need, each with its own events.', 'Four notification targets: e-mail, Rocket.Chat, syslog and SNMP'],
-        'rocketchat' => ['Which events go there', 'A name and a channel, then your choice of 45 events, for all hosts or only some clusters or tags.', 'The settings of a Rocket.Chat target'],
+        'rocketchat' => ['Which events go there', 'A name and a channel, then your choice of 46 events, for all hosts or only some clusters or tags.', 'The settings of a Rocket.Chat target'],
     ],
     'Run the panel' => [
         'administration' => ['Administration', 'All of it in one place, at the side of the page you are on.', 'The settings of the panel, open at the side of the dashboard'],

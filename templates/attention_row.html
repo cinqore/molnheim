@@ -8,7 +8,24 @@
         <div class="small">{{ item.name }} · {{ row.created_at|when }}</div>
     {% elif item.kind == "alarms" %}
         <a class="fw-semibold" href="{% url 'overview' row.compute_id %}">{{ row.compute.name }}</a>
-        <div class="small">{{ item.name }} · {{ row.detail|alarm_words }} · {{ row.opened_at|when }}{% if row.category == "slow" %} · <a href="{% url 'compute_diagnostics' row.compute_id %}#speed">{% trans "Find the slow part" %}</a>{% endif %}</div>
+        <div class="small">{{ item.name }} · {{ row.detail|alarm_words }} · {{ row.opened_at|when }}{% if row.category == "slow" %} · <a href="{% url 'compute_diagnostics' row.compute_id %}#speed">{% trans "Find the slow part" %}</a>{% endif %}{% for name, percent in row.pools %} · <a href="{% url 'storage' row.compute_id name %}">{{ name }}</a> {{ percent }}%{% endfor %}</div>
+    {% elif item.kind == "storage" %}
+        <a class="fw-semibold" href="{% url 'storages' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{{ item.name }}</div>
+        <ul class="small mb-0 ps-3">{% for what, which in row.storage|slice:":5" %}<li>{% trans what %} · <code>{{ which }}</code></li>{% endfor %}</ul>
+        {% if row.storage|length > 5 %}<details class="small"><summary>{% blocktrans with count=row.storage|length %}Show all {{ count }}{% endblocktrans %}</summary><ul class="mb-0 ps-3">{% for what, which in row.storage|slice:"5:" %}<li>{% trans what %} · <code>{{ which }}</code></li>{% endfor %}</ul></details>{% endif %}
+    {% elif item.kind == "unmovable" %}
+        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{% blocktrans with host=row.source.name %}VMs of {{ host }} could not migrate here:{% endblocktrans %} {% for one in row.what %}{{ one|words }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>
+    {% elif item.kind == "waiting" %}
+        <a class="fw-semibold" href="{% url 'operations:jobs' %}?state=queued">{{ item.name }}</a>
+        <div class="small">{% blocktrans count counter=row.count %}{{ counter }} job queued for over an hour{% plural %}{{ counter }} jobs queued for over an hour{% endblocktrans %}</div>
+    {% elif item.kind == "backups" %}
+        <a class="fw-semibold" href="{% url 'vmbackups:index' %}?state={{ row.what }}">{{ item.name }}</a>
+        <div class="small">{% if row.what == "damaged" %}{% blocktrans count counter=row.count %}{{ counter }} backup damaged{% plural %}{{ counter }} backups damaged{% endblocktrans %}{% else %}{% blocktrans count counter=row.count %}{{ counter }} backup missing from its target{% plural %}{{ counter }} backups missing from their targets{% endblocktrans %}{% endif %}</div>
+    {% elif item.kind == "missed" %}
+        <a class="fw-semibold" href="{% url 'vmbackups:policy' row.policy.pk %}?tab=runs" data-own-panel="{% trans 'Backups' %}">{{ row.policy.name }}</a>
+        <div class="small">{% blocktrans count counter=row.count %}The last backup of {{ counter }} VM was not taken{% plural %}The last backups of {{ counter }} VMs were not taken{% endblocktrans %}</div>
     {% elif item.kind == "filling" %}
         <strong>{{ row.name }}</strong> <span class="health-place">{% for host in row.hosts %}{{ host.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
         <div class="small">{{ item.name }} · {% blocktrans count counter=row.left with percent=row.percent %}{{ percent }}% used, full in {{ counter }} day at this pace{% plural %}{{ percent }}% used, full in {{ counter }} days at this pace{% endblocktrans %}</div>
@@ -88,7 +105,15 @@
     {% elif item.kind == "loss" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'host_failure' row.host.pk %}" data-own-panel="{% trans 'Host' %}">{% trans "See why" %}</a>
         <form method="post" action="{% url 'acknowledge_many' 'loss' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ row.host.pk }}"><button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
-    {% elif item.kind == "tools" %}
+    {% elif item.kind == "storage" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'storages' row.host.pk %}">{% trans "Storage" %}</a>
+    {% elif item.kind == "waiting" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'operations:jobs' %}?state=queued">{% trans "Jobs" %}</a>
+    {% elif item.kind == "backups" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:index' %}?state={{ row.what }}">{% trans "Backups" %}</a>
+    {% elif item.kind == "missed" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:policy' row.policy.pk %}?tab=runs" data-own-panel="{% trans 'Backups' %}">{% trans "Runs" %}</a>
+    {% elif item.kind == "tools" or item.kind == "unmovable" %}
     {% elif item.kind == "norestart" or item.kind == "outside" %}
         <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#options">{% trans "Settings" %}</a>
     {% elif item.kind == "bmc" %}

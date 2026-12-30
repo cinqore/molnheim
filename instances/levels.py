@@ -1,5 +1,6 @@
 """The dashboard's levels: every organization, the sites of one, the clusters of a site and the hosts of a cluster,
 each with the use of what is below it. All of it is what the monitor last read; no host is asked."""
+from collections import Counter
 from datetime import datetime, time, timedelta
 from itertools import groupby
 from urllib.parse import urlencode
@@ -13,7 +14,10 @@ from .models import HostAlarm, PoolSample
 # a level's key in the address, and how a host tells its name there
 KEYS = (("customer", lambda host: host.customer or ""), ("site", lambda host: host.site_name), ("cluster", lambda host: host.cluster))
 SPACE_DAYS = 30  # of a level's graph of its storage: pools are measured once a day
-SHOWN = 6  # hosts whose graphs a level above the cluster shows, too
+SHOWN = 6  # hosts whose graphs a level above the cluster shows, too, and the parts that have a card: more are the rows of a table
+FULL = 80  # %: a cluster with as much in use is one to look at
+LOOK = 8  # clusters to look at that a level lists
+POOL = ("compute_id", "name", "day", "capacity", "used")
 
 
 def _query(names):
@@ -45,9 +49,14 @@ def fork(names, hosts):
     return tuple(names)
 
 
-def pool_days():
+def pool_days(days=SPACE_DAYS):
     """The readings of every pool of the last days, by day."""
-    return list(PoolSample.objects.filter(day__gt=timezone.localdate() - timedelta(days=SPACE_DAYS)).order_by("day"))
+    return list(PoolSample.objects.filter(day__gt=timezone.localdate() - timedelta(days=days)).order_by("day").values_list(*POOL, named=True))
+
+
+def tabled(names, hosts):
+    """Whether the level has more parts than there are cards for."""
+    return len(names) < len(KEYS) and len({KEYS[len(names)][1](host) for host in hosts}) > SHOWN
 
 
 def newest_pools(rows):
@@ -140,32 +149,80 @@ def charts(use, lines):
             for metric in ("cpu", "memory", "disk_io", "storage")]
 
 
-def overview(names, hosts, guests):
+def _state(row):
+    """How much a part asks for a look: what does not answer, its alarms, and what it has most of in use."""
+    use = row["use"]
+    return use["unreachable"] + use["unknown"], row["alarms"], max(use["cpu"] or 0, use["memory"] or 0, use["storage"] or 0)
+
+
+def _fullest(use):
+    """The metric that a part has least left of, where it is worth a look."""
+    metric = max(("cpu", "memory", "storage"), key=lambda key: use[key] or 0)
+    return metric if (use[metric] or 0) >= FULL else ""
+
+
+def to_look_at(names, hosts, guests, pools, alarms):
+    """(the clusters below the level that have a host without an answer, an alarm or little left, the worst first; how many there are)"""
+    clusters = {}
+    for host in hosts:
+        clusters.setdefault(tuple(of(host) for _key, of in KEYS), []).append(host)
+    rows = [_part(place, own, guests, pools, alarms) for place, own in clusters.items()]
+    rows = sorted((row for row in rows if any(_state(row)[:2]) or _state(row)[2] >= FULL), key=_state, reverse=True)
+    for row in rows:
+        row["full"] = _fullest(row["use"])
+        row["place"] = " / ".join(part or _("Default") for part in row["path"][len(names):-1])
+    return rows[:LOOK], len(rows), len(clusters)
+
+
+def clusters(hosts, guests):
+    """Every cluster of the hosts, as the parts of a level are."""
+    pools, alarms, found = newest_pools(pool_days(7)), Counter(HostAlarm.objects.filter(resolved_at=None).values_list("compute_id", flat=True)), {}
+    for host in hosts:
+        found.setdefault(tuple(of(host) for _key, of in KEYS), []).append(host)
+    rows = [_part(path, found[path], guests, pools, alarms) for path in sorted(found, key=lambda path: [name.casefold() for name in path])]
+    for row in rows:
+        row["full"] = _fullest(row["use"])
+    return rows
+
+
+def _part(path, own, guests, pools, alarms):
+    return {"name": path[-1] or _("Default"), "path": path, "url": "?" + _query(path), "use": use(own, pools), "hosts": len(own),
+            "vms": sum(guests.get(host.pk, 0) for host in own), "alarms": sum(alarms.get(host.pk, 0) for host in own)}
+
+
+def overview(names, hosts, guests, graphs=True):
     """The level of the names: its crumbs, the use of its hosts and a card for each part below it, with the number of
-    VMs on each host in guests. hosts: the level's own (within), with their trends."""
-    depth, rows = len(names), pool_days()
+    VMs on each host in guests. hosts: the level's own (within), with their trends where graphs are asked for."""
+    depth, table = len(names), tabled(names, hosts)
+    rows = pool_days(7 if table else SPACE_DAYS)
     pools = newest_pools(rows)
     alarms = {}
-    for pk in HostAlarm.objects.filter(resolved_at=None, compute__in=[host.pk for host in hosts]).values_list("compute_id", flat=True):
+    for pk in HostAlarm.objects.filter(resolved_at=None, compute__in=hosts).values_list("compute_id", flat=True):
         alarms[pk] = alarms.get(pk, 0) + 1
     level = {
         "depth": depth, "name": (names[-1] or _("Default")) if names else "", "query": _query(names),
         "crumbs": [{"name": name or _("Default"), "url": "?" + _query(names[:index + 1])} for index, name in enumerate(names)],
         "use": use(hosts, pools), "hosts": len(hosts), "vms": sum(guests.get(host.pk, 0) for host in hosts),
-        "alarms": sum(alarms.values()), "title": [_("Organizations"), _("Sites"), _("Clusters"), ""][depth],
+        "alarms": sum(alarms.values()), "title": [_("Organizations"), _("Sites"), _("Clusters"), ""][depth], "part": [_("Organization"), _("Site"), _("Cluster"), ""][depth],
         "icon": ["people", "buildings", "diagram-3", ""][depth], "cards": [],
         "page": reverse("computes") + "?" + _query(names)}
     if depth == len(KEYS):  # a cluster: its own row, above its hosts
         level["cards"] = [{**level, "url": "", "charts": charts(level["use"], points(hosts, rows))}] if hosts else []
         level["icon"] = "diagram-3"
         return level
-    of = KEYS[depth][1]
-    for name in sorted({of(host) for host in hosts}, key=str.casefold):
-        own = within(hosts, (*names, name))
+    of, parts = KEYS[depth][1], {}
+    for host in hosts:
+        parts.setdefault(of(host), []).append(host)
+    level["table"] = table
+    if depth < len(KEYS) - 1:
+        level["look"], level["look_count"], level["clusters"] = to_look_at(names, hosts, guests, pools, alarms)
+        if level["clusters"] <= SHOWN:
+            level["look"] = []
+    for name in sorted(parts, key=str.casefold):
+        own = parts[name]
         below = [("sites", 1), ("clusters", 2)][depth:]
+        part = _part((*names, name), own, guests, pools, alarms)
         level["cards"].append({
-            "name": name or _("Default"), "url": "?" + _query((*names, name)), "use": use(own, pools), "hosts": len(own),
-            "vms": sum(guests.get(host.pk, 0) for host in own), "alarms": sum(alarms.get(host.pk, 0) for host in own),
-            "charts": charts(use(own, pools), points(own, rows)),
+            **part, "charts": [] if table or not graphs else charts(part["use"], points(own, rows)),
             **{what: len({tuple(key(host) for _key, key in KEYS[:index + 1]) for host in own}) for what, index in below}})
     return level

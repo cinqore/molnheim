@@ -3,6 +3,7 @@ import hashlib
 from datetime import timedelta
 from uuid import UUID
 
+from django.core.cache import cache
 from django.db.models import F, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,24 +15,29 @@ from django.views.decorators.http import require_GET, require_POST
 
 from admin.decorators import superuser_only
 from appsettings.panel_backup import trouble as panel_trouble
-from computes import bmc, elsewhere, focus, hardware, lost, pool, tools, writeback
+from computes import bmc, compare, elsewhere, focus, hardware, lost, pool, tools, writeback
 from computes.apart import broken
+from computes.inventory import many, picked
 from computes.models import Compute
 from logs.audit import audit, audit_vm
 from molnheim import sealed
 from operations.claims import instance_key
 from operations.jobs import action_of
 from operations.models import Operation, last_seen, worker_gone
-from operations.utils import shown_label
+from operations.utils import say, shown_label
 
 from . import services, snooze
 from .activity import percent_done
 from .expiry import expired
 from .forecast import filling
-from .models import HostAlarm, Instance, PowerSchedule
+from .models import HostAlarm, Instance, PoolSample, PowerSchedule
 
 
 SNAPSHOT_OLD = timedelta(days=30)
+KEPT = 120  # seconds
+WAITS = timedelta(hours=1)  # a job queued for longer is told of
+OF_PANEL = ("pool", "share", "panel", "backups", "missed", "waiting")  # the kinds that are of no single host
+OF_HOST = ("unwritten", "loss", "tools", "unequal", "storage")  # those that a host has once
 JOBS = 100  # the newest failed ones the page lists
 LEVELS = ("emergency", "critical", "warning", "notice", "information")  # the list's order
 # the kinds of finding, in the order of the list within a level: its name, and its level where that is the same for all
@@ -51,7 +57,12 @@ KINDS = {
     "bmc": (_("BMC that does not answer"), "warning"),
     "unequal": (_("Host without an equal"), "warning"),
     "together": (_("Placement rule not kept"), "warning"),
+    "storage": (_("Storage that a host cannot use"), "warning"),
+    "unmovable": (_("VMs that could not migrate"), "warning"),
+    "waiting": (_("Jobs that wait"), "warning"),
     "unprotected": (_("Missing or overdue backup"), None),
+    "backups": (_("Backups that cannot be used"), "warning"),
+    "missed": (_("Scheduled backups not taken"), "warning"),
     "expired": (_("End day reached"), "notice"),
     "agents": (_("Guest agent"), "warning"),
     "disks": (_("Disk to fix"), "warning"),
@@ -78,11 +89,11 @@ def _level(kind, row, outage):
 
 
 def _host(kind, row):
-    if kind in ("pool", "share", "panel"):
+    if kind in OF_PANEL:
         return None
     if kind == "jobs":
         return row.host
-    if kind in ("filling", "together", "unwritten", "loss", "tools", "unequal"):
+    if kind in ("filling", "together", "unmovable", *OF_HOST):
         return row["host"]
     if kind == "patches":
         return row.host
@@ -120,6 +131,7 @@ def listed(rows, outage):
     return sorted(items, key=lambda item: LEVELS.index(item["level"]))
 
 
+LISTED = 50  # findings of a group that a large inventory's page has
 GROUPED = 3  # findings of one cause that make a group
 
 
@@ -158,8 +170,12 @@ def _about(item):
         return row["group"]
     if kind == "pool":
         return row["cluster"].name
-    if kind in ("unwritten", "loss", "tools", "unequal"):
+    if kind in (*OF_HOST, "unmovable"):
         return row["host"].name
+    if kind == "missed":
+        return row["policy"].name
+    if kind in ("backups", "waiting"):
+        return "Molnheim"
     if kind == "alarms":
         return row.compute.name
     if kind == "services":
@@ -186,27 +202,33 @@ def key_of(kind, row):
         return f"{row['cluster'].pk}:{row['group']}"
     if kind == "pool":
         return str(row["cluster"].pk)
-    if kind in ("unwritten", "loss", "tools", "unequal"):
+    if kind == "unmovable":
+        return f"{row['host'].pk}:{row['source'].pk}"
+    if kind == "missed":
+        return str(row["policy"].pk)
+    if kind in ("backups", "waiting"):
+        return row["what"]
+    if kind in OF_HOST:
         return str(row["host"].pk)
     return str(row.vm.pk if kind == "unprotected" else row.pk)
 
 
-def grouped(items):
+def grouped(items, most=None):
     """The list's entries: {"item"}; a group, {"found", ...}, where the first of three or more with one cause would be; or
     {"vm", "items", "job"}, where the first of several left of one VM would be."""
     causes = {}
     for item in items:
         cause, title = _cause(item)
         item["about"], item["key"] = _about(item), key_of(item["kind"], item["row"])
-        item["id"] = "" if item["kind"] == "panel" else item["row"]["cluster"].pk if item["kind"] in ("pool", "share") else item["row"]["host"].pk if item["kind"] in ("unwritten", "loss", "tools", "unequal") else getattr(item["row"], "pk", "")
+        item["id"] = "" if item["kind"] == "panel" else item["row"]["cluster"].pk if item["kind"] in ("pool", "share") else item["row"]["host"].pk if item["kind"] in OF_HOST else getattr(item["row"], "pk", "")
         causes.setdefault((item["level"], item["kind"], cause), (title, []))[1].append(item)
     entries = []
     for (level, kind, cause), (title, same) in causes.items():  # in the order of each one's first
         if len(same) < GROUPED:
             entries += [{"item": item, "level": level} for item in same]
         else:
-            entries.append({"found": same, "level": level, "kind": kind, "title": title, "names": ", ".join(item["about"] for item in same),
-                            "key": hashlib.sha256(f"{level}:{kind}:{cause}".encode()).hexdigest()[:12], "acknowledge": all(map(_acknowledgeable, same))})
+            entries.append({"found": same[:most], "count": len(same), "more": len(same) - len(same[:most]), "level": level, "kind": kind, "title": title, "names": ", ".join(item["about"] for item in same[:most]),
+                            "key": hashlib.sha256(f"{level}:{kind}:{cause}".encode()).hexdigest()[:12], "acknowledge": all(map(_acknowledgeable, same[:most]))})
     of_vm = {}
     for entry in entries:
         if "item" in entry and (vm := _vm(entry["item"])):
@@ -251,6 +273,35 @@ def _unpatched():
     return [row for row in rows.select_related("instance__compute", "compute").order_by("-security", "name") if row.accepted != row.sign]
 
 
+def _broken_backups():
+    """The backups missing from their target, and those a check found damaged: each a row with how many."""
+    from vmbackups.models import Backup
+
+    counts = {"missing": Backup.objects.filter(state=Backup.MISSING).count(), "damaged": Backup.objects.filter(state=Backup.READY).exclude(damage=[]).count()}
+    return [{"what": what, "count": count} for what, count in counts.items() if count]
+
+
+def _missed():
+    """The schedules that took no backup of a VM the last time, this week, and with how many VMs. Not for a host in
+    maintenance, the operator's choice; a job that failed is told of itself."""
+    from vmbackups.models import BackupRun
+    from vmbackups.schedule import IN_MAINTENANCE
+
+    last = {}
+    for run in BackupRun.objects.filter(day__gt=timezone.localdate() - timedelta(days=7)).select_related("policy").order_by("day"):
+        last[run.policy_id, run.instance_id] = run
+    counts = {}
+    for run in last.values():
+        if run.note != say(IN_MAINTENANCE) and (run.state == BackupRun.SKIPPED or run.state == BackupRun.FAILED and not run.operation_id):
+            counts[run.policy] = counts.get(run.policy, 0) + 1
+    return [{"policy": policy, "count": count} for policy, count in sorted(counts.items(), key=lambda pair: pair[0].name)]
+
+
+def _waiting():
+    count = Operation.objects.filter(state=Operation.QUEUED, created_at__lt=timezone.now() - WAITS).count()
+    return [{"what": "queue", "count": count}] if count else []
+
+
 def found():
     """The findings: of the VMs as the monitor last read them, a few minutes ago at most."""
     rows = {
@@ -260,6 +311,11 @@ def found():
         "disks": _vms(disk_acknowledged=False).exclude(disk_warning=""),
         "filling": filling(),
         "together": broken(),
+        "storage": compare.unusable(),
+        "unmovable": compare.unmovable(),
+        "waiting": _waiting(),
+        "backups": _broken_backups(),
+        "missed": _missed(),
         "patches": _unpatched(),
         "unwritten": writeback.unlimited(),
         "tools": tools.unread(),
@@ -286,8 +342,74 @@ def found():
     return rows
 
 
-def count():
-    return sum(len(rows) if isinstance(rows, list) else rows.count() for rows in found().values())
+def _full_pools(alarms, limit):
+    """Gives each alarm of a host's storage the pools that it is of, as last read."""
+    full = [alarm for alarm in alarms if alarm.category == "storage"]
+    if full:
+        rows = PoolSample.objects.filter(compute__in=[alarm.compute_id for alarm in full], day__gt=timezone.localdate() - timedelta(days=2)).order_by("day")
+        pools = {(row.compute_id, row.name): round(100 * row.used / row.capacity) for row in rows if row.capacity}
+        for alarm in full:
+            alarm.pools = [(name, percent) for (host, name), percent in sorted(pools.items()) if host == alarm.compute_id and percent >= limit]
+
+
+def _outage(alarms, hosts):
+    """Whether no host answers: the network, or the panel, rather than each of them."""
+    offline = {alarm.compute_id for alarm in alarms if alarm.category == "offline"}
+    return hosts > 1 and len(offline) >= hosts
+
+
+def _critical(op):
+    return op.state == Operation.UNCERTAIN or op.kind == "backup.create"
+
+
+def _place(jobs, hosts):
+    """Gives each job its VM and its host, where it is of one. hosts: all, {name: host}"""
+    uuids = [op.resource.partition(":")[2] for op in jobs if op.resource.startswith("instance:")]
+    owners = {vm.uuid: vm for vm in Instance.objects.filter(uuid__in=uuids).select_related("compute")}
+    for op in jobs:
+        kind, _, key = op.resource.partition(":")
+        op.vm = owners.get(key) if kind == "instance" else None
+        op.host = hosts.get(op.resource_label.rpartition("/")[0] or op.resource_label)
+        if not op.host:
+            if op.vm:
+                op.host = op.vm.compute
+            elif kind == "compute":
+                op.host = next((h for h in hosts.values() if str(h.pk) == key), None)
+        op.critical = _critical(op)
+
+
+def _kept():
+    """[(host's id or None, level)] of every finding of a large inventory. It takes seconds to look for them, so the pages that count them do that
+    once in KEPT seconds; the Needs attention page tells what it found anew."""
+    known = cache.get("attention")
+    if known is None:
+        hosts = {host.name: host for host in Compute.objects.all()}
+        rows = found()
+        rows["jobs"] = list(rows["jobs"])
+        _place(rows["jobs"], hosts)
+        known = [(item["host"].pk if item["host"] else None, item["level"]) for item in listed(rows, _outage(rows["alarms"], len(hosts)))]
+        cache.set("attention", known, KEPT)
+    return known
+
+
+def count(of=None):
+    """(all findings, how many of them are critical or worse); of: only those of the hosts with these ids"""
+    if many():
+        levels = [level for host, level in _kept() if of is None or host in of]
+        return len(levels), sum(level in LEVELS[:2] for level in levels)
+    rows = found()
+    if of is not None:
+        hosts = {host.name: host for host in Compute.objects.all()}
+        rows["jobs"] = rows["jobs"][:JOBS]
+        _place(rows["jobs"], hosts)
+        levels = [item["level"] for item in listed(rows, _outage(rows["alarms"], len(hosts))) if item["host"] and item["host"].pk in of]
+        return len(levels), sum(level in LEVELS[:2] for level in levels)
+    total = sum(len(part) if isinstance(part, list) else part.count() for part in rows.values())
+    rows["jobs"] = list(rows["jobs"].only("state", "kind"))
+    for op in rows["jobs"]:
+        op.critical = _critical(op)
+    outage = _outage(rows["alarms"], Compute.objects.count())
+    return total, sum(_level(kind, row, outage) in LEVELS[:2] for kind in ("alarms", "services", "jobs", "filling") for row in rows[kind])
 
 
 @never_cache
@@ -304,28 +426,27 @@ def attention(request):
     rows["jobs"] = rows["jobs"][:JOBS]
     totals = {**{name: len(part) for name, part in rows.items()}, "jobs": failed}
     hosts = {host.name: host for host in Compute.objects.all()}
-    offline = {a.compute_id for a in rows["alarms"] if a.category == "offline"}
-    outage = len(hosts) > 1 and all(host.pk in offline for host in hosts.values())
-    uuids = [op.resource.partition(":")[2] for op in rows["jobs"] if op.resource.startswith("instance:")]
-    owners = {vm.uuid: vm for vm in Instance.objects.filter(uuid__in=uuids).select_related("compute")}
+    outage = _outage(rows["alarms"], len(hosts))
+    _place(rows["jobs"], hosts)
+    _full_pools(rows["alarms"], thresholds()["storage"])
     due = dict(PowerSchedule.objects.filter(action="restart", daily=False, instance__in=rows["differs"]).values_list("instance", "due"))
     for vm in rows["differs"]:
         vm.restart_due = due.get(vm.pk)
     for op in rows["jobs"]:
-        kind, _, key = op.resource.partition(":")
-        op.vm = owners.get(key) if kind == "instance" else None
-        op.host = hosts.get(op.resource_label.rpartition("/")[0] or op.resource_label)
-        if not op.host:
-            if op.vm:
-                op.host = op.vm.compute
-            elif kind == "compute":
-                op.host = next((h for h in hosts.values() if str(h.pk) == key), None)
-        op.critical = op.state == Operation.UNCERTAIN or op.kind == "backup.create"
         op.action, op.display = gettext(action_of(op)), shown_label(op, request.user)
-    items = _working(listed(rows, outage))
+    items = listed(rows, outage)
+    large, scope = many(), {}
+    if large:
+        cache.set("attention", [(item["host"].pk if item["host"] else None, item["level"]) for item in items], KEPT)
+        within, scope = picked(request)
+        if within is not None:
+            of = {host.pk for host in within}
+            items = [item for item in items if item["host"] and item["host"].pk in of]
+            totals = {kind: sum(item["kind"] == kind for item in items) for kind in totals}
+    items = _working(items)
     known = HostAlarm.objects.select_related("compute", "acknowledged_by")
     return render(request, "attention.html", {
-        "items": items, "entries": grouped(items), "totals": totals, "total": sum(totals.values()), "jobs": len(rows["jobs"]),
+        "items": items, "entries": grouped(items, LISTED if large else None), "large": large, **scope, "totals": totals, "total": sum(totals.values()), "jobs": len(rows["jobs"]),
         "writeback_commands": writeback.commands(), "hosts_read": sum(map(hardware.enabled, hosts.values())), "hosts_all": len(hosts),
         "worker_offline": worker_gone(last_seen()), "unreadable": sealed.unreadable(), "stale": [host for host in latest() if not host.fresh], "limits": thresholds(),
         "asleep": snooze.Snooze.objects.filter(until__gt=timezone.now()).select_related("user").order_by("until"), "kinds": {kind: name for kind, (name, _level) in KINDS.items()},

@@ -16,39 +16,30 @@
 {% endblock %}
 {% block content %}
 <div id="certificate-warnings">{% for warning in certificates %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}</div>
+{% if release %}<div class="alert alert-info d-flex flex-wrap gap-2 align-items-center"><span class="me-auto">{% blocktrans with version=release.version %}Molnheim {{ version }} is out.{% endblocktrans %}</span><a href="{{ release.url }}" target="_blank" rel="noopener">{% trans "What is new" %}</a> <a href="{{ release.guide }}" target="_blank" rel="noopener">{% trans "How to update" %}</a></div>{% endif %}
 {% if setup %}{% include "instances/setup_checklist.html" %}{% endif %}
-{% if user.is_superuser and moves or user.is_superuser and not level.depth %}
-<section class="card mb-3" data-widget="Resource balancing" id="balancing">
-  <h2 class="card-header h6 mb-0">{% trans "Resource balancing" %}</h2>
-  {% for source, target, guests in moves %}
-  <details class="p-3"><summary>{{ source.name }} (CPU {{ source.sample.cpu }}% · RAM {{ source.sample.memory }}%) → {{ target.name }} (CPU {{ target.sample.cpu }}% · RAM {{ target.sample.memory }}%)</summary>
-  <p class="small text-body-secondary">{% trans "Review destination capacity and compatibility before migrating." %}</p>
-  {% for vm in guests %}<a class="btn btn-sm btn-outline-primary" href="{% url 'instances:instance' vm.pk %}#migrate">{{ vm.name }} ↗</a> {% endfor %}</details>
-  {% empty %}<div class="small text-body-secondary p-2">{% trans "No migration recommendations" %}</div>{% endfor %}
-</section>
-{% endif %}
 <div id="fleet-summary" data-widget="Overview"><h2 class="visually-hidden">{% trans "Overview" %}</h2>
   <div class="fleet-grid fleet-slim mb-3">
-    <div class="fleet-tile"><span><i class="bi bi-pc-display"></i>{% trans "Virtual machines" %}</span><strong id="instance-total">{{ instance_count }}</strong>
+    <div class="fleet-tile"><span><i class="bi bi-pc-display"></i>{% trans "Virtual machines" %}</span><strong id="instance-total">{{ instance_count|floatformat:"0g" }}</strong>
       <small id="instance-counts" data-url="{% url 'instances:states' %}?counts=1{% if level.depth %}&amp;{{ level.query }}{% endif %}">
         <span data-count="online">—</span> {% trans "online" %} · <span data-count="offline">—</span> {% trans "offline" %}
         <span hidden> · <span data-count="paused"></span> {% trans "paused" %}</span>
         <span hidden> · <span data-count="unknown"></span> {% trans "unknown" %}</span>
       </small><a class="stretched-link" href="{% url 'instances:index' %}{% if level.depth %}?{{ level.query }}{% endif %}"><span class="visually-hidden">{% trans "View all" %}</span></a></div>
     {% if perms.accounts.monitor_hosts %}
-      <div class="fleet-tile"><span><i class="bi bi-hdd-network"></i>{% trans "Hosts" %}</span><strong>{{ hosts|length }}</strong>
-        <small>{{ online }} {% trans "online" %} · {{ offline }} {% trans "offline" %}{% if switched_off %} · {{ switched_off }} {% trans "switched off" %}{% endif %}{% if unknown_hosts %} · {{ unknown_hosts }} {% trans "unknown" %}{% endif %}</small>{% if user.is_superuser %}<a class="stretched-link" href="{% url 'computes' %}"><span class="visually-hidden">{% if hosts %}{% trans "Manage hosts" %}{% else %}{% trans "Add host" %}{% endif %}</span></a>{% endif %}</div>
+      <div class="fleet-tile"><span><i class="bi bi-hdd-network"></i>{% trans "Hosts" %}</span><strong>{{ hosts|length|floatformat:"0g" }}</strong>
+        <small>{{ online|floatformat:"0g" }} {% trans "online" %} · {{ offline|floatformat:"0g" }} {% trans "offline" %}{% if switched_off %} · {{ switched_off }} {% trans "switched off" %}{% endif %}{% if unknown_hosts %} · {{ unknown_hosts|floatformat:"0g" }} {% trans "unknown" %}{% endif %}</small>{% if user.is_superuser %}<a class="stretched-link" href="{% url 'computes' %}"><span class="visually-hidden">{% if hosts %}{% trans "Manage hosts" %}{% else %}{% trans "Add host" %}{% endif %}</span></a>{% endif %}</div>
     {% endif %}
     {% if level.depth %}
     <div class="fleet-tile"><span><i class="bi bi-bell"></i>{% trans "Alarms" %}</span><strong class="{% if level.alarms %}text-danger{% endif %}">{{ level.alarms }}</strong><small>{% trans "Open on these hosts" %}</small>{% if user.is_superuser %}<a class="stretched-link" href="{% url 'attention' %}"><span class="visually-hidden">{% trans "See them" %}</span></a>{% endif %}</div>
     {% else %}
     <div class="fleet-tile"><span><i class="bi bi-activity"></i>{% trans "Active jobs" %}</span><strong>{{ active }}</strong><a class="stretched-link" href="{% url 'operations:jobs' %}"><span class="visually-hidden">{% trans "All jobs" %}</span></a></div>
-    <div class="fleet-tile"><span><i class="bi bi-exclamation-circle"></i>{% trans "Needs attention" %}</span>{% if user.is_superuser %}<strong class="{% if attention_count %}text-danger{% endif %}">{{ attention_count }}</strong><small>{% trans "Findings on the Health page" %}{% if alarm_count %} · {% blocktrans count counter=alarm_count %}{{ counter }} new host alarm{% plural %}{{ counter }} new host alarms{% endblocktrans %}{% endif %}</small><a class="stretched-link" href="{% url 'attention' %}"><span class="visually-hidden">{% trans "See them" %}</span></a>
+    <div class="fleet-tile"><span><i class="bi bi-exclamation-circle"></i>{% trans "Needs attention" %}</span>{% if user.is_superuser %}<strong>{{ attention_count|floatformat:"0g" }}</strong><small>{% if critical_count %}<span class="text-danger fw-semibold">{% blocktrans count counter=critical_count %}{{ counter }} critical{% plural %}{{ counter }} critical{% endblocktrans %}</span>{% if other_count %} · {% blocktrans count counter=other_count with number=other_count|floatformat:"0g" %}{{ number }} other{% plural %}{{ number }} others{% endblocktrans %}{% endif %}{% else %}{% trans "Findings on the Health page" %}{% endif %}{% if alarm_count %} · {% blocktrans count counter=alarm_count %}{{ counter }} new host alarm{% plural %}{{ counter }} new host alarms{% endblocktrans %}{% endif %}</small><a class="stretched-link" href="{% url 'attention' %}"><span class="visually-hidden">{% trans "See them" %}</span></a>
       {% else %}<strong class="{% if failed_count %}text-danger{% endif %}">{{ failed_count }}</strong><small>{% trans "Failed or uncertain jobs" %}</small><a class="stretched-link" href="{% url 'operations:jobs' %}?tab=failed"><span class="visually-hidden">{% trans "See them" %}</span></a>{% endif %}</div>
     {% endif %}
   </div>
   {% if guarded %}<p class="small text-body-secondary mb-3 d-flex flex-wrap column-gap-4 row-gap-1">
-    {% if guarded.on %}<span><i class="bi bi-shield-check" aria-hidden="true"></i> {% blocktrans with on=guarded.on all=guarded.all %}{{ on }} of {{ all }} VMs are redundant{% endblocktrans %}{% if guarded.look %} · <a href="{% url 'instances:index' %}?{% if level.depth %}{{ level.query }}&amp;{% endif %}restart=look">{% blocktrans count counter=guarded.look %}{{ counter }} not ready{% plural %}{{ counter }} not ready{% endblocktrans %}</a>{% endif %}</span>{% endif %}
+    {% if guarded.on %}<span><i class="bi bi-shield-check" aria-hidden="true"></i> {% blocktrans with count=guarded.on|floatformat:"0g" all=guarded.all|floatformat:"0g" %}{{ count }} of {{ all }} VMs are in a redundancy group{% endblocktrans %}{% if guarded.look %} · <a href="{% url 'instances:index' %}?{% if level.depth %}{{ level.query }}&amp;{% endif %}restart=look">{% blocktrans count counter=guarded.look %}{{ counter }} not ready{% plural %}{{ counter }} not ready{% endblocktrans %}</a>{% endif %}{% if guarded.none %} · {% blocktrans count counter=guarded.none with number=guarded.none|floatformat:"0g" %}{{ number }} in no group{% plural %}{{ number }} in no group{% endblocktrans %}{% endif %}</span>{% endif %}
   </p>{% endif %}
   {# a single part below has the same numbers in its own row #}
   {% if level.cards|length > 1 %}{% include "instances/level_use.html" with use=level.use %}{% endif %}
@@ -57,11 +48,31 @@
 <section class="card mb-3" data-widget="Your VMs"><h2 class="card-header h6">{% trans "Your virtual machines" %}</h2><div data-load="{% url 'instances:mine' 'vms' %}" data-again="15"></div></section>
 {% if limited %}<section class="card mb-3" data-widget="Your limits"><h2 class="card-header h6">{% trans "Your limits" %}</h2><div data-load="{% url 'instances:mine' 'limits' %}"></div></section>{% endif %}
 {% endif %}
+{% if level.look %}
+<section class="mb-3" data-widget="Clusters to look at" aria-labelledby="look-title">
+  <h2 class="h6 mb-2" id="look-title">{% trans "Clusters to look at" %} <span class="text-body-secondary fw-normal">{% blocktrans with count=level.look_count all=level.clusters %}{{ count }} of {{ all }}{% endblocktrans %}</span></h2>
+  {% include "instances/level_table.html" with cards=level.look icon="diagram-3" head=_("Cluster") plain=True %}
+</section>
+{% endif %}
 {% if level.cards %}
 <section class="mb-3" data-widget="Levels" aria-labelledby="levels-title">
   <h2 class="h6 mb-2{% if not level.title %} visually-hidden{% endif %}" id="levels-title">{% if level.title %}{{ level.title }} <span class="text-body-secondary fw-normal">{{ level.cards|length }}</span>{% else %}{{ level.name }}{% endif %}</h2>
-  {% if level.cards|length == 1 %}{% include "instances/level_row.html" with icon=level.icon card=level.cards.0 open=True %}{% else %}{% for card in level.cards %}{% include "instances/level_row.html" with icon=level.icon %}{% endfor %}{% endif %}
+  {% if level.table %}{% include "instances/level_table.html" with cards=level.cards icon=level.icon head=level.part %}{% elif level.cards|length == 1 %}{% include "instances/level_row.html" with icon=level.icon card=level.cards.0 open=True %}{% else %}{% for card in level.cards %}{% include "instances/level_row.html" with icon=level.icon %}{% endfor %}{% endif %}
 </section>
+{% endif %}
+{% if user.is_superuser and moves or user.is_superuser and not level.depth %}
+<section class="card mb-3" data-widget="Resource balancing" id="balancing">
+  <h2 class="card-header h6 mb-0">{% trans "Resource balancing" %}</h2>
+  {% if more_moves %}<details class="px-3 pb-2" data-many-moves><summary class="small">{% blocktrans count counter=moves_count with number=moves_count|floatformat:"0g" %}{{ number }} host is much fuller than another of its cluster{% plural %}{{ number }} hosts are much fuller than another of their cluster{% endblocktrans %}</summary>{% endif %}
+  {% for source, target, guests in moves %}
+  <details class="p-3"><summary>{{ source.name }} (CPU {{ source.sample.cpu }}% · {% trans "Memory" %} {{ source.sample.memory }}%) → {{ target.name }} (CPU {{ target.sample.cpu }}% · {% trans "Memory" %} {{ target.sample.memory }}%)</summary>
+  <p class="small text-body-secondary">{% trans "Review destination capacity and compatibility before migrating." %}</p>
+  {% for vm in guests %}<a class="btn btn-sm btn-outline-primary" href="{% url 'instances:instance' vm.pk %}#migrate">{{ vm.name }} ↗</a> {% endfor %}</details>
+  {% empty %}<div class="small text-body-secondary p-2">{% trans "No migration recommendations" %}</div>{% endfor %}
+  {% if more_moves %}<p class="small text-body-secondary px-3 mb-2">{% trans "The fullest are listed. A cluster's Balance page has its own." %}</p></details>{% endif %}
+</section>
+{% endif %}
+{% if pies %}<section class="mb-3" data-widget="At a glance" aria-labelledby="pies-title"><h2 class="h6 mb-2" id="pies-title">{% trans "At a glance" %}</h2><div data-pies="{{ pies }}">{% trans "Loading…" as reading %}{% include "common/skeleton.html" with text=reading %}</div></section>
 {% endif %}
 {% if heat.total %}{% include "instances/heatmap.html" %}{% endif %}
 {% if level.depth and alarms %}
@@ -152,7 +163,7 @@
 {% if not level.depth %}
 <div class="dash-panels" data-widget-group="{% trans 'Lists' %}">
   <section class="card" data-widget="Favorites"><h2 class="card-header h6">{% trans "Favorite VMs" %}</h2><div class="list-group list-group-flush">
-    {% for vm in vms %}<a hidden data-star="{{ vm.uuid }}" class="list-group-item list-group-item-action" href="{% url 'instances:instance' vm.pk %}"><i class="bi bi-star-fill text-warning"></i> {{ vm.name }}</a>{% endfor %}
+    <div data-stars="{% url 'instances:favorites' %}"></div>
     <p id="no-stars" class="m-3 text-body-secondary">{% url 'instances:index' as list_url %}{% blocktrans %}Star a VM on the <a href="{{ list_url }}">Virtual machines page</a> to pin it here.{% endblocktrans %}</p>
   </div></section>
   {% if may_clone %}
@@ -183,7 +194,7 @@
         <tr data-kind="{{ row.kind }}"{% if forloop.counter > 10 %} hidden{% endif %}>
           <td class="ps-md-3 small text-body-secondary text-nowrap">{{ row.at|when }}</td>
           <td class="fw-semibold text-break stack-first">{{ row.subject }}</td>
-          <td class="pe-3 text-break {% if row.warning %}text-danger-emphasis{% endif %}">{% if row.job %}<a href="{% url 'operations:job' row.job %}" data-own-panel="{% trans 'Job' %}">{{ row.detail|truncatechars:240 }}</a>{% else %}{{ row.detail|truncatechars:240 }}{% endif %}{% if row.count > 1 %} <span class="small text-body-secondary text-nowrap">×{{ row.count }} · {% blocktrans with when=row.since|when %}since {{ when }}{% endblocktrans %}</span>{% endif %}</td>
+          <td class="pe-3 text-break {% if row.warning %}text-danger-emphasis{% endif %}">{% if row.job %}<a href="{% url 'operations:job' row.job %}" data-own-panel="{% trans 'Job' %}">{{ row.detail|truncatechars:240 }}</a>{% else %}{{ row.detail|truncatechars:240 }}{% endif %}{% if row.count > 1 %} <span class="small text-body-secondary text-nowrap">×{{ row.count }} · {% blocktrans with when=row.since|when %}since {{ when }}{% endblocktrans %}</span>{% endif %}{% if row.who %} <span class="small text-body-secondary text-nowrap">· <i class="bi bi-person" aria-hidden="true"></i> {{ row.who }}</span>{% endif %}</td>
         </tr>
       {% endfor %}<tr data-none{% if activity %} hidden{% endif %}><td colspan="3" class="p-3">{% trans "No events yet." %}</td></tr>
       </tbody>
@@ -194,4 +205,4 @@
 {% endif %}
 <div id="hidden-widgets" class="hidden-widgets" data-show="{% trans 'Show %(name)s again' %}" hidden><span>{% trans "Hidden:" %}</span>{% if setup_hidden %}<form method="post" action="{% url 'hide_setup' %}">{% csrf_token %}<button name="show" class="btn btn-sm btn-link">{% trans "Finish setting up" %}</button></form>{% endif %}</div>
 {% endblock %}
-{% block script %}<script src="{% static 'js/chart.umd.min.js' %}"></script><script src="{% static 'js/charts.js' %}"></script><script src="{% static 'js/host_charts.js' %}"></script><script src="{% static 'js/poll.js' %}"></script><script src="{% static 'js/level_charts.js' %}"></script><script src="{% static 'js/heatmap.js' %}"></script><script src="{% static 'js/dashboard.js' %}"></script>{% endblock %}
+{% block script %}<script src="{% static 'js/chart.umd.min.js' %}"></script><script src="{% static 'js/charts.js' %}"></script><script src="{% static 'js/pies.js' %}"></script><script src="{% static 'js/host_charts.js' %}"></script><script src="{% static 'js/poll.js' %}"></script><script src="{% static 'js/level_charts.js' %}"></script><script src="{% static 'js/level_table.js' %}"></script><script src="{% static 'js/heatmap.js' %}"></script><script src="{% static 'js/dashboard.js' %}"></script>{% endblock %}

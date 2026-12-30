@@ -174,7 +174,7 @@ BINARY_UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
 @register.filter
 def rate(value):
     """MB/s, with a decimal while it is small."""
-    return formats.number_format(round(value) if value >= 100 else value, 0 if value >= 100 else 1)
+    return formats.number_format(round(value) if value >= 100 else value, 0 if value >= 100 else 1, force_grouping=value >= 1000)
 
 
 @register.simple_tag

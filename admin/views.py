@@ -1,4 +1,5 @@
 # Modified for Molnheim.
+import math
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -752,15 +753,23 @@ def system_health(request):
 
         keys = {}
         ssh_hosts = []
-        for host in Compute.objects.filter(type=CONN_SSH).order_by("name"):
+        over_ssh = Compute.objects.filter(type=CONN_SSH).order_by("name")
+        ssh_more = max(0, over_ssh.count() - 50)  # each key is looked up by a program of its own
+        for host in over_ssh[:50]:
             if host.hostname not in keys:
                 keys[host.hostname] = identity(host.hostname)
             ssh_hosts.append((host, keys[host.hostname]))
+        from instances.dashboard import latest
+
+        fleet = latest()
+        read = sorted((host for host in fleet if host.sample), key=lambda host: host.sample.at)
+        monitor = {"hosts": len(fleet), "late": sum(not host.fresh for host in fleet), "oldest": read[0] if read else None,
+                   "within": max(1, math.ceil((now - read[0].sample.at).total_seconds() / 60)) if read else None}
         recent = list(jobs.order_by("-created_at")[:6])
         for job in recent:
             job.action = _(action_of(job))
         response = render(request, "admin/health.html", {
-            "ssh_hosts": ssh_hosts, "address": client_ip(request), "proxy": unnamed(request),
+            "monitor": monitor, "ssh_hosts": ssh_hosts, "ssh_more": ssh_more, "address": client_ip(request), "proxy": unnamed(request),
             **report, "installation": installation(settings.BASE_DIR), "recent": recent,
             "events": Logs.objects.order_by("-date")[:6],
         })

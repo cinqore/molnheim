@@ -55,7 +55,7 @@ class OverviewTestCase(TestCase):
         conn.get_emulator.return_value = "/usr/libexec/qemu-kvm"
         conn.get_hypervisors_domain_types.return_value = {"i686": ["kvm", "qemu"], "x86_64": ["kvm", "qemu"]}
         page = self.page()
-        self.assertIn("Connected", text(page, "//div[@id='host_status']"))
+        self.assertIn("Online", text(page, "//div[@id='host_status']"))
         self.assertIn("rack 4", text(page, "//div[@id='host_status']"))
         cards = [" ".join(" ".join(card.itertext()).split()) for card in page.xpath("//div[@class='card h-100']")]
         self.assertIn("VMs 6 3 running, 2 shut off, 1 paused Virtual machines →", cards)
@@ -96,7 +96,7 @@ class OverviewTestCase(TestCase):
     def test_a_host_the_panel_cannot_reach_keeps_its_page_with_the_reason(self, details):
         page = self.page(connected=False, given=None)
         details.assert_not_called()
-        self.assertIn("Not connected", text(page, "//div[@id='host_status']"))
+        self.assertIn("Offline", text(page, "//div[@id='host_status']"))
         self.assertIn("did not answer within 5 s", text(page, "//div[@role='alert']"))
         # the way back: its sections, its connection and its removal
         self.assertTrue(page.xpath("//nav[@aria-label='Host sections']"))
