@@ -39,9 +39,9 @@
                         {% vm_state instance.status as state %}
                         <span class="vm-state vm-state-{{ state.1 }}">{{ state.0 }}</span>
                         {% if instance.is_template %}<span class="badge text-bg-light border">{% trans "Template" %}</span>{% endif %}
-                        {% if restart_state %}{% if restart_gaps %}<a class="badge text-bg-warning text-decoration-none" id="restart-badge" href="#options" title="{{ restart_gaps|join:" · " }}"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> {% trans "Redundant, not ready" %}</a>
-                        {% else %}<a class="badge text-bg-success text-decoration-none" id="restart-badge" href="#options" title="{% trans "When it crashes or its host is lost, the panel starts it again on another host." %}"><i class="bi bi-shield-check" aria-hidden="true"></i> {% trans "Redundant" %}</a>{% endif %}
-                        {% elif restart_answer.outside %}<a class="badge text-bg-warning text-decoration-none" id="restart-badge" href="#options" title="{% blocktrans with name=home_name %}It belongs to {{ name }}, but its host is not in that group: it is not redundant here.{% endblocktrans %}"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> {% trans "Outside its redundancy group" %}</a>
+                        {# whether it is backed up, has snapshots and is redundant; what each is set to, and where, opens at the side #}
+                        {% if marks %}<span class="vm-marks">{% for mark in marks %}<a class="vm-mark vm-mark-{{ mark.state }}" data-mark="{{ mark.key }}"{% if mark.key == "redundancy" and restart_state %} id="restart-badge"{% endif %} data-vm-panel="{{ instance.name }}" aria-haspopup="dialog" href="{% url 'instances:protection' instance.pk %}" title="{{ mark.text }}"><i class="bi bi-{{ mark.icon }}" aria-hidden="true"></i><span class="visually-hidden">{{ mark.text }}</span></a>{% endfor %}</span>{% endif %}
+                        {% if restart_answer.outside %}<a class="badge text-bg-warning text-decoration-none" id="restart-badge" href="#options" title="{% blocktrans with name=home_name %}It belongs to {{ name }}, but its host is not in that group: it is not redundant here.{% endblocktrans %}"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> {% trans "Outside its redundancy group" %}</a>
                         {% elif restart_answer.stays %}<a class="badge text-bg-secondary text-decoration-none" id="restart-badge" href="#options" title="{% trans "The panel does not move it." %}"><i class="bi bi-pin-angle" aria-hidden="true"></i> {% trans "Stays on its host" %}</a>{% endif %}
                         {% if notice_count %}<a class="badge text-bg-warning text-decoration-none" href="#vm-notifications"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> {% blocktrans count counter=notice_count %}{{ counter }} notification{% plural %}{{ counter }} notifications{% endblocktrans %}</a>{% endif %}
                         {% include 'common/tag_badges.html' with tags=instance.tags.all %}
@@ -101,17 +101,17 @@
                 </li>
                 {% endif %}
                 {% endif %}
+                {% if can_see_details and not instance.is_template %}
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link text-nowrap px-2" id="graphics-tab" aria-controls="graphics" data-bs-toggle="pill" data-bs-target="#graphics" type="button" role="tab" aria-selected="false"><i class="bi bi-graph-up" aria-hidden="true"></i> {% trans "Usage" context "tab" %}</button>
+                </li>
+                {% endif %}
                 {% if can_change %}
                 <li class="nav-item" role="presentation">
                     <button class="nav-link text-nowrap px-2" id="resize-tab" aria-controls="resize" data-bs-toggle="pill" data-bs-target="#resize" type="button" role="tab" aria-selected="false"><i class="bi bi-cpu" aria-hidden="true"></i> {% trans "Resources" %}</button>
                 </li>
                 <li class="nav-item" role="presentation">
                     <button class="nav-link text-nowrap px-2" id="resizevm_disk-tab" aria-controls="resizevm_disk" data-bs-toggle="pill" data-bs-target="#resizevm_disk" type="button" role="tab" aria-selected="false">{% bs_icon 'device-hdd' %} {% trans "Storage" %}</button>
-                </li>
-                {% endif %}
-                {% if not can_change and can_see_details and not instance.is_template %}
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link text-nowrap px-2" id="graphics-tab" aria-controls="graphics" data-bs-toggle="pill" data-bs-target="#graphics" type="button" role="tab" aria-selected="false">{% bs_icon 'bar-chart-line' %} {% trans "Resources" %}</button>
                 </li>
                 {% endif %}
                 {% if request.user.is_superuser and show_settings %}
@@ -156,7 +156,6 @@
                         {% endif %}
                         {% if request.user.is_superuser and not instance.is_template %}
                         <li><a class="dropdown-item" data-vm-panel="{{ instance.name }}" aria-haspopup="dialog" href="{% url 'instances:scheduled' instance.pk %}"><i class="bi bi-clock" aria-hidden="true"></i> {% trans "Scheduled tasks" %}</a></li>
-                        <li><a class="dropdown-item" data-vm-panel="{{ instance.name }}" aria-haspopup="dialog" href="{% url 'instances:protection' instance.pk %}"><i class="bi bi-shield" aria-hidden="true"></i> {% trans "Protection" %}</a></li>
                         <li><a class="dropdown-item" data-vm-panel="{{ instance.name }}" aria-haspopup="dialog" href="{% url 'instances:history' instance.pk %}"><i class="bi bi-clock-history" aria-hidden="true"></i> {% trans "Settings history" %}</a></li>
                         {% endif %}
                         {% if can_delete and not instance.protected %}
@@ -184,7 +183,7 @@
                 {% include 'instances/disk_devices.html' %}
             {% endif %}
             {% if request.user.is_superuser and show_settings %}{% include 'instances/network_tab.html' %}{% endif %}
-            {% if not can_change and can_see_details and not instance.is_template %}{% include 'instances/stats_tab.html' %}{% endif %}
+            {% if can_see_details and not instance.is_template %}{% include 'instances/stats_tab.html' %}{% endif %}
             {% if request.user.is_superuser and not instance.is_template %}{% include "instances/logs_tab.html" %}{% endif %}
         </div>
     </div>
@@ -212,7 +211,7 @@
 <script src="{% static 'js/chart.umd.min.js' %}"></script>
 <script src="{% static 'js/charts.js' %}"></script>
 <script src="{% static 'js/poll.js' %}"></script>
-{% if can_see_details and not instance.is_template %}<script src="{% static 'js/instance_stats.js' %}"></script><script src="{% static 'js/vm_meters.js' %}"></script><script src="{% static 'js/usage_charts.js' %}"></script>{% endif %}
+{% if can_see_details and not instance.is_template %}<script src="{% static 'js/vm_meters.js' %}"></script><script src="{% static 'js/usage_charts.js' %}"></script>{% endif %}
 <script src="{% static 'js/vm_logs.js' %}"></script>
 <script src="{% static 'js/instance_status.js' %}"></script>
 <script src="{% static 'js/copy.js' %}" defer></script><script src="{% static 'js/save_together.js' %}" defer></script>{% if can_see_details %}<script src="{% static 'js/vm_addresses.js' %}" data-url="{% url 'instances:nic_addresses' instance.id %}"></script>{% endif %}
@@ -221,5 +220,5 @@
 <script src="{% static 'js/instance_page.js' %}"></script>
 <script src="{% static 'js/memory_unit.js' %}"></script>
 {% if can_clone and request.user.is_superuser %}<script src="{% static 'js/room_left.js' %}"></script>{% endif %}
-{% if instance.is_template %}<script src="{% static 'js/vm_wizard.js' %}"></script>{% endif %}
+{% if can_clone %}<script src="{% static 'js/vm_wizard.js' %}"></script>{% endif %}
 {% endblock %}

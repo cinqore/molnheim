@@ -3,7 +3,7 @@ from django.urls import path
 from computes import cover
 from molnheim.middleware import panel_page
 
-from . import chosen, export, mine, own_vm, setup, services, views, vmware
+from . import chosen, export, mine, own_vm, setup, services, views, vmware, vmware_upload
 from .views.drift import keep_running
 from .cloudinit import template as cloud_template
 from .cloudinit import templates as cloud_templates
@@ -169,7 +169,10 @@ urlpatterns = [
     path("<int:pk>/services/", services.services, name="services"),
     path("<int:pk>/services/<int:check_id>/", services.change, name="service_change"),
     path("import/", vmware.import_vm, name="import_vm"),
-    path("import/<int:compute_id>/", vmware.import_vm, name="import_vm"),
+    path("import/upload/", vmware_upload.begin, name="vmware_begin"),
+    path("import/<uuid:key>/files/<int:number>/", vmware_upload.part, name="vmware_part"),
+    path("import/<uuid:key>/remove/", vmware_upload.remove, name="vmware_remove"),
+    path("import/<uuid:key>/<int:compute_id>/", vmware.import_vm_on, name="import_vm_on"),
     path("new/", own_vm.new_vm, name="new_vm"),
     path("guess_clone_name/", views.guess_clone_name, name="guess_clone_name"),
     path("random_mac_address/", views.random_mac_address, name="random_mac_address"),

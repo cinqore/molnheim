@@ -279,7 +279,7 @@ class PageControlsTestCase(PageControls, TestCase):
             with self.subTest(status=status):
                 self.controls(changer, status=status)
                 buttons = lxml_html.fromstring(self.last_page).xpath(
-                    "//form[@action=$a]//button[@type='submit']",
+                    "//form[@action=$a]//button[@type='submit'][not(@disabled)]",
                     a=reverse("instances:clone", args=[self.instance.id]),
                 )
                 self.assertEqual(bool(buttons), enabled)

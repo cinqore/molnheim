@@ -1256,7 +1256,7 @@ class RestoreBackup(Kind):
                                  disks={d.dev: (paths[d.dev], d.format) for d in disks}, nvram=nvram,
                                  connect=p["connect"])
         conn.wvm.defineXML(xml)
-        record_vm(op, owner=True)
+        record_vm(op)
         result = {"open": _vm_page(op)}
         if p["start"]:
             try:
@@ -1282,7 +1282,7 @@ class RestoreBackup(Kind):
             if err.get_error_code() != VIR_ERR_NO_DOMAIN:
                 raise  # unreachable: recovery waits and retries
         else:  # defined last: the restore is done, but for the start it was asked for
-            record_vm(op, owner=True)
+            record_vm(op)
             result = {"open": _vm_page(op)}
             dom = conn.wvm.lookupByUUIDString(op.intent["uuid"])
             if op.params["start"] and not dom.isActive():

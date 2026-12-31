@@ -98,7 +98,7 @@ LABEL org.opencontainers.image.version="0.1" \
 RUN test "$(cat VERSION)" = 0.1 && printf '%s\n' "$MOLNHEIM_REVISION" > REVISION
 
 EXPOSE 80 443
-VOLUME ["/srv/molnheim/config", "/srv/molnheim/data", "/srv/molnheim/runtime-logs", "/srv/molnheim/backups"]
+VOLUME ["/srv/molnheim/config", "/srv/molnheim/data", "/srv/molnheim/runtime-logs", "/srv/molnheim/backups", "/srv/molnheim/uploads"]
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 CMD ["healthcheck"]
 

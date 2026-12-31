@@ -89,6 +89,7 @@ deploy
 /config/
 /storage/
 /runtime-logs/
+/uploads/
 /secrets/
 # the website, which runs on its own
 /public-web/

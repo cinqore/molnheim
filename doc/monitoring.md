@@ -76,7 +76,7 @@ A panel that is down cannot tell you, and starts no VM of a lost host. Write an 
 
 ## VM history and resource forecast
 
-The worker keeps each running VM's CPU, memory, disk and network use: every five minutes for a week, per hour for 60 days and per day for a year. Choose the time on the VM's **Performance** page, or select VMs in the list and choose **Compare**.
+The worker keeps each running VM's CPU, memory, disk and network use: every five minutes for a week, per hour for 60 days and per day for a year. Choose the time on the VM's **Usage** page, or **Live** to watch the last ten minutes. It shows processors, memory, what the disks read and write, how many requests they get and how long the storage takes for one, the network, how long the VM waits for a processor of its host, and the disk space it takes. Point at one graph to see that moment in all of them, or select VMs in the list and choose **Compare**.
 
 **Infrastructure** shows it on every level. An organization has its CPU, memory and storage with the last 30 days and where they lead, and the same for each of its sites, the one that is full first on top. A site shows its clusters that way, and the VMs that use the most. A cluster adds all its VMs, those short of something first. **Logical** and each VM group show what their own VMs use, as pie charts, a heatmap and lines. **Resource forecast** there has all of it in large.
 
@@ -174,14 +174,15 @@ On the dashboard, select one or more hosts and choose **Apply** to compare their
 
 Under **Administration → Patch management**, connect a SUSE Multi-Linux Manager (SUSE Manager) or Uyuni server. The panel then tells which patches the VMs and hosts registered there miss: on **Health → Patches**, in **Needs attention**, on the pages of the VMs and hosts, and to the notification targets.
 
+- There can be several servers, as for different organizations. **What it is for** says which VMs and hosts a server is for: all of them, or those of some organizations, clusters or VM groups. Two servers may be for the same cluster: a VM belongs to the one where it is registered, and to the one that heard of it last when it is registered at both.
 - The panel signs in with a user name and a password, not with an API token. Make a separate user for it on the server, under **Users → User List → Create User**:
   - **Role:** Regular User. It needs no administrator role.
   - **System groups:** those with the systems that the panel is to see. An Organization Administrator sees all systems without groups, but may also change much more.
   - **Read-only API user:** yes, while the panel is to install nothing. No, if you turn on **Install patches from the panel**.
 - The password is kept in the panel's database, as the hosts' passwords are, and is not shown again.
 - When the server's certificate is signed by its own CA, paste that CA certificate. On the server it is `/srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT`. An untrusted certificate is refused. Write the address with the server's name: the certificate is seldom valid for its IP address. **Do not check the server's certificate** takes any certificate instead, also that of someone who answers in the server's place and so gets the password. Use it only on a network you trust.
-- The worker reads every six hours, half an hour after a failed reading, and when **Read now** is pressed. It needs HTTPS from the panel to the server.
-- A VM is found by its UUID, or by its name (`web` or `web.example.com`) when the server does not know it as a guest. A host is found by its name or address in the panel.
+- The worker reads each server every six hours, half an hour after a failed reading, and when **Read now** is pressed. It needs HTTPS from the panel to the server.
+- A VM is found by its UUID, or by its name (`web` or `web.example.com`) when the server does not know it as a guest. VMs whose guest agent or settings say Windows or another system than Linux are left out. A host is found by its name or address in the panel.
 - **Needs attention** lists what misses security patches (a warning) or waits for a restart (a notice). An acknowledged one comes back when another security patch is missing.
 - To install patches from the panel, turn on **Install patches from the panel** and give the user there the right to schedule actions on the systems (it must not be read-only). Then choose VMs and hosts on **Health → Patches**, or single patches on a system's page. Only superusers can.
   - Each system is a job. Two run at a time and the others wait. The job asks the server to install, follows it there, and reads anew what is missing. It can be cancelled until the system has begun.

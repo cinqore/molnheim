@@ -30,11 +30,11 @@ class InstallTests(TransactionTestCase):
                              3: {"name": "srv1", "errata": [erratum("SUSE-1")]}}
         self.host = Compute.objects.create(name="srv1", hostname="192.0.2.1", login="u", type=2)
         self.web = Instance.objects.create(compute=self.host, name="web", uuid="11111111-0000-4000-8000-000000000001")
-        PatchServer.objects.create(url=self.fake.url, username="api", password="secret", ca=self.fake.ca, installs=True)
+        self.server = PatchServer.objects.create(url=self.fake.url, username="api", password="secret", ca=self.fake.ca, installs=True)
         now = timezone.now()
-        self.state = PatchState.objects.create(system=1, name="web", instance=self.web, security=1, other=1, read_at=now,
+        self.state = PatchState.objects.create(server=self.server, system=1, name="web", instance=self.web, security=1, other=1, read_at=now,
                                                patches=[{"name": "SUSE-1", "kind": "security", "reboot": True, "date": "", "synopsis": ""}])
-        self.of_host = PatchState.objects.create(system=3, name="srv1", compute=self.host, security=1, read_at=now)
+        self.of_host = PatchState.objects.create(server=self.server, system=3, name="srv1", compute=self.host, security=1, read_at=now)
         self.root = User.objects.create_superuser("boss")
         self.client.force_login(self.root)
         self.looks = []
@@ -68,7 +68,7 @@ class InstallTests(TransactionTestCase):
         action, = self.fake.actions.values()
         self.assertEqual((action["system"], action["errata"]), (1, [erratum("SUSE-1")["id"]]))
         self.assertEqual((op.result["changes"], self.state.security, self.state.other), (["SUSE-1"], 0, 1))
-        self.assertTrue(PatchServer.current().asked)
+        self.assertTrue(PatchServer.objects.get().asked)
 
     def test_it_restarts_only_when_a_patch_needs_it(self):
         self.run_job(self.submit(which="chosen", names=["FIX-1"], restart=True))
@@ -152,7 +152,7 @@ class InstallTests(TransactionTestCase):
         states = [self.state]
         for n in (5, 6):
             vm = Instance.objects.create(compute=self.host, name=f"vm{n}", uuid=f"11111111-0000-4000-8000-00000000000{n}")
-            states.append(PatchState.objects.create(system=n, name=vm.name, instance=vm, security=1, read_at=timezone.now()))
+            states.append(PatchState.objects.create(server=self.server, system=n, name=vm.name, instance=vm, security=1, read_at=timezone.now()))
         page = self.client.post(reverse("patches:install"), {"state": [s.pk for s in states], "which": "security", "submission_key": "a" * 32}, follow=True)
         self.assertContains(page, "3 installations are queued")
         self.assertEqual(sum("waits" in op.intent for op in Operation.objects.all()), 1)

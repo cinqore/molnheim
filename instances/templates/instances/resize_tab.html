@@ -13,11 +13,6 @@
                 <li class="nav-item" role="presentation">
                     <button class="nav-link" id="resizevm_mem-tab" data-bs-toggle="tab" data-bs-target="#resizevm_mem" type="button" role="tab" aria-controls="resizevm_mem" aria-selected="false">{% trans "Memory" %}</button>
                 </li>
-                {% if can_see_details and not instance.is_template %}
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="graphics-tab" data-bs-toggle="tab" data-bs-target="#graphics" type="button" role="tab" aria-controls="graphics" aria-selected="false">{% trans "Performance" %}</button>
-                </li>
-                {% endif %}
             </ul>
         </div>
         <div class="tab-content card-body">
@@ -69,7 +64,6 @@
                 </div>
                 {% include 'instances/resize_memory.html' with prefix='' %}
             </div>
-            {% if can_see_details and not instance.is_template %}{% include 'instances/stats_tab.html' %}{% endif %}
         </div>
     </div>
 </div>

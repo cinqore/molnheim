@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load i18n static django_bootstrap5 %}
+{% block title %}{% trans "Patch management" %}{% endblock %}
+{% block page_heading %}{% trans "Patch management" %}{% endblock %}
+{% block page_heading_extra %}{% if server or others %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'patches:settings' %}">{% trans "Every server" %}</a>{% endif %}{% endblock %}
+{% block content %}
+<p class="text-body-secondary">{% trans "Connect SUSE Multi-Linux Manager (SUSE Manager) or Uyuni to see which patches your Linux VMs and hosts miss. The panel installs nothing unless you allow it." %}</p>
+<div class="row g-4"><div class="col-12 col-xl-7">
+<form method="post" class="card card-body" autocomplete="off">{% csrf_token %}
+    <div class="alert alert-info small" role="note"><p class="mb-2">{% trans "The panel signs in with a user name and a password of that server, not with an API token. Make a separate user for the panel there, under Users → User List → Create User:" %}</p>
+        <ul class="mb-0 ps-3"><li>{% trans "Role: Regular User. It needs no administrator role." %}</li>
+        <li>{% trans "System groups: those with the systems that the panel is to see. An Organization Administrator sees all of them without groups." %}</li>
+        <li>{% trans "Read-only API user: yes, while the panel installs nothing. No, if you tick Install patches from the panel." %}</li></ul></div>
+    {% bootstrap_form_errors form type="non_fields" %}
+    {% bootstrap_field form.name %}{% bootstrap_field form.url %}{% bootstrap_field form.username %}{% bootstrap_field form.password %}{% bootstrap_field form.ca %}{% bootstrap_field form.unchecked %}
+    <fieldset class="patch-places border-top pt-3">{% bootstrap_field form.everything %}
+        <div class="patch-some">{% bootstrap_field form.organizations %}{% bootstrap_field form.clusters %}{% bootstrap_field form.vm_groups %}</div></fieldset>
+    <div class="border-top pt-3">{% bootstrap_field form.enabled %}{% bootstrap_field form.installs %}</div>
+    <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" name="test" value="1">{% trans "Save and test" %}</button>
+    <button class="btn btn-outline-secondary">{% trans "Save" %}</button>
+    {% if others %}<a class="btn btn-link" href="{% url 'patches:settings' %}">{% trans "Cancel" %}</a>{% endif %}</div>
+</form></div>
+</div>
+{% endblock %}
+{% block style %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet">{% endblock %}
+{% block script %}<script src="{% static 'js/tom-select.complete.min.js' %}"></script><script src="{% static 'js/searchable_select.js' %}"></script>{% endblock %}

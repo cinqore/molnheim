@@ -15,7 +15,7 @@
         <tbody>
         {% for backup in backups.rows %}
             <tr>
-                <td class="text-nowrap stack-first ">{{ backup.created_at|when }}</td>
+                <td class="text-nowrap stack-first ">{{ backup.created_at|when:"d" }}</td>
                 <td class="one-line-cut" data-label="{% trans "Target" %}" title="{{ backup.target.name }}">{{ backup.target.name }}</td>
                 <td data-label="{% trans "Consistency" %}"><div>{% include "vmbackups/consistency.html" %}</div></td>
                 <td class="text-end text-nowrap" data-label="{% trans "Size" %}">{% if backup.size %}{{ backup.size|binary_size }}{% else %}–{% endif %}</td>

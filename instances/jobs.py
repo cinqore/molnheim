@@ -26,6 +26,7 @@ from lxml import etree
 from vrtManager import util
 from vrtManager.connection import NVRAM_DIR, wvmConnect
 from vrtManager.create import cpu_choices, wvmCreate
+from vrtManager.interface import wvmInterface
 from vrtManager.instance import HOST_DEVICES, check_snapshot_name, wvmInstance, wvmInstances
 from vrtManager.nodedevs import check_hostdevs, creation_hostdevs
 from vrtManager.storage import FILE_POOL_TYPES
@@ -149,8 +150,26 @@ def _snapshot_free_space():
     return values
 
 
-CLONE_POST_KEY_RE = re.compile(r"^(clone-net-mac-\d+|disk-[a-z0-9]+|meta-[a-z0-9]+)$")
+CLONE_POST_KEY_RE = re.compile(r"^(clone-net-(mac|source)-\d+|disk-[a-z0-9]+|meta-[a-z0-9]+)$")
 CLONE_FIELDS = ("name", "clone-title", "clone-description", "clone-vcpu", "clone-memory", "clone-start", "clone-disconnect", "redundant", "backup_policy", "vm_group", "vm_tags")
+
+
+def _clone_places(instance, data):
+    """The networks chosen for the clone's cards; an empty one stays the VM's."""
+    chosen = {key: data.pop(key) for key in [*data] if key.startswith("clone-net-source-")}
+    if not (chosen := {key: value for key, value in chosen.items() if value}):
+        return {}
+    offered = {f"net:{name}" for name in instance.proxy.get_networks()}
+    if any(value not in offered for value in chosen.values()):
+        offered |= {f"iface:{name}" for name in instance.proxy.get_ifaces()}
+    places = {}
+    for key, value in chosen.items():
+        number = int(key.rpartition("-")[2])
+        if value not in offered or number >= len(instance.config_networks) or instance.config_networks[number].get("type") == "hostdev":
+            raise util.OperationError(_("The network '%(network)s' cannot be used for the clone's card eth%(number)s"),
+                                      network=value.partition(":")[2] or value, number=number)
+        places[str(number)] = value
+    return {"places": places}
 
 
 def clone_data(user, instance, fields):
@@ -192,6 +211,8 @@ def clone_data(user, instance, fields):
         for key, value in fields.items():
             if CLONE_POST_KEY_RE.fullmatch(key):
                 data[key] = value.strip()
+
+        data.update(_clone_places(instance, data))
 
     # A user who is not a superuser clones to a free name the form offers, or,
     # with automatic names, to the first one; a superuser to any name.
@@ -264,6 +285,12 @@ def _finish_clone(op, clone, warning):
             proxy.resize_cpu(str(clone["vcpu"]), str(clone["vcpu"]))
         if clone.get("memory"):
             proxy.resize_mem(clone["memory"], clone["memory"])
+        if clone.get("places"):
+            places = {}
+            for number, value in clone["places"].items():
+                source, kind = utils.get_network_tuple(value)
+                places[int(number)] = (source, wvmInterface(c.hostname, c.login, c.type, source).get_type() if kind == "iface" else kind)
+            proxy.move_cards(places)
         if clone.get("start"):
             c.refuse_start(proxy.instance)  # put in maintenance while the disks were copied: the clone stays off
             added = proxy.start()
@@ -306,7 +333,7 @@ def _remove_clone_nvram(op):
 def _clone_made(op, result):
     """Records the clone; the job's result, with the clone's page, which the
     job panel opens: the page the job ran from is the VM cloned."""
-    record_vm(op, owner=True)
+    record_vm(op)
     return {**result, "open": _clone_page(op)}
 
 
@@ -321,8 +348,8 @@ def vm_claims(compute, name):
             claims.name_key(name): Claim.EXCLUSIVE}
 
 
-def record_vm(op, owner):
-    """The panel's records of the new VM, as the synchronous views wrote them;
+def record_vm(op):
+    """The panel's records of the new VM, its owner whoever made it;
     together, as the quota then counts the VM instead of its clone job."""
     with transaction.atomic():
         vm = Instance.objects.get_or_create(compute_id=op.intent["compute"], uuid=op.intent["uuid"],
@@ -341,13 +368,13 @@ def record_vm(op, owner):
             if not boss:  # who clones it did not see them
                 setup.give(vm, {"vm_tags": ",".join(kept.get("tags", [])), "backup_policy": kept.get("backup_policy")})
             setup.give_more(vm, kept)
-        if owner and op.user_id:
+        if op.user_id:
             UserInstance.objects.get_or_create(instance=vm, user_id=op.user_id,
                                                defaults={"is_delete": True, "is_change": True, "is_vnc": True})
         return vm
 
 
-def vm_outcome(op, owner, volumes, pools=None):
+def vm_outcome(op, volumes, pools=None):
     """The VM is defined last: if it exists, the job succeeded. If it does not and
     none of its planned volumes exists either, the job failed and changed nothing.
     The volumes are looked for in the pools named, else in every running pool."""
@@ -368,7 +395,7 @@ def vm_outcome(op, owner, volumes, pools=None):
             return Outcome(Operation.FAILED, error=say(_("The VM was not defined and no volume of it was left.")))
         return Outcome(Operation.UNCERTAIN, error=say(
             _("The VM was not defined; check these volumes, then resolve this job: %(volumes)s"), volumes=", ".join(left)))
-    record_vm(op, owner)
+    record_vm(op)
     return Outcome(Operation.SUCCEEDED)
 
 
@@ -804,7 +831,7 @@ class CloneInstance(Kind):
     def reconcile(self, op):
         if not op.intent.get("live"):
             disks = [v for k, v in op.intent["clone"].items() if k.startswith("disk-") and v]
-            outcome = vm_outcome(op, owner=True, volumes=disks)
+            outcome = vm_outcome(op, volumes=disks)
             if outcome.state == Operation.SUCCEEDED:
                 outcome.result = {**outcome.result, **_recovered_clone(op), "open": _clone_page(op)}
             else:
@@ -1368,7 +1395,7 @@ class CreateInstance(Kind):
                 raise util.OperationError(_("%(error)s. Remove these volumes by hand: %(volumes)s"),
                                           error=err, volumes=", ".join(leftovers)) from err
             raise
-        vm = record_vm(op, owner="quota" in op.intent)
+        vm = record_vm(op)
         if op.intent.get("cloud_template"):  # what it was set up with, in its settings
             VMProfile.objects.update_or_create(instance=vm, defaults={"cloud": user_data})
         return {}
@@ -1380,7 +1407,7 @@ class CreateInstance(Kind):
         if data.get("cloud_init"):
             names.append(f"cidata-{op.intent['uuid']}.iso")
             pools.add(_seed_pool(data))
-        return vm_outcome(op, owner="quota" in op.intent, volumes=names, pools=sorted(pools))
+        return vm_outcome(op, volumes=names, pools=sorted(pools))
 
     def log_entry(self, op, state):
         group = op.params.get("vm_group")
@@ -2438,7 +2465,7 @@ register_periodic(snooze.run)
 
 
 from . import expiry, grow, restart_copy, services, usage_report, wastebasket  # noqa: E402,F401
-from . import remediation  # noqa: E402,F401  its kinds; it uses the names above
+from . import remediation, vmware  # noqa: E402,F401  their kinds; they use the names above
 
 register_periodic(wastebasket.run)
 register_periodic(expiry.run)

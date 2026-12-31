@@ -72,6 +72,15 @@ def _states(vms, query):
                                                   (_("unknown"), runs["?"], WARN, "")], len(vms), _("VMs"))
 
 
+def _agents(vms):
+    """Whether the guests of the running VMs answer; asked of nobody here: as the monitor last found them."""
+    on = [vm for vm in vms if vm.running_id not in ("", "?")]
+    silent = sum(vm.agent_issue == "disconnected" for vm in on)
+    without = sum(bool(vm.agent_issue) and vm.agent_issue != "disconnected" for vm in on)
+    return pie(_("Guest agents"), "chat-dots", [(_("connected"), len(on) - silent - without, GOOD, ""), (_("does not answer"), silent, WARN, ""), (_("none"), without, REST, "")],
+               f"{round(100 * (len(on) - silent - without) / len(on)) if on else 0}%", _("connected"))
+
+
 def _backups(vms):
     from vmbackups.models import BackupPolicy, BackupTarget
     from vmbackups.utils import pending_deletes
@@ -123,7 +132,7 @@ def build(user, names, hosts, host=None, group=None):
     if vms.count() > MANY:  # of so many, what their guest agents tell, and the samples of the last hours
         places = {one.pk: one for one in own}
         used = dict(VMSample.objects.filter(at__gte=timezone.now() - timedelta(hours=3), disk_bytes__isnull=False).order_by().values_list("instance").annotate(Max("disk_bytes")))
-        vms = list(vms.only("pk", "name", "uuid", "compute", "vm_group", "file_systems", "running_id"))
+        vms = list(vms.only("pk", "name", "uuid", "compute", "vm_group", "file_systems", "running_id", "agent_issue"))
         for vm in vms:
             vm.compute, vm.space, vm.kept = places[vm.compute_id], used.get(vm.pk), ""
     else:
@@ -147,9 +156,11 @@ def build(user, names, hosts, host=None, group=None):
         def part(vm):
             return vm.compute.name, reverse("overview", args=[vm.compute_id]) if user.is_superuser else ""
 
-    given, disks, systems = Counter(), Counter(), Counter()
+    given, cores, disks, systems = Counter(), Counter(), Counter(), Counter()
     for vm in vms:
-        given[part(vm)] += known.get(vm.pk, (0, 0))[1] * 1024
+        vcpus, size = known.get(vm.pk, (0, 0))[:2]
+        given[part(vm)] += size * 1024
+        cores[part(vm)] += vcpus
         disks[part(vm) if host or group is not None else (vm.vm_group.partition("/")[0] or _("No group"), "")] += vm.space or 0
         systems[system_of(vm.file_systems.get("os") or _defined(vm.kept)) or _("Not known")] += 1
     ram = sum(one.sample.ram or 0 for one in own if one.sample) if group is None else 0
@@ -161,14 +172,19 @@ def build(user, names, hosts, host=None, group=None):
     if ram > total + kept:
         memory.append((_("free"), ram - total - kept, REST, ""))
     unknown, colours = _("Not known"), {}
+    # in pairs, two beside each other: what they are, what they were given, what they take and how they are looked after
     pies = [
         _states(vms, None if host or group is not None else levels._query(names)),
+        pie(_("Guest systems"), "terminal", [(name, count, REST if name == unknown else "", "") for name, count in systems.items()], len(set(systems) - {unknown}), _("systems")),
         pie(_("Memory given to VMs"), "memory", memory, f"{round(100 * total / ram)}%" if ram else binary_size(total), _("given") if ram else _("in total"), binary_size, colours),
+        pie(_("vCPUs given to VMs"), "cpu", [(name, count, "", url) for (name, url), count in cores.items()], sum(cores.values()), _("vCPUs"), str, colours),
         pie(_("Disk space of the VMs") if host or group is not None and not parted else _("Disk space by VM group"), "device-hdd", [(name, amount, "", url) for (name, url), amount in disks.items()], binary_size(sum(disks.values())), _("in total"), binary_size, colours),
-        pie(_("Guest systems"), "terminal", [(name, count, REST if name == unknown else "", "") for name, count in systems.items()], len(set(systems) - {unknown}), _("systems")) if set(systems) - {unknown} else None,
         _backups(vms) if user.is_superuser else None,
         _redundancy(vms) if user.is_superuser else None]
-    return [one for one in pies if one], _busiest(own, known, group and [vm.pk for vm in vms]) if user.is_superuser and (host or len(names) >= 2) else []
+    pies = [one for one in pies if one]
+    if len(pies) % 2 and (agents := _agents(vms)):  # none stands alone in its row
+        pies.append(agents)
+    return pies, _busiest(own, known, group and [vm.pk for vm in vms]) if user.is_superuser and (host or len(names) >= 2) else []
 
 
 def _defined(xml):

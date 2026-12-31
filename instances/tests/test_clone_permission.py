@@ -123,6 +123,18 @@ class ClonePermissionTestCase(TestCase):
         migrate.assert_not_called()
         self.assertEqual(Operation.objects.get().intent["compute"], self.instance.compute_id)
 
+    def test_the_clones_card_goes_to_another_network(self):
+        admin = get_user_model().objects.create_superuser("net-admin", "n@example.com", "pw")
+        for user, value, places in ((admin, "net:vlan20", {"0": "net:vlan20"}), (admin, "iface:br0", {"0": "iface:br0"}), (admin, "", None), (admin, "net:gone", False),
+                                    (self.owner_change, "net:vlan20", None)):  # only a superuser chooses it
+            Operation.objects.all().delete()
+            with self.subTest(user=user.username, value=value), self.mocked_libvirt() as proxy:
+                proxy.get_networks.return_value, proxy.get_ifaces.return_value = ["default", "vlan20"], ["br0"]
+                self._clone(user, self._valid_post(**{"clone-net-source-0": value, "clone-net-source-3": ""}))
+                op = Operation.objects.first()
+                self.assertEqual(op.intent["clone"].get("places") if op else False, places)
+                self.assertFalse(op and any(key.startswith("clone-net-source") for key in op.intent["clone"]))
+
     def test_viewer_can_clone_a_template(self):
         self.instance.is_template = True
         self.instance.save(update_fields=["is_template"])

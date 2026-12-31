@@ -92,7 +92,7 @@ class VmTagsTests(TestCase):
             self.assertContains(self.client.get(reverse("instances", args=[self.vm.compute_id])), "prod")
         self.assertContains(self.client.get(reverse("accounts:account", args=[self.owner.id])), "prod")
 
-    def test_the_host_s_vm_list_shows_three_and_the_others_behind_an_ellipsis(self):
+    def test_the_host_s_vm_list_shows_two_and_the_others_behind_an_ellipsis(self):
         self.vm.tags.add(*(Tag.objects.create(name=name) for name in ("a1", "b2", "c3", "d4")))
         self.client.force_login(self.admin)
         with patch("computes.views.utils.refresh_instance_database"), patch("computes.views.vm_states", return_value={}), \
@@ -100,8 +100,8 @@ class VmTagsTests(TestCase):
             page = lxml_html.fromstring(self.client.get(reverse("instances", args=[self.vm.compute_id])).content)
         # the VM list's badges: each chooses its tag in the tag filter
         self.assertEqual(page.xpath("//td//button[@data-tag-filter][not(ancestor::*[@hidden])]/@data-tag-filter"),
-                         ["a1", "b2", "c3"])
-        self.assertEqual(page.xpath("//button[@data-show-tags]/@title"), ["d4"])
+                         ["a1", "b2"])
+        self.assertEqual(page.xpath("//button[@data-show-tags]/@title"), ["c3, d4"])
         # the tags "…" shows take the focus from it (table_filter.js), not buttons here
         self.assertEqual(page.xpath("//button[@data-show-tags]/following-sibling::span[1]/@tabindex"), ["-1"])
 
@@ -110,14 +110,14 @@ class VmTagsTests(TestCase):
         html = render_to_string("instance_name_cell.html", {"instance": self.vm})
         self.assertIn("prod", html)
 
-    def test_the_vm_list_shows_three_and_the_others_behind_an_ellipsis(self):
+    def test_the_vm_list_shows_two_and_the_others_behind_an_ellipsis(self):
         self.vm.tags.add(*(Tag.objects.create(name=name) for name in ("a1", "b2", "c3", "d4", "e5")))
         cell = lxml_html.fromstring(render_to_string("instance_name_cell.html", {"instance": self.vm}))
-        self.assertEqual(cell.xpath("//button[not(ancestor::*[@hidden])]/@data-tag-filter"), ["a1", "b2", "c3"])
+        self.assertEqual(cell.xpath("//button[not(ancestor::*[@hidden])]/@data-tag-filter"), ["a1", "b2"])
         # "…" names the others and shows them when pressed (table_filter.js), with the keyboard too
         (more,) = cell.xpath("//button[@data-show-tags]")
-        self.assertEqual((more.get("title"), more.text_content().strip()), ("d4, e5", "… more tags"))
-        self.assertEqual(cell.xpath("//*[@hidden]//button/@data-tag-filter"), ["d4", "e5"])
+        self.assertEqual((more.get("title"), more.text_content().strip()), ("c3, d4, e5", "… more tags"))
+        self.assertEqual(cell.xpath("//*[@hidden]//button/@data-tag-filter"), ["c3", "d4", "e5"])
 
 
 class VmListTagFilterTests(TestCase):

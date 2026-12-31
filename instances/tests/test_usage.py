@@ -43,6 +43,18 @@ class VMUsageTests(Base):
         self.assertEqual((second.cpu, second.memory, second.disk_io, second.network), (50, None, 2, 8))
         self.assertEqual((third.cpu, third.memory, third.disk_io), (None, 0, None))
 
+    def test_requests_waits_and_each_way_by_itself(self):
+        def more(times):
+            return {**stats(0, 600 * 10**6 * times, 300 * 10**6 * times), "block.0.rd.reqs": 3000 * times, "block.0.wr.reqs": 0, "block.0.rd.times": 6 * 10**9 * times,
+                    "block.0.wr.times": 0, "vcpu.0.delay": 3 * 10**9 * times, "vcpu.1.delay": 3 * 10**9 * times}
+        with patch.dict(usage._last, clear=True):
+            usage.note(self.vm, more(0), None, now=0)
+            usage.note(self.vm, more(1), None, now=300)
+        kept = VMSample.objects.latest("pk")
+        self.assertEqual((kept.disk_requests, kept.disk_ms, kept.disk_read, kept.net_in, kept.cpu_wait), (10, 2, 2, 8, 1))
+        found = usage.series(self.vm, 24)
+        self.assertEqual(len(found[-1]), 1 + len(usage.COLUMNS))
+
     def test_the_running_guest_is_asked_for_its_memory_once(self):
         domain = MagicMock()
         xml = "<domain id='1'><devices><memballoon model='{}'>{}</memballoon></devices></domain>"

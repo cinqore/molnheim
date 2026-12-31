@@ -23,9 +23,9 @@ class RoundTests(TestCase):
         self.client.force_login(self.root)
         self.cluster = Cluster.objects.create(customer="C", datacenter="S", name="lab")
         self.a, self.b = (Compute.objects.create(name=name, hostname=name, login="u", type=2, customer="C", datacenter="S", cluster="lab") for name in "ab")
+        server = PatchServer.objects.create(url="https://m.example.com", username="u", password="p", installs=True)
         for n, host in enumerate((self.a, self.b)):
-            PatchState.objects.create(system=n + 1, name=host.name, compute=host, security=2, read_at=timezone.now())
-        PatchServer.objects.create(url="https://m.example.com", username="u", password="p", installs=True)
+            PatchState.objects.create(server=server, system=n + 1, name=host.name, compute=host, security=2, read_at=timezone.now())
         NotifyTarget.objects.create(name="mail", kind="email", config={}, events=["cluster.patched"])
         self.vm = Instance.objects.create(compute=self.a, name="web", uuid="u1")
         self.status, self.active = True, 0

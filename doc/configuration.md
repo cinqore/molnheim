@@ -60,6 +60,7 @@ Preserve the original panel key when switching an existing installation. Keep th
 | `MOLNHEIM_TIMEZONE` | time zone of the panel's dates and times and, in Docker, of the container (its daily backup), e.g. `Europe/Istanbul`; default UTC |
 | `MOLNHEIM_READ_ONLY_HOSTS` | Comma-separated registered host addresses for [read-only access](compute-nodes.md#read-only-hosts). |
 | `MOLNHEIM_LOG_SIZE_MB`, `MOLNHEIM_LOG_FILES` | Rotation size in MiB (1–4096, default 10) and retained application log backups (1–100, default 5). Docker uses the same values for its log size and total file count. Podman uses the size limit. |
+| `MOLNHEIM_UPLOADS` | where VMware exports wait for their import (default `uploads`; a relative path is from the panel's directory) |
 | `MOLNHEIM_LOG_FILE` | log file (default `runtime-logs/molnheim.log`; a relative path is from the panel's directory; rotated at 10 MB × 5) |
 | `MOLNHEIM_SECRET_KEY` | Django secret key (default: the `config/secret_key` file) |
 | `MOLNHEIM_PASSWORD_KEY` | key of the stored passwords, see [Stored passwords](#stored-passwords) (default: made from the secret key); `MOLNHEIM_PASSWORD_KEY_FILE` works too |

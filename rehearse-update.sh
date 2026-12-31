@@ -96,7 +96,7 @@ docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$old" 2>/de
 { grep -vxF -f "$tmp/env.image" "$tmp/env.live" || :; } | grep -v '^MOLNHEIM_TRUSTED_PROXIES=' > "$tmp/env" || :
 [ -s "$tmp/env.image" ] || cp "$tmp/env.live" "$tmp/env"
 docker container inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source "|" .Destination}}{{end}}{{end}}' "$live" |
-    sed -n 's/ | /|/p' | grep -Ev '\|/srv/molnheim/(config|data|runtime-logs|backups)$' > "$tmp/mounts" || :
+    sed -n 's/ | /|/p' | grep -Ev '\|/srv/molnheim/(config|data|runtime-logs|backups|uploads)$' > "$tmp/mounts" || :
 
 step "Starting the new version on the copy, without a network"
 set --

@@ -1,0 +1,7 @@
+<section class="card usage-card" data-metric="{{ metric }}">
+  <header><h2><i class="bi bi-{{ icon }}" aria-hidden="true"></i> {{ title }} <small>{{ about }}</small></h2>
+    <div class="usage-now"><strong data-now>–</strong><span data-range></span></div></header>
+  <div class="usage-key" data-key hidden><span><i></i>{{ one }}</span>{% if two %}<span><i></i>{{ two }}</span>{% endif %}</div>
+  <div class="chart position-relative"><canvas data-usage-metric="{{ metric }}" data-one="{{ one }}" data-two="{{ two }}" role="img" aria-label="{{ title }}"></canvas><p class="usage-none" data-none hidden></p></div>
+  <ul class="usage-devices" data-devices hidden></ul>
+</section>

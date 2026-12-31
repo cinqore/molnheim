@@ -26,6 +26,7 @@ from operations.models import Operation, last_seen, worker_gone
 from operations.said import in_words
 from .alarm_words import told as alarm_words
 from operations.utils import shown_label
+from patches.models import rename_organization
 from vrtManager.connection import wvmConnect
 from . import chosen
 from .dashboard import latest
@@ -214,6 +215,7 @@ def rename_branch(hosts, site, org, name):
         clusters.filter(customer=org).update(customer=name)
         Compute.objects.filter(pk__in=[h.pk for h in members if h.customer == org]).update(customer=name)
         GroupInventory.rename_sites(lambda o, s: (name, s) if (o, s) == (org, site) else (o, s))
+        rename_organization(org, name)
     else:
         if name in sites or Cluster.objects.filter(datacenter=name).exists() or Organization.objects.filter(site=name).exists():
             return False
@@ -313,6 +315,7 @@ def edit_inventory(request, selected, hosts):
             clusters.filter(customer=org).update(customer=name)
             Compute.objects.filter(customer=org).update(customer=name)
             GroupInventory.rename_sites(lambda o, s: (name, s) if o == org else (o, s))
+            rename_organization(org, name)
         path = dict(customer=name)
     elif kind == "site":
         if not site or (org, site) not in pairs:

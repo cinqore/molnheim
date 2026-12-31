@@ -90,9 +90,14 @@ On a cluster's **Storage** page, **New pool** makes a storage pool on all its ho
 
 ## Import a VM from VMware
 
-Export the VM in vSphere as an OVF or OVA template, after it is shut down there. Put the OVA, the OVF with its disks, or a single VMDK in a storage pool of the host: upload an OVA or VMDK to the media pool, download it from an address, or copy the files into the pool's folder. Then choose **New virtual machine**, the host, and **Import a VM from VMware**.
+Export the VM in vSphere as an OVF or OVA template, after it is shut down there. Then open the menu beside **New VM** and choose **Import from VMware**. The steps are those of a new VM, with one before them:
 
-The panel reads the name, processors, memory, disks, network cards and firmware from the export, and you can change them. The host converts the disks to qcow2 with `qemu-img`; the export stays as it is. The disks and network cards start as SATA and e1000e, which guests know without another driver. Once the guest has VirtIO drivers, Health tells how to change to them. Snapshots, encrypted disks and disks packed with gzip are not imported. A disk that names other files of the host is refused.
+1. **Upload**: drop the OVA, the OVF with all its VMDK files, or a single VMDK. The page shows how far it is and how long it still takes. If the upload breaks off, choose the same files again: it goes on where it was.
+2. **Host**, **Name and size**, **Disk and network** and **Options**: the panel reads the name, processors, memory, disks, network cards and firmware from the export, and you can change them.
+
+The rest is a job, which shows its progress: the panel copies the export over SSH, with the key it uses for the host, into the storage pool you chose. The host converts the disks to qcow2 there with `qemu-img`, and the copy is deleted. While the job runs, the pool needs room for the export and for the new disks. If it fails or is cancelled, the upload stays, so that you can try again.
+
+Uploads wait in `/srv/molnheim/uploads`, a volume of its own ([Storage](install.md#storage)). Give it room for your largest export: the panel refuses an upload that would leave less than 1 GiB free. An upload is deleted when its VM is made, or after three days. The disks and network cards start as SATA and e1000e, which guests know without another driver. Once the guest has VirtIO drivers, Health tells how to change to them. Snapshots, encrypted disks and disks packed with gzip are not imported. A disk that names other files of the host is refused.
 
 ## Read-only hosts
 

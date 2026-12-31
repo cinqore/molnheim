@@ -1,0 +1,13 @@
+{# the steps of an import from VMware; those of the last page are added by vm_wizard.js #}
+{% load i18n %}
+<nav aria-label="{% trans "Import from VMware" %}">
+<ol id="creation-steps" class="list-unstyled d-flex gap-2 flex-wrap small">
+<li>{% if step == 1 %}<span class="btn btn-sm btn-primary" aria-current="step">1. {% trans "Upload" %}</span>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'instances:import_vm' %}">1. {% trans "Upload" %}</a>{% endif %}</li>
+<li>{% if step == 2 %}<span class="btn btn-sm btn-primary" aria-current="step">2. {% trans "Host" %}</span>{% elif step == 3 %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'instances:index' %}?new=1&amp;vmware={{ upload.key }}">2. {% trans "Host" %}</a>{% else %}<span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">2. {% trans "Host" %}</span>{% endif %}</li>
+{% if step != 3 %}
+<li><span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">3. {% trans "Name and size" %}</span></li>
+<li><span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">4. {% trans "Disk and network" %}</span></li>
+<li><span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">5. {% trans "Options" %}</span></li>
+<li><span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">6. {% trans "Review" %}</span></li>
+{% endif %}
+</ol></nav>

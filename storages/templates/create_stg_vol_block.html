@@ -17,13 +17,13 @@
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans "Close" %}"></button>
                         </div>
                         <form id="isoUploadForm" action="{% url 'storage' compute.id pool %}" enctype="multipart/form-data" method="post" aria-label="{% trans "Upload iso form" %}"
-                              data-no-file="{% trans 'Please select a file to upload.' %}" data-not-iso="{% trans 'Only .iso, .ova and .vmdk files can be uploaded' %}"
+                              data-no-file="{% trans 'Please select a file to upload.' %}" data-not-iso="{% trans 'Only .iso files can be uploaded' %}"
                               data-empty="{% trans 'The selected file is empty.' %}" data-starting="{% trans 'Starting upload...' %}"
                               data-uploading="{% trans 'Uploading; the job panel shows its progress. Stay on this page until it ends.' %}"
                               data-retrying="{% trans 'Retrying upload...' %}" data-failed="{% trans 'An error occurred during upload.' %}">{% csrf_token %}
                             <div class="modal-body">
-                                <label for="id_file" class="form-label">{% trans "ISO image, or an OVA or VMDK of a VM to import" %}</label>
-                                <input type="file" name="file" id="id_file" class="form-control" accept=".iso,.ova,.vmdk" required aria-describedby="id_file_help">
+                                <label for="id_file" class="form-label">{% trans "ISO image" %}</label>
+                                <input type="file" name="file" id="id_file" class="form-control" accept=".iso" required aria-describedby="id_file_help">
                                 <div class="form-text" id="id_file_help">{% trans "The browser sends it: keep the page open until the upload ends." %}</div>
                                 <div id="upload-status" class="d-none align-items-center gap-2 text-primary mt-3" role="status" aria-live="polite">
                                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>

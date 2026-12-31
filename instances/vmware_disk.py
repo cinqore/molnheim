@@ -7,14 +7,17 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
 import tarfile
 import threading
+import time
 
 MOST_OVF = 2 * 1024 * 1024
 SPARSE = b"KDMV"
+STAGED = ".molnheim-import-"  # the folder of a pool that an export is sent to, and that goes when the VM is made
 KINDS = ("monolithicSparse", "streamOptimized", "monolithicFlat", "vmfs", "twoGbMaxExtentSparse", "twoGbMaxExtentFlat", "vmfsSparse")
 
 
@@ -28,7 +31,7 @@ def beside(source, name):
         raise ValueError("%s names a file in another folder" % os.path.basename(source))
     path = os.path.join(os.path.dirname(source), name)
     if os.path.islink(path) or not os.path.isfile(path):
-        raise ValueError("%s is missing: put it in the same pool" % name)
+        raise ValueError("%s is missing: choose it too" % name)
     return path
 
 
@@ -106,7 +109,7 @@ def reason(text):
     return lines[-1][:300] if lines else "qemu-img failed"
 
 
-def look(data):
+def look(data, size_of=details):
     """The OVF as it is, and the size of each disk; what cannot be converted says why."""
     source, ovf = data["source"], None
     if source.lower().endswith(".ova"):
@@ -132,10 +135,55 @@ def look(data):
     found = []
     for name in disks[:64]:
         try:
-            found.append({"name": name, "size": details(*find(source, name))})
+            found.append({"name": name, "size": size_of(*find(source, name))})
         except (ValueError, OSError, subprocess.SubprocessError) as err:
             found.append({"name": name, "error": str(err)})
     return {"ovf": None if ovf is None else ovf.decode("utf-8", "replace"), "disks": found}
+
+
+def own(folder):
+    """A folder that this made, and nothing else"""
+    if not os.path.basename(folder).startswith(STAGED) or os.path.islink(folder):
+        raise ValueError("%s is no folder of an import" % folder)
+    return folder
+
+
+def ready(data):
+    """Whether the host can convert, and the room there is where the disks go"""
+    if not shutil.which("qemu-img"):
+        raise ValueError("qemu-img is not installed on the host")
+    room = os.statvfs(data["folder"])
+    return {"free": room.f_bavail * room.f_frsize}
+
+
+def receive(data, start):
+    """Writes a file whose bytes follow the request, telling how far it is. start: the first of them, read with the request."""
+    os.umask(0o077)
+    os.makedirs(own(data["folder"]), exist_ok=True)
+    name, size, got = data["name"], data["size"], 0
+    if os.path.basename(name) != name or name in ("", ".", ".."):
+        raise ValueError("the name of the file is not valid")
+    path, last = os.path.join(data["folder"], name), time.monotonic()
+    with open(path, "xb") as target:
+        while True:
+            target.write(start)
+            got += len(start)
+            if got == size or time.monotonic() - last >= 1:
+                last = time.monotonic()
+                say("progress", got)
+            if got >= size:
+                break
+            start = os.read(0, min(1 << 20, size - got))
+            if not start:
+                raise ValueError("the copy was stopped")
+        target.flush()
+        os.fsync(target.fileno())
+    return {}
+
+
+def clean(data):
+    shutil.rmtree(own(data["folder"]), ignore_errors=True)
+    return {}
 
 
 def convert(data):
@@ -183,14 +231,15 @@ def watch(process):
 
 def main():
     line = b""
-    while not line.endswith(b"\n") and len(line) < 65536:
+    while b"\n" not in line and len(line) < 65536:
         chunk = os.read(0, 4096)
         if not chunk:
             return 1
         line += chunk
+    line, _end, rest = line.partition(b"\n")
     data = json.loads(line.decode())
     try:
-        say("reply", {"return": "success", **{"look": look, "convert": convert}[data["do"]](data)})
+        say("reply", {"return": "success", **({"receive": lambda told: receive(told, rest), "convert": convert, "ready": ready, "clean": clean}[data["do"]](data))})
     except FileNotFoundError as err:
         say("reply", {"return": "error", "message": "qemu-img is not installed on the host" if err.filename == "qemu-img" else str(err)})
     except (ValueError, OSError, tarfile.TarError, subprocess.SubprocessError) as err:

@@ -13,11 +13,11 @@ register = template.Library()
 
 @register.filter
 def when(value, precision="m"):
-    """A time as the reader's own (static/js/local_time.js), and in UTC on hover: to the minute, "s" to the second or "t" the time alone."""
+    """A time as the reader's own (static/js/local_time.js), and in UTC on hover: to the minute, "s" to the second, "t" the time alone or "d" always with its day."""
     if not value:
         return ""
     at = value.astimezone(timezone.utc)
-    day, clock = f"{at:%Y-%m-%d}", f"{at:%H:%M}" if precision == "m" else f"{at:%H:%M:%S}"
+    day, clock = f"{at:%Y-%m-%d}", f"{at:%H:%M}" if precision in ("m", "d") else f"{at:%H:%M:%S}"
     if precision == "t":
         return format_html('<time datetime="{}" data-local="t" title="{} {} UTC">{} UTC</time>',
                            at.isoformat(timespec="seconds"), day, clock, clock)
@@ -144,6 +144,8 @@ def section_of(match):
         return "tags"
     if match.view_name.startswith("notify:"):
         return "notify"
+    if match.view_name in ("patches:add", "patches:server"):
+        return "patches"
     if match.view_name.startswith("instances:cloud_template"):
         return "cloud"
     return next((section for _group, pages in ADMINISTRATION for section, _codename, url, _icon, _title in pages if url == match.view_name), "")

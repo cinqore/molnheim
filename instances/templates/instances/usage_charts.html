@@ -1,11 +1,14 @@
-{% load i18n %}{# drawn by static/js/usage_charts.js #}
+{% load i18n %}{# drawn by static/js/usage_charts.js: of one VM, or several beside each other #}
 <div data-usage-notice></div>
 <p class="text-body-secondary" data-usage-empty hidden>{% trans "Nothing is kept for this time yet. The worker reads the running VMs every five minutes." %}</p>
-{% trans "CPU, % of its vCPUs" as cpu %}{% trans "Memory, % used in the guest" as memory %}{% trans "Disk I/O" as disk %}{% trans "Network" as network %}{% trans "Disk response time" as wait %}
-<div class="row g-3">
-  <section class="col-12"><div class="card"><h2 class="card-header h6">{{ cpu }}</h2><div class="chart position-relative m-3"><canvas data-usage-metric="cpu" role="img" aria-label="{{ cpu }}"></canvas></div></div></section>
-  <section class="col-12"><div class="card"><h2 class="card-header h6">{{ memory }}</h2><div class="chart position-relative m-3"><canvas data-usage-metric="memory" role="img" aria-label="{{ memory }}"></canvas></div></div></section>
-  <section class="col-12"><div class="card"><h2 class="card-header h6">{{ disk }}</h2><div class="chart position-relative m-3"><canvas data-usage-metric="disk" role="img" aria-label="{{ disk }}"></canvas></div></div></section>
-  <section class="col-12"><div class="card"><h2 class="card-header h6">{{ wait }} <span class="small fw-normal text-body-secondary">{% trans "how long the storage takes for a request" %}</span></h2><div class="chart position-relative m-3"><canvas data-usage-metric="wait" role="img" aria-label="{{ wait }}"></canvas></div></div></section>
-  <section class="col-12"><div class="card"><h2 class="card-header h6">{{ network }}</h2><div class="chart position-relative m-3"><canvas data-usage-metric="network" role="img" aria-label="{{ network }}"></canvas></div></div></section>
+{% trans "CPU" as cpu %}{% trans "Memory" as memory %}{% trans "Disk throughput" as disk %}{% trans "Disk requests" as requests %}{% trans "Disk response time" as wait %}{% trans "Network" as network %}{% trans "Waiting for a CPU" as delay %}{% trans "Disk space" as space %}
+<div class="usage-grid" data-mean="{% trans "Mean" %}" data-peak="{% trans "Peak" %}" data-none="{% trans "No readings of this yet" %}">
+  {% trans "of its vCPUs" as about %}{% trans "Used" as one %}{% include "instances/usage_card.html" with metric="cpu" title=cpu icon="cpu" %}
+  {% trans "of its RAM" as about %}{% trans "Used in the guest" as one %}{% trans "Held on the host" as two %}{% include "instances/usage_card.html" with metric="memory" title=memory icon="memory" %}
+  {% trans "read and written" as about %}{% trans "Read" as one %}{% trans "Written" as two %}{% include "instances/usage_card.html" with metric="disk" title=disk icon="device-hdd" %}
+  {% trans "in and out" as about %}{% trans "In" as one %}{% trans "Out" as two %}{% include "instances/usage_card.html" with metric="network" title=network icon="hdd-network" %}
+  {% trans "a second" as about %}{% trans "Requests" as one %}{% include "instances/usage_card.html" with metric="requests" title=requests icon="arrow-left-right" two="" %}
+  {% trans "how long the storage takes for a request" as about %}{% trans "Response time" as one %}{% include "instances/usage_card.html" with metric="wait" title=wait icon="stopwatch" two="" %}
+  {% trans "ready to run, but the host had no processor free" as about %}{% trans "Waited" as one %}{% include "instances/usage_card.html" with metric="delay" title=delay icon="hourglass-split" two="" %}
+  {% trans "taken on the storage" as about %}{% trans "Taken" as one %}{% include "instances/usage_card.html" with metric="space" title=space icon="hdd-stack" two="" %}
 </div>

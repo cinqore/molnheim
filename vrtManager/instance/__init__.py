@@ -16,6 +16,7 @@ from libvirt import (
     VIR_DOMAIN_AFFECT_CONFIG,
     VIR_DOMAIN_AFFECT_LIVE,
     VIR_DOMAIN_STATS_BLOCK,
+    VIR_DOMAIN_STATS_VCPU,
     VIR_DOMAIN_STATS_CPU_TOTAL,
     VIR_DOMAIN_STATS_INTERFACE,
     VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_ARP,
@@ -70,7 +71,7 @@ HOST_DEVICES = "devices/hostdev | devices/interface[@type='hostdev'] | devices/i
 SNAPSHOT_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}")
 # the longest window wvmInstance.usage() averages over
 USAGE_MAX_WINDOW = 30
-USAGE_STATS = VIR_DOMAIN_STATS_CPU_TOTAL | VIR_DOMAIN_STATS_BLOCK | VIR_DOMAIN_STATS_INTERFACE
+USAGE_STATS = VIR_DOMAIN_STATS_CPU_TOTAL | VIR_DOMAIN_STATS_VCPU | VIR_DOMAIN_STATS_BLOCK | VIR_DOMAIN_STATS_INTERFACE
 # seconds the guest agent has to set a password or add a key
 AGENT_TIMEOUT = 10
 FSTRIM_TIMEOUT = 1800  # a guest trims each file system's free space: minutes on a large one
@@ -858,7 +859,9 @@ class wvmInstance(PowerMixin, StorageMixin, NetworkMixin, SnapshotsMixin, Clonin
         a usable one, over one second. A sample is usable for the same run of
         the VM (domain ID) on a host with the same CPUs and devices, at most
         USAGE_MAX_WINDOW seconds old. A value the host does not report (-1) or
-        whose counter went back is None.
+        whose counter went back is None. Of a running VM also: cpu_own (percent of
+        its vCPUs), cpu_wait (percent of the time they waited for a processor),
+        requests (of the disks, a second) and took (ms for one).
         """
         tree = ElementTree.fromstring(self._XMLDesc(0))
         disks = []
@@ -888,7 +891,7 @@ class wvmInstance(PowerMixin, StorageMixin, NetworkMixin, SnapshotsMixin, Clonin
                 "nics": [{"mac": mac, "rx": 0, "tx": 0} for mac, target in nics],
             }
 
-        key = [self.instance.ID(), self.host_info[2], disks, nics]
+        key = [self.instance.ID(), self.host_info[2], disks, nics, "more"]
         unread = [-1, -1]
 
         def read():
@@ -900,7 +903,12 @@ class wvmInstance(PowerMixin, StorageMixin, NetworkMixin, SnapshotsMixin, Clonin
                 return {stats.get(f"{kind}.{i}.name"): [stats.get(f"{kind}.{i}.{name}", -1) for name in names]
                         for i in range(stats.get(f"{kind}.count", 0))}
 
+            def total(rows):
+                return -1 if not rows or any(-1 in row for row in rows) else sum(map(sum, rows))
+
             blocks = counters("block", ("rd.bytes", "wr.bytes"))
+            asked, took = counters("block", ("rd.reqs", "wr.reqs")), counters("block", ("rd.times", "wr.times"))
+            delays = [value for name, value in stats.items() if name.startswith("vcpu.") and name.endswith(".delay")]
             links = counters("net", ("rx.bytes", "tx.bytes"))
             return [
                 # a driver without these stats (libvirt's test driver) still has info()
@@ -908,14 +916,23 @@ class wvmInstance(PowerMixin, StorageMixin, NetworkMixin, SnapshotsMixin, Clonin
                 [blocks.get(dev, unread) for dev in disks],
                 [links.get(target, unread) if target else unread for _, target in nics],
                 time.monotonic(),
+                [total([asked.get(dev, unread) for dev in disks]), total([took.get(dev, unread) for dev in disks]),
+                 sum(delays) if delays else -1, stats.get("vcpu.current", 0)],
             ]
 
         def rates(before, after):
             seconds = after[3] - before[3]
             if before[0] > after[0] or not 0 < seconds <= USAGE_MAX_WINDOW:
                 return None
+            (asked, took, delay, vcpus), old = after[4], before[4]
+            requests = _rate(old[0], asked, seconds)
+            cpu = (after[0] - before[0]) / (seconds * 10**7)
             return {
-                "cpu": 100 * (after[0] - before[0]) / (seconds * key[1] * 10**9),
+                "cpu": cpu / key[1],
+                "cpu_own": min(100, cpu / vcpus) if vcpus else None,
+                "cpu_wait": min(100, (delay - old[2]) / (seconds * vcpus * 10**7)) if vcpus and 0 <= old[2] <= delay else None,
+                "requests": requests,
+                "took": (took - old[1]) / (asked - old[0]) / 10**6 if requests and 0 <= old[1] <= took else None,
                 "disks": [
                     {"dev": dev, "rd": _rate(old[0], new[0], seconds), "wr": _rate(old[1], new[1], seconds)}
                     for dev, old, new in zip(disks, before[1], after[1])

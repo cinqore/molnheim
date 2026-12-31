@@ -1,59 +1,42 @@
 {% extends "base.html" %}
-{% load i18n static operations common_tags django_bootstrap5 %}
+{% load i18n static common_tags bootstrap_icons %}
 {% block title %}{% trans "Import from VMware" %}{% endblock %}
 {% block page_heading %}{% trans "Import from VMware" %}{% endblock %}
 {% block body_attrs %} data-steps{% endblock %}
 {% block content %}
-<div class="host-form">
-{% if hosts is not None %}
-<p class="text-body-secondary">{% trans "Choose the host the VM runs on." %} {% trans "The export must be in one of its storage pools." %}</p>
-{% if hosts %}<form method="get" data-filter-form>{% if request.in_panel %}<input type="hidden" name="panel" value="1">{% endif %}
-    <label class="form-label" for="import-host">{% trans "Host" %}</label>
-    <select class="form-select" name="host" id="import-host"><option value="">{% trans "Choose…" %}</option>{% for host in hosts %}<option value="{{ host.pk }}">{{ host.name }}</option>{% endfor %}</select>
-    <noscript><button class="btn btn-sm btn-primary mt-2">{% trans "Next" %}</button></noscript></form>
-{% else %}<p>{% trans "No host answers that takes new VMs." %}</p>{% endif %}
-{% else %}
-<p class="text-body-secondary">{% blocktrans with host=compute.name %}The VM is made on {{ host }} from an export: an OVA, an OVF with its disks, or a VMDK. The export stays as it is.{% endblocktrans %}</p>
-{% if exports %}
-<form method="get" class="mb-4" data-filter-form>
-    {% if request.in_panel %}<input type="hidden" name="panel" value="1">{% endif %}
-    <label class="form-label" for="export-file">{% trans "Export" %}</label>
-    <select class="form-select" name="source" id="export-file"><option value="">{% trans "Choose…" %}</option>{% for name in exports %}<option{% if name == source %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-    <noscript><button class="btn btn-sm btn-primary mt-2">{% trans "Read it" %}</button></noscript>
-</form>
-{% elif exports is not None %}
-<section class="empty-state"><p class="mb-1 fw-semibold">{% trans "No export in the host's storage pools" %}</p>
-<p class="text-body-secondary mb-3">{% trans "Export the VM in vSphere as an OVF or OVA template. Then upload the OVA to the media pool, download it there from an address, or copy the files into a pool's folder." %}</p>
-<a class="btn btn-sm btn-outline-primary" href="{% url 'storages' compute.pk %}"{% if request.in_panel %} target="_top"{% endif %}>{% trans "Storage pools" %}</a></section>
-{% endif %}
-{% if form %}
-<form method="post">{% csrf_token %}{% submission_key %}
-    <input type="hidden" name="source" value="{{ source }}">
-    {% bootstrap_form_errors form type="non_fields" %}
-    <h2 class="h6 border-top pt-3">{% blocktrans count counter=found.disks|length with size=total|binary_size %}{{ counter }} disk, {{ size }}{% plural %}{{ counter }} disks, {{ size }} together{% endblocktrans %}</h2>
-    <ul class="small text-body-secondary ps-3">{% for disk in found.disks %}<li class="text-break">{{ disk.name }} · {{ disk.size|binary_size }}</li>{% endfor %}</ul>
-    {% if lacks %}<div class="alert alert-warning">{% blocktrans with name=lacks %}The VM had {{ name }}, which this host does not offer: it may not start.{% endblocktrans %}</div>{% endif %}
-    <div class="row">
-        <div class="col-sm-6">{% bootstrap_field form.name %}</div>
-        <div class="col-sm-6">{% bootstrap_field form.guest_profile %}</div>
-        <div class="col-sm-4">{% bootstrap_field form.vcpu %}</div>
-        <div class="col-sm-4"><div class="mb-3"><label class="form-label" for="id_memory">{% trans "Memory" %}</label>{% memory_field "memory" form.memory.value "id_memory" %}{% for error in form.memory.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}</div></div>
-        <div class="col-sm-4">{% bootstrap_field form.firmware %}</div>
-        <div class="col-sm-6">{% bootstrap_field form.storage %}</div>
-        <div class="col-sm-6">{% bootstrap_field form.drivers %}</div>
-        {% for field in form.card_fields %}<div class="col-sm-6">{% bootstrap_field field %}</div>{% endfor %}
+{% include "instances/import_steps.html" with step=1 %}
+<form method="post" id="vmware-upload" action="{% url 'instances:vmware_begin' %}" data-next="{{ next }}" data-nobody="{{ nobody }}"
+      data-wrong="{% trans "Choose an OVA, an OVF with its disks, or a single VMDK" %}" data-more="{% trans "Add the disks (VMDK) that belong to the OVF too" %}"
+      data-lost="{% trans "The connection broke off. What has come is kept: go on when it is back." %}" data-again="{% trans "Go on" %}"
+      data-left="{% trans "%(time)s left" %}" data-of="{% trans "%(done)s of %(total)s" %}" data-done="{% trans "Uploaded. Next: the host." %}">{% csrf_token %}
+    <p class="text-body-secondary">{% trans "Shut the VM down in vSphere and export it as an OVF or OVA template. Then choose the files here: the panel keeps them, and copies them to the host you choose next." %}</p>
+    <label class="drop-files" for="vmware-files">
+        {% bs_icon 'upload' %}
+        <span class="fw-semibold">{% trans "Drop the export here, or choose its files" %}</span>
+        <span class="small text-body-secondary">{% trans "One OVA, an OVF with all its VMDK files, or a single VMDK" %}</span>
+        <input type="file" id="vmware-files" multiple accept=".ova,.ovf,.vmdk">
+    </label>
+    <div class="alert alert-danger mt-3" role="alert" data-error hidden></div>
+    <div class="upload-state mt-3" data-state hidden>
+        <div class="d-flex align-items-baseline gap-2"><strong class="upload-percent" data-percent>0%</strong><span class="small text-body-secondary" data-told role="status"></span></div>
+        <div class="progress" role="progressbar" aria-label="{% trans "Upload" %}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-bar><div class="progress-bar"></div></div>
+        <ul class="list-unstyled small mb-0 mt-3" data-files></ul>
+        <p class="small text-body-secondary mt-3 mb-0">{% trans "Keep this open until it ends. If it breaks off, choose the same files again: it goes on where it was." %}</p>
     </div>
-    {% setup_choice compute groups=True %}
-    {% include "room_left.html" with memory="id_memory" %}
-    <p class="small text-body-secondary">{% trans "The new VM is shut off. Look at its settings, start it, and remove VMware Tools in the guest. Shut the VM down in VMware first: two with the same address disturb each other." %}</p>
-    <div class="host-form-foot">
-        <a class="btn btn-outline-secondary" href="{% url 'instances:index' %}?new=1">{% trans "Cancel" %}</a>
-        <button type="submit" class="btn btn-primary" name="import" value="1">{% trans "Import" %}</button>
-    </div>
+    <div class="steps-foot d-flex flex-wrap gap-2 mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a>
+    <button class="btn btn-primary ms-auto" type="submit" disabled>{% trans "Upload" %}</button></div>
 </form>
+{% if waiting %}
+<section class="mt-4" aria-labelledby="uploaded"><h2 class="h6" id="uploaded">{% trans "Uploaded already" %}</h2>
+<ul class="list-group">{% for row in waiting %}
+    <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+        <span class="text-break"><span class="fw-semibold">{{ row.name }}</span> <span class="small text-body-secondary">{% if row.ready %}{{ row.size|binary_size }}{% else %}{% blocktrans with got=row.got|binary_size size=row.size|binary_size %}{{ got }} of {{ size }}: choose the files again to go on{% endblocktrans %}{% endif %} · {% blocktrans with day=row.until|date:"Y-m-d H:i" %}kept until {{ day }}{% endblocktrans %}</span></span>
+        <span class="d-flex gap-2 ms-auto">
+        <form method="post" action="{% url 'instances:vmware_remove' row.upload.key %}" data-unguarded>{% csrf_token %}{% if request.in_panel %}<input type="hidden" name="panel" value="1">{% endif %}<button class="btn btn-sm btn-outline-secondary">{% trans "Delete" %}</button></form>
+        {% if row.ready %}<a class="btn btn-sm btn-primary" href="{{ next }}" data-upload="{{ row.upload.key }}">{% trans "Next" %}</a>{% endif %}
+        </span>
+    </li>{% endfor %}
+</ul></section>
 {% endif %}
-{% endif %}
-</div>
 {% endblock %}
-{% block style %}<link href="{% static 'css/tom-select.bootstrap5.min.css' %}" rel="stylesheet">{% endblock %}
-{% block script %}<script src="{% static 'js/tom-select.complete.min.js' %}"></script><script src="{% static 'js/searchable_select.js' %}"></script><script src="{% static 'js/setup_choice.js' %}"></script><script src="{% static 'js/filter_form.js' %}"></script><script src="{% static 'js/room_left.js' %}"></script><script src="{% static 'js/memory_unit.js' %}"></script>{% endblock %}
+{% block script %}<script src="{% static 'js/vmware_upload.js' %}"></script>{% endblock %}

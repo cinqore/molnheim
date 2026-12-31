@@ -21,12 +21,13 @@ config=$(setting MOLNHEIM_CONFIG_DIR ./config)
 logs=$(setting MOLNHEIM_LOGS_DIR ./logs)
 data=$(setting MOLNHEIM_DATA_DIR ./data)
 backup=$(setting MOLNHEIM_BACKUP_DIR ./backups)
+uploads=$(setting MOLNHEIM_UPLOAD_DIR ./uploads)
 keep=$(setting MOLNHEIM_BACKUP_KEEP 7)
 port=$(setting MOLNHEIM_HTTPS_PORT 8443)
 case "$port:$keep" in *[!0-9:]*) fail "Invalid port or retention" ;; esac
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] && [ "$keep" -ge 1 ] || fail "Invalid port or retention"
 case "$image" in molnheim:*) ;; *) fail "Use a local molnheim:TAG" ;; esac
-case "$data$backup$config$logs" in *[:\$]*|*\'*) fail "Use plain directory paths" ;; esac
+case "$data$backup$config$logs$uploads" in *[:\$]*|*\'*) fail "Use plain directory paths" ;; esac
 # Rootless Podman maps the panel uid outside the invoking account.
 as_owner() {
     if [ "$engine" = podman ] && [ "$(id -u)" != 0 ]; then
@@ -44,6 +45,7 @@ data=$(directory "$data")
 config=$(directory "$config")
 logs=$(directory "$logs")
 backup=$(directory "$backup")
+uploads=$(directory "$uploads")
 check_dirs() {
     while [ "$#" -gt 0 ]; do
         dir=$1
@@ -56,7 +58,7 @@ check_dirs() {
         done
     done
 }
-check_dirs "$data" "$config" "$logs" "$backup"
+check_dirs "$data" "$config" "$logs" "$backup" "$uploads"
 archive=$(cat images/current)
 case "$archive" in */*|'') fail "Invalid archive" ;; esac
 [ -s "images/$archive" ] || fail "Missing image archive"
@@ -121,7 +123,7 @@ except (OSError, sqlite3.Error) as error:
 }
 before=
 compose() {
-    MOLNHEIM_ENV_FILE="$envfile" MOLNHEIM_CONFIG_DIR="$config" MOLNHEIM_LOGS_DIR="$logs" MOLNHEIM_BACKUP_DIR="$backup" \
+    MOLNHEIM_ENV_FILE="$envfile" MOLNHEIM_CONFIG_DIR="$config" MOLNHEIM_LOGS_DIR="$logs" MOLNHEIM_BACKUP_DIR="$backup" MOLNHEIM_UPLOAD_DIR="$uploads" \
     MOLNHEIM_IMAGE="$image" MOLNHEIM_DATA_DIR="$data" MOLNHEIM_HTTPS_PORT="$port" \
         docker compose --env-file "$envfile" -f docker-compose.yml "$@"
 }
@@ -176,7 +178,7 @@ launch() {
         podman run "$@" --cap-drop=ALL --security-opt=no-new-privileges --pull=never -d --name molnheim --restart=unless-stopped --stop-timeout 95 \
             --log-driver=k8s-file --log-opt "max-size=$(setting MOLNHEIM_LOG_SIZE_MB 10)m" --env-file "$envfile" \
             -p "$port:443" -v "$data:/srv/molnheim/data:Z" -v "$config:/srv/molnheim/config:Z" \
-            -v "$logs:/srv/molnheim/runtime-logs:Z" -v "$backup/panel:/srv/molnheim/backups:Z" "$image" || return 1
+            -v "$logs:/srv/molnheim/runtime-logs:Z" -v "$backup/panel:/srv/molnheim/backups:Z" -v "$uploads:/srv/molnheim/uploads:Z" "$image" || return 1
     fi
     i=0
     until "$engine" exec molnheim healthcheck >/dev/null 2>&1; do

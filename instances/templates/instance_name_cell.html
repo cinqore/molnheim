@@ -4,23 +4,15 @@
 <button type="button" hidden class="btn btn-sm vm-star px-1" data-favorite="{{ instance.uuid }}" aria-pressed="false" aria-label="{% trans 'Favorites' %} · {{ instance.name }}"><i class="bi bi-star" aria-hidden="true"></i></button>
 <a class="fw-semibold text-break" href="{% url 'instances:instance' instance.id %}">{{ instance.name }}</a>
 {% vm_notices instance may request.user.is_superuser as notices %}{% if notices %}<a class="vm-notice" data-noticed href="{% url 'instances:instance' instance.id %}#vm-notifications" title="{{ notices|join:" · " }}"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> <span class="visually-hidden">{% blocktrans count counter=notices|length %}{{ counter }} notification{% plural %}{{ counter }} notifications{% endblocktrans %}</span></a>{% endif %}
-{% if with_host and not one_host %}<div class="vm-place">{% if request.user.is_superuser %}<a href="{% url 'overview' instance.compute.id %}">{{ instance.compute.name }}</a>{% else %}{{ instance.compute.name }}{% endif %}</div>{% endif %}
 <div class="vm-working" data-working="{{ instance.uuid }}"{% if not instance.activity %} hidden{% endif %}><span>{{ instance.activity.label }}{% if instance.activity.percent is not None and instance.activity %} · {{ instance.activity.percent|percent }}{% endif %}</span><progress max="100"{% if instance.activity.percent is not None and instance.activity %} value="{{ instance.activity.percent|stringformat:'d' }}"{% endif %} aria-label="{% trans 'Job progress' %}"></progress></div>
 {# its use, which has columns of its own on a wider screen (usage_cells.html) #}
 {% with now=instance.usage_now %}{% if now and "details" in may and instance.info %}<div class="d-sm-none small text-body-secondary vm-use">
   <span data-usage="cpu" data-vm="{{ instance.pk|stringformat:'d' }}">{% trans "CPU" %} <span data-text>{{ now.cpu_text|default:"—" }}</span></span>
   <span data-usage="memory" data-vm="{{ instance.pk|stringformat:'d' }}"><span data-text>{{ now.memory_text|default:"—" }}</span> / {% kib_size instance.info.2 %}</span></div>{% endif %}{% endwith %}
-{% if instance.info and instance.title %}<div class="small text-body-secondary text-break">{{ instance.title }}</div>{% endif %}
-{% with tags=instance.tags.all %}{% if tags %}<div class="mt-1">{% include 'common/tag_badges.html' with tags=tags|slice:":3" more=tags|slice:"3:" filter=True removable=True %}</div>{% endif %}{% endwith %}
-{% if owners %}
-    {% with users=instance.userinstance_set.all %}
-    {% if users %}
-    <div class="mt-1">
-        <span class="badge text-bg-light border">{% bs_icon 'person' %} {{ users.0.user }}</span>
-        {% if users|length > 1 %}
-            <span class="badge text-bg-light border" title="{% for owner in users|slice:"1:" %}{{ owner.user }}{% if not forloop.last %}, {% endif %}{% endfor %}">+{{ users|length|add:"-1" }}<span class="visually-hidden"> {% trans "more owners" %}: {% for owner in users|slice:"1:" %}{{ owner.user }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>
-        {% endif %}
-    </div>
-    {% endif %}
-    {% endwith %}
-{% endif %}
+{# one line for the rest, whatever the VM has of it, so that all rows are as high: what does not fit is cut, and whole on hover #}
+{% with tags=instance.tags.all users=instance.userinstance_set.all %}{% if with_host and not one_host or instance.info and instance.title or tags or owners and users %}<div class="vm-sub">
+  {% if with_host and not one_host %}<span class="vm-place">{% if request.user.is_superuser %}<a href="{% url 'overview' instance.compute.id %}">{{ instance.compute.name }}</a>{% else %}{{ instance.compute.name }}{% endif %}</span>{% endif %}
+  {% if owners and users %}<span class="vm-owner" title="{% trans "Owners" %}: {% for owner in users %}{{ owner.user }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% bs_icon 'person' %} {{ users.0.user }}{% if users|length > 1 %} +{{ users|length|add:"-1" }}<span class="visually-hidden"> {% trans "more owners" %}: {% for owner in users|slice:"1:" %}{{ owner.user }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</span>{% endif %}
+  {% if tags %}<span class="vm-tags">{% include 'common/tag_badges.html' with tags=tags|slice:":2" more=tags|slice:"2:" filter=True removable=True %}</span>{% endif %}
+  {% if instance.info and instance.title %}<span class="vm-title" title="{{ instance.title }}">{{ instance.title }}</span>{% endif %}
+</div>{% endif %}{% endwith %}

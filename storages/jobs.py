@@ -132,8 +132,8 @@ class UploadVolume(Kind):
         name = params["name"]
         if not name or name in (".", "..") or "\x00" in name:
             raise ValueError(gettext("Invalid file name"))
-        if not re.fullmatch(r".+\.(iso|ova|vmdk)", name, re.I | re.S):
-            raise ValueError(gettext("Only .iso, .ova and .vmdk files can be uploaded"))
+        if not re.fullmatch(r".+\.iso", name, re.I | re.S):
+            raise ValueError(gettext("Only .iso files can be uploaded"))
         if params["size"] <= 0:
             raise ValueError(gettext("Invalid file size"))
         if params["chunks"] < 1:

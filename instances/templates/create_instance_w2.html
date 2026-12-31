@@ -23,7 +23,7 @@
 {% block content %}
     <div>
         {% include "create_steps.html" with step=3 %}
-        {% if vm_form %}<p class="small text-body-secondary mb-3">{{ arch }} · {{ machine }}. <a href="{% url 'instances:create_instance_select_type' compute_id %}?machine=1{% if request.in_panel %}&amp;panel=1{% endif %}{% if request.GET.group %}&amp;group={{ request.GET.group|urlencode }}&amp;cluster_id={{ request.GET.cluster_id|urlencode }}{% endif %}">{% trans "Another machine type, a template or XML" %}</a>{% if not request.GET.group %} · <a href="{% url 'instances:import_vm' compute_id %}{% if request.in_panel %}?panel=1{% endif %}">{% trans "Import from VMware" %}</a>{% endif %}</p>{% endif %}
+        {% if vm_form %}<p class="small text-body-secondary mb-3">{{ arch }} · {{ machine }}. <a href="{% url 'instances:create_instance_select_type' compute_id %}?machine=1{% if request.in_panel %}&amp;panel=1{% endif %}{% if request.GET.group %}&amp;group={{ request.GET.group|urlencode }}&amp;cluster_id={{ request.GET.cluster_id|urlencode }}{% endif %}">{% trans "Another machine type, a template or XML" %}</a>{% if not request.GET.group %} · <a href="{% url 'instances:import_vm' %}?host={{ compute_id }}{% if request.in_panel %}&amp;panel=1{% endif %}">{% trans "Import from VMware" %}</a>{% endif %}</p>{% endif %}
 
         {% if vm_form %}
         <form method="post" id="create-vm-form" aria-label="{% trans "Create virtual machine" %}"

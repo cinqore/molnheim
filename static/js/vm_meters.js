@@ -74,7 +74,7 @@
         if (status.textContent !== message) status.textContent = message;
     }
     const monitor = pollWhileVisible(interval, () => $.ajax({
-        url: pane.dataset.url, dataType: 'json', data: sample ? {sample} : {}, timeout: 10000
+        url: pane.dataset.live, dataType: 'json', data: sample ? {sample} : {}, timeout: 10000
     }).fail(() => {
         sample = null;
         draw({}, meters.dataset.failed);

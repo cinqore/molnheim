@@ -80,16 +80,17 @@ def told(row, count=None):
 
 def _models():
     from computes.models import ApartRule, RestartRule
+    from patches.models import PatchServer
     from vmbackups.models import BackupPolicy
 
     from .models import SnapshotPolicy
 
-    return BackupPolicy, SnapshotPolicy, ApartRule, RestartRule
+    return BackupPolicy, SnapshotPolicy, ApartRule, RestartRule, PatchServer
 
 
 def users_of(cluster, path):
     """The names of those that are for the VM group, or one inside it: it is not removed under them."""
-    return sorted({row.name for model in _models() for row in model.objects.exclude(vm_groups=[]) if any(pk == cluster.pk and in_vm_group(one, path) for pk, one in row.vm_groups)})
+    return sorted({str(getattr(row, "name", "") or row) for model in _models() for row in model.objects.exclude(vm_groups=[]) if any(pk == cluster.pk and in_vm_group(one, path) for pk, one in row.vm_groups)})
 
 
 def rename(cluster, old, new):

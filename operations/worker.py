@@ -467,6 +467,7 @@ def periodic():
             "instances.restart_copy.run": "Save what VMs need to start on another host",
             "instances.services.run": "Check services in the VMs",
             "instances.usage_report.run": "Count what the VMs have, for the usage report",
+            "instances.vmware_upload.tidy": "Delete old uploads of VMware exports",
             "instances.snooze.run": "Show hidden findings again",
             "molnheim.sealed.reseal": "Encrypt stored passwords",
             "instances.jobs.watch_faults": "Check VM faults",

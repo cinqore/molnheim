@@ -5,11 +5,13 @@ import uuid
 from datetime import datetime, timedelta
 
 from django.db import close_old_connections, transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from django.utils.translation import gettext_noop
 
 from computes.models import Compute
-from instances.models import Instance
+from instances.addresses import defined_os
+from instances.models import Instance, SavedConfig
 from operations.alerts import alert
 from operations.utils import say
 
@@ -22,7 +24,7 @@ RETRY = timedelta(minutes=30)  # after a reading that failed
 KINDS = {"security advisory": "security", "bug fix advisory": "bugfix", "product enhancement advisory": "enhancement"}
 KEPT = 1000  # patches of a system
 CVES = 500  # advisories a reading asks the CVEs of; the next one goes on
-_running = None
+_running = {}  # the thread that reads a server, by its key
 
 
 def test(server):
@@ -45,15 +47,33 @@ def _time(text):
         return None
 
 
-class Inventory:
-    """Which VM or host a system is: a VM by its UUID, else one that alone has the system's name, whole or its first label."""
+NOT_LINUX = ("microsoft", "windows", "win", "freebsd", "openbsd", "netbsd", "macos", "mac", "darwin", "solaris", "illumos")
 
-    def __init__(self):
+
+def linux(vms):
+    """Those that may be Linux, all that the server can look after: without the ones whose guest agent or definition says another system, or whose
+    definition has what only Windows is given."""
+    newest = SavedConfig.objects.filter(instance=OuterRef("pk")).order_by("-pk").values("xml")[:1]
+    for vm in vms.annotate(kept=Subquery(newest)):
+        name = vm.file_systems.get("os") or (defined_os(vm.kept)[0] if vm.kept else "")
+        if not name.strip().lower().startswith(NOT_LINUX) and (name or "<hyperv" not in (vm.kept or "")):
+            yield vm
+
+
+class Inventory:
+    """Which VM or host a system is, of those the server is for: a VM by its UUID, else one that alone has the system's name, whole or its first label."""
+
+    def __init__(self, server):
+        places = server.places()
         self.vms, self.names, self.hosts = {}, {}, {}
-        for vm in Instance.objects.filter(is_template=False).only("pk", "uuid", "name", "compute"):
+        for vm in linux(Instance.objects.filter(is_template=False).select_related("compute").prefetch_related("compute__tags")):
+            if not places.covers(vm):
+                continue
             self.vms[_uuid(vm.uuid)] = vm
             self.names.setdefault(vm.name.lower(), []).append(vm)
-        for host in Compute.objects.all():
+        for host in Compute.objects.prefetch_related("tags"):
+            if not places.covers(host):
+                continue
             for name in {host.name.lower(), host.hostname.lower()}:
                 self.hosts.setdefault(name, []).append(host)
 
@@ -101,14 +121,24 @@ def _tell(old, state):
         alert(say(gettext_noop("%(name)s: no security patch missing"), name=subject.name), say("%(message)s", message=state.name), resolved=True, **of)
 
 
-def _keep(row, vm, host, values):
-    old = PatchState.objects.filter(system=row["id"]).first()
+NOT_HERE = {"security": 0, "other": 0, "packages": 0, "patches": [], "reboot": False, "read_at": None}
+
+
+def _elsewhere(server, vm, host, row):
+    """Whether another server has the VM or host, and heard of it later than this one."""
+    other = PatchState.objects.filter(**({"instance": vm} if vm else {"compute": host}), server__enabled=True).exclude(server=server).first()
+    heard = _time(row.get("last_checkin"))
+    return bool(other and other.checked_in and (heard is None or (heard if timezone.is_aware(heard) else timezone.make_aware(heard)) < other.checked_in))
+
+
+def _keep(server, row, vm, host, values):
+    old = PatchState.objects.filter(server=server, system=row["id"]).first()
     with transaction.atomic():
         # the VM or host may have been another system there, before it was registered again
         for field, one in (("instance", vm), ("compute", host)):
             if one:
-                PatchState.objects.filter(**{field: one}).exclude(system=row["id"]).update(**{field: None})
-        state, _created = PatchState.objects.update_or_create(system=row["id"], defaults={
+                PatchState.objects.filter(**{field: one}).exclude(server=server, system=row["id"]).update(**{field: None, **NOT_HERE})
+        state, _created = PatchState.objects.update_or_create(server=server, system=row["id"], defaults={
             "name": str(row["name"])[:255], "checked_in": _time(row.get("last_checkin")), "instance": vm, "compute": host, **values})
     if "patches" in values:
         _tell(old, state)
@@ -123,22 +153,22 @@ def read(server):
         with Client(server) as client:
             systems = client.get("system/listSystems")
             waiting = {row["id"] for row in client.get("system/listSuggestedReboot")}
-            inventory, taken = Inventory(), set()
+            inventory, taken = Inventory(server), set()
             # of a machine registered twice, the entry that still reports
             for row in sorted(systems, key=lambda row: str(row.get("last_checkin") or ""), reverse=True):
                 try:
                     vm, host = inventory.find(str(row["name"]), _uuid(client.get("system/getUuid", sid=row["id"])))
                     one = vm or host
-                    if one is None or (type(one), one.pk) in taken:
-                        _keep(row, None, None, {"security": 0, "other": 0, "packages": 0, "patches": [], "reboot": False, "read_at": None})
+                    if one is None or (type(one), one.pk) in taken or _elsewhere(server, vm, host, row):
+                        _keep(server, row, None, None, NOT_HERE)
                         continue
                     taken.add((type(one), one.pk))
-                    _keep(row, vm, host, {**missing(client, row["id"]), "reboot": row["id"] in waiting, "read_at": now})
+                    _keep(server, row, vm, host, {**missing(client, row["id"]), "reboot": row["id"] in waiting, "read_at": now})
                 except Refused as error:  # deleted there meanwhile, or not for this user
                     logger.warning("patches of system %s were not read: %s", row["id"], error)
                     unread += 1
-            PatchState.objects.exclude(system__in=[row["id"] for row in systems]).delete()
-            _read_cves(client)
+            PatchState.objects.filter(server=server).exclude(system__in=[row["id"] for row in systems]).delete()
+            _read_cves(client, server)
         error = ""
     except PatchError as failed:
         error = str(failed)[:1000]
@@ -149,18 +179,19 @@ def read(server):
     return not error
 
 
-def _read_cves(client):
-    wanted = {name for state in PatchState.objects.filter(security__gt=0) for name in state.security_names}
-    Advisory.objects.exclude(name__in=wanted).delete()
+def _read_cves(client, server):
+    missed = [(state.server_id, name) for state in PatchState.objects.filter(security__gt=0) for name in state.security_names]
+    Advisory.objects.exclude(name__in={name for _server, name in missed}).delete()
+    wanted = {name for one, name in missed if one == server.pk}
     for name in sorted(wanted - set(Advisory.objects.values_list("name", flat=True)))[:CVES]:
         try:
-            Advisory.objects.create(name=name, cves=sorted(map(str, client.get("errata/listCves", advisoryName=name))))
+            Advisory.objects.update_or_create(name=name, defaults={"cves": sorted(map(str, client.get("errata/listCves", advisoryName=name)))})
         except Refused:
-            Advisory.objects.create(name=name)
+            Advisory.objects.get_or_create(name=name)
 
 
 def due(server, now):
-    if server is None or not server.enabled:
+    if not server.enabled:
         return False
     if server.asked or server.tried_at is None:
         return True
@@ -168,12 +199,14 @@ def due(server, now):
 
 
 def run():
-    """The worker's periodic task: a reading takes minutes, so it has a thread of its own."""
-    global _running
-    server = PatchServer.current()
-    if not due(server, timezone.now()) or _running and _running.is_alive():
-        return
+    """The worker's periodic task: a reading takes minutes, so each server has a thread of its own."""
+    for server in PatchServer.objects.all():
+        busy = _running.get(server.pk)
+        if due(server, timezone.now()) and not (busy and busy.is_alive()):
+            _begin(server)
 
+
+def _begin(server):
     def work():
         try:
             read(server)
@@ -182,5 +215,5 @@ def run():
         finally:
             close_old_connections()
 
-    _running = threading.Thread(target=work, name="patches", daemon=True)
-    _running.start()
+    _running[server.pk] = threading.Thread(target=work, name=f"patches-{server.pk}", daemon=True)
+    _running[server.pk].start()

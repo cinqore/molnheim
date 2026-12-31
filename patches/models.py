@@ -3,13 +3,20 @@ import hashlib
 
 from django.db import models
 
-from computes.models import Compute
+from accounts.rights import in_vm_group
+from computes.models import Cluster, Compute
 from instances.models import Instance
 from molnheim.sealed import SealedField
 
 
 class PatchServer(models.Model):
-    """The server the panel asks; there is one at most."""
+    """A server the panel asks. There may be several, each for all VMs and hosts or for those of some places (covers). A VM or host is on the one where it is
+    registered, so two can share a cluster."""
+    name = models.CharField(max_length=64, blank=True, default="")
+    everything = models.BooleanField(default=True)  # not only these:
+    organizations = models.JSONField(default=list, blank=True)  # names
+    clusters = models.ManyToManyField(Cluster, blank=True, related_name="+")
+    vm_groups = models.JSONField(default=list, blank=True)  # [[cluster's key, path]], as a schedule's (instances.chosen)
     url = models.CharField(max_length=255)  # https://host[:port]
     username = models.CharField(max_length=64)
     password = SealedField(max_length=255)  # never shown again, nor logged
@@ -23,14 +30,49 @@ class PatchServer(models.Model):
     error = models.TextField(blank=True, default="")
     unread = models.PositiveIntegerField(default=0)  # systems the last reading could not read
 
-    @classmethod
-    def current(cls):
-        return cls.objects.order_by("pk").first()
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name or self.url.removeprefix("https://")
+
+    @property
+    def may_install(self):
+        return self.enabled and self.installs
+
+    def places(self):
+        """Its places, looked up once: covers(vm or host) of many asks no more."""
+        return Places(self)
+
+
+def rename_organization(old, new):
+    """The servers for an organization follow its name; where a part of it keeps the old one, they are for both."""
+    kept = Cluster.objects.filter(customer=old).exists() or Compute.objects.filter(customer=old).exists()
+    for server in PatchServer.objects.exclude(organizations=[]):
+        if old in server.organizations:
+            server.organizations = sorted({name for name in server.organizations if kept or name != old} | {new})
+            server.save(update_fields=["organizations"])
+
+
+class Places:
+    """Whether a server is for a VM or a host."""
+
+    def __init__(self, server):
+        self.server = server
+        self.clusters = [] if server.everything else list(server.clusters.all())
+        self.groups = [] if server.everything else [(cluster, path) for pk, path in server.vm_groups for cluster in Cluster.objects.filter(pk=pk)]
+
+    def covers(self, one):
+        host = one.compute if isinstance(one, Instance) else one
+        if self.server.everything or host.customer in self.server.organizations or any(cluster.contains(host) for cluster in self.clusters):
+            return True
+        return isinstance(one, Instance) and any(cluster.contains(host) and in_vm_group(one.vm_group, path) for cluster, path in self.groups)
 
 
 class PatchState(models.Model):
     """A system registered there; instance or compute: the VM or host it is, neither when the panel does not have it."""
-    system = models.PositiveIntegerField(unique=True)  # its number there
+    server = models.ForeignKey(PatchServer, on_delete=models.CASCADE, related_name="states")
+    system = models.PositiveIntegerField()  # its number there
     name = models.CharField(max_length=255)
     instance = models.OneToOneField(Instance, null=True, on_delete=models.CASCADE, related_name="patch_state")
     compute = models.OneToOneField(Compute, null=True, on_delete=models.CASCADE, related_name="patch_state")
@@ -42,6 +84,9 @@ class PatchState(models.Model):
     reboot = models.BooleanField(default=False)  # it waits for a restart to use what was installed
     patches = models.JSONField(default=list)  # [{name, synopsis, kind, date, reboot}], security first, the newest first
     accepted = models.CharField(max_length=64, blank=True, default="")  # the sign an administrator acknowledged
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["server", "system"], name="one_system_of_a_server")]
 
     @property
     def host(self):

@@ -314,6 +314,8 @@ LOCALE_PATHS = [
 # build (none of which create runtime-logs/) does not fail when logging is configured.
 MOLNHEIM_LOG_FILE = str(BASE_DIR / (os.getenv("MOLNHEIM_LOG_FILE") or "runtime-logs/molnheim.log"))
 os.makedirs(os.path.dirname(MOLNHEIM_LOG_FILE), exist_ok=True)
+# where exports of VMware wait that the browser uploads (instances.vmware_upload); a volume of its own in the container
+MOLNHEIM_UPLOADS = str(BASE_DIR / (os.getenv("MOLNHEIM_UPLOADS") or "uploads"))
 
 LOGGING = {
     'version': 1,

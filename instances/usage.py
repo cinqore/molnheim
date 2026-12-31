@@ -1,5 +1,5 @@
 """The VMs' use over time and their hosts' storage pools per day, kept by the monitor for the
-Performance tab, the comparison of VMs and the storage forecast."""
+Usage tab, the comparison of VMs and the storage forecast."""
 import time
 from math import ceil
 from datetime import datetime, timedelta, timezone as utc
@@ -18,9 +18,13 @@ from .disk_io import MAX_WINDOW, REQUESTS, TIMES, rate, wait
 from .models import PoolSample, VMSample
 
 METRICS = ("cpu", "memory", "disk_io", "network", "disk_ms")
-KEPT = (*METRICS, "held")
+KEPT = (*METRICS, "held", "disk_requests", "cpu_wait", "disk_read", "net_in")
+# the columns of a point (series, live), after its time; what the disks take is in GiB
+COLUMNS = (*METRICS, "held", "disk_bytes", "disk_requests", "cpu_wait", "disk_read", "net_in")
 GUEST_PERIOD = 10  # seconds between a guest's reports of its memory
 HOURS = (24, 168, 720, 8760)
+LIVE_HOURS = 1  # what the live graphs begin with
+GIB = 2**30
 POINTS = 400  # a series is thinned to about as many
 
 _last = {}  # the worker's previous counters of each VM: {uuid: (time, cpu ns, {disk: bytes}, {card: bytes})}
@@ -34,6 +38,18 @@ def _devices(values, kind, first, second, what="bytes"):
         if one is not None and two is not None:
             found[values.get(f"{kind}.{i}.name", i)] = one + two
     return found
+
+
+def _one_way(values, kind, way):
+    """{device: bytes read, or come in}"""
+    return {values.get(f"{kind}.{i}.name", i): value for i in range(values.get(f"{kind}.count") or 0)
+            if (value := values.get(f"{kind}.{i}.{way}.bytes")) is not None}
+
+
+def waited(values):
+    """The ns that the vCPUs waited for a processor since the VM started; None where the host does not tell."""
+    found = [value for key, value in values.items() if key.startswith("vcpu.") and key.endswith(".delay")]
+    return sum(found) if found else None
 
 
 def ask_for_memory(domain, xml):
@@ -52,7 +68,8 @@ def note(vm, values, free, now=None):
     cpu, cores = values.get("cpu.time"), values.get("vcpu.current")
     disks, cards = _devices(values, "block", "rd", "wr"), _devices(values, "net", "rx", "tx")
     waits = tuple(_devices(values, "block", "rd", "wr", keys[0].partition(".")[2]) for keys in (REQUESTS, TIMES))
-    before, _last[vm.uuid] = _last.get(vm.uuid), (now, cpu, disks, cards, waits)
+    more = (_one_way(values, "block", "rd"), _one_way(values, "net", "rx"), waited(values))
+    before, _last[vm.uuid] = _last.get(vm.uuid), (now, cpu, disks, cards, waits, more)
     sizes = [values[key] for i in range(values.get("block.count") or 0) if (key := f"block.{i}.physical") in values]
     use = {"memory": None if free is None else round(100 - free, 1), "disk_bytes": sum(sizes) if sizes else None}
     size, held = values.get("balloon.current"), values.get("balloon.rss")
@@ -66,6 +83,12 @@ def note(vm, values, free, now=None):
         use["disk_ms"] = wait(before[4], waits) if 0 < seconds <= MAX_WINDOW else None
         moved = rate(before[3], cards, seconds)
         use["network"] = None if moved is None else round(moved * 8, 3)
+        use["disk_requests"] = rate(before[4][0], waits[0], seconds, 1)
+        use["disk_read"] = rate(before[5][0], more[0], seconds)
+        came = rate(before[5][1], more[1], seconds)
+        use["net_in"] = None if came is None else round(came * 8, 3)
+        if cores and None not in (before[5][2], more[2]) and more[2] >= before[5][2] and 0 < seconds <= 900:
+            use["cpu_wait"] = round(min(100, (more[2] - before[5][2]) / seconds / cores / 1e7), 2)
     if any(value is not None for value in use.values()):
         VMSample.objects.create(instance=vm, at=timezone.now(), **use)
 
@@ -116,18 +139,18 @@ def retain(now):
 
 
 def series(vm, hours, now=None):
-    """[[ms since 1970, cpu, memory, disk I/O, network, disk response time]] of the last hours, averaged to about POINTS."""
+    """[[ms since 1970, *COLUMNS]] of the last hours, averaged to about POINTS."""
     now = now or timezone.now()
     start = now - timedelta(hours=hours)
     step = hours * 3600 / POINTS
     buckets = {}
-    for at, *values in VMSample.objects.filter(instance=vm, at__gte=start).order_by("at").values_list("at", *METRICS).iterator():
+    for at, *values in VMSample.objects.filter(instance=vm, at__gte=start).order_by("at").values_list("at", *COLUMNS).iterator():
         buckets.setdefault(int((at - start).total_seconds() // step), []).append((at.timestamp(), *values))
     result = []
     for rows in buckets.values():
         columns = [[value for value in column if value is not None] for column in zip(*rows)]
         result.append([round(1000 * sum(columns[0]) / len(columns[0]))]
-                      + [round(sum(column) / len(column), 2) if column else None for column in columns[1:]])
+                      + [round(sum(column) / len(column) / (GIB if name == "disk_bytes" else 1), 2) if column else None for name, column in zip(COLUMNS, columns[1:])])
     return result
 
 

@@ -1,25 +1,22 @@
 {% extends "base.html" %}
-{% load i18n common_tags django_bootstrap5 %}
+{% load i18n common_tags %}
 {% block title %}{% trans "Patch management" %}{% endblock %}
 {% block page_heading %}{% trans "Patch management" %}{% endblock %}
-{% block page_heading_extra %}{% if server and request.user.is_superuser %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'patches:index' %}">{% trans "Patches" %}</a>{% endif %}{% endblock %}
+{% block page_heading_extra %}{% if request.user.is_superuser %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'patches:index' %}">{% trans "Patches" %}</a>{% endif %}
+<a class="btn btn-primary btn-sm" href="{% url 'patches:add' %}">{% trans "Add a server" %}</a>{% endblock %}
 {% block content %}
 <p class="text-body-secondary">{% trans "Connect SUSE Multi-Linux Manager (SUSE Manager) or Uyuni to see which patches your Linux VMs and hosts miss. The panel installs nothing unless you allow it." %}</p>
-<div class="row g-4"><div class="col-12 col-xl-7">
-<form method="post" class="card card-body" autocomplete="off">{% csrf_token %}
-    <div class="alert alert-info small" role="note"><p class="mb-2">{% trans "The panel signs in with a user name and a password of that server, not with an API token. Make a separate user for the panel there, under Users → User List → Create User:" %}</p>
-        <ul class="mb-0 ps-3"><li>{% trans "Role: Regular User. It needs no administrator role." %}</li>
-        <li>{% trans "System groups: those with the systems that the panel is to see. An Organization Administrator sees all of them without groups." %}</li>
-        <li>{% trans "Read-only API user: yes, while the panel installs nothing. No, if you tick Install patches from the panel." %}</li></ul></div>
-    {% bootstrap_form form %}
-    <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" name="test" value="1">{% trans "Save and test" %}</button>
-    <button class="btn btn-outline-secondary">{% trans "Save" %}</button></div>
-</form></div>
-{% if server %}<div class="col-12 col-xl-5"><section class="card card-body" aria-labelledby="server-state">
-    <h2 class="h6" id="server-state">{% trans "Last reading" %}</h2>
-    {% if server.error %}<div class="alert alert-warning small text-break" role="alert">{{ server.error }}</div>{% endif %}
-    <p class="mb-3">{% if server.read_at %}{{ server.read_at|when }} · {% blocktrans %}{{ known }} of {{ systems }} systems are VMs or hosts of this panel{% endblocktrans %}{% elif server.enabled %}{% trans "The first one starts within a minute or two." %}{% else %}—{% endif %}</p>
-    <form method="post" action="{% url 'patches:remove' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" data-confirm="{% trans "Remove the server from the panel, with its password and what was read from it? Nothing changes on the server itself." %}">{% trans "Remove" %}</button></form>
-</section></div>{% endif %}
-</div>
+<p class="small text-body-secondary">{% trans "With several servers, each can be for some organizations, clusters or VM groups. Two may share a cluster: a VM belongs to the one where it is registered." %}</p>
+<ul class="list-group">{% for row in servers %}{% with server=row.server %}
+    <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
+        <div class="me-auto text-break">
+            <a class="fw-semibold" href="{% url 'patches:server' server.pk %}">{{ server }}</a> {% if not server.enabled %}<span class="badge text-bg-secondary">{% trans "turned off" %}</span>{% elif server.error %}<span class="badge text-bg-warning">{% trans "Not read" %}</span>{% endif %}
+            <div class="small text-body-secondary">{% if server.name %}{{ server.url }} · {% endif %}{% blocktrans with places=row.for %}For: {{ places }}{% endblocktrans %}</div>
+            <div class="small text-body-secondary">{% if server.read_at %}{% blocktrans with when=server.read_at|when %}Read {{ when }}{% endblocktrans %} · {% blocktrans with known=row.known systems=row.systems %}{{ known }} of {{ systems }} systems are VMs or hosts of this panel{% endblocktrans %}{% elif server.enabled %}{% trans "The first one starts within a minute or two." %}{% endif %}</div>
+            {% if server.error %}<div class="small text-warning-emphasis">{{ server.error }}</div>{% endif %}
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'patches:server' server.pk %}">{% trans "Edit" %}</a>
+        <form method="post" action="{% url 'patches:remove' server.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" data-confirm="{% trans "Remove the server from the panel, with its password and what was read from it? Nothing changes on the server itself." %}">{% trans "Remove" %}</button></form>
+    </li>{% endwith %}{% endfor %}
+</ul>
 {% endblock %}

@@ -35,6 +35,7 @@
     const DRAWN = 700, PULSE = 900, drawn = new Set();
     const again = chart => requestAnimationFrame(() => { if (chart.ctx) chart.draw(); });
     const keyOf = canvas => canvas.id || (canvas.getAttribute('aria-label') || '') + (canvas.closest('[data-level]')?.dataset.level || '');
+    window.drawnAnew = canvas => drawn.delete(keyOf(canvas));  // a graph of another time is drawn from the left again
     // charts.js registers it for every graph
     window.chartMotion = {
         id: 'motion',

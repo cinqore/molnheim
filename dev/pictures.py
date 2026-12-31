@@ -98,6 +98,17 @@ class Camera:
         self.page.click("#backups-tab")
         self.page.wait_for_timeout(2500)
 
+    def graphs(self):
+        self.vm("#graphics")
+        self.page.click("#usage-range [data-hours='24']")
+        self.page.wait_for_timeout(2500)
+
+    def clone(self):
+        self.vm("#clone")
+        for _step in range(2):
+            self.page.click("#clone-dialog [data-next]")
+        self.page.wait_for_timeout(500)
+
     def host(self):
         self.go(f"/computes/?{PRODUCTION}", 4000)
         self.page.locator('a[data-panel-name=""][href*="add"]').first.click()
@@ -133,13 +144,13 @@ class Camera:
 
 PLACES = {
     "dashboard": "/", "organization": "/?customer=Drakkar+Systems", "site": "/?customer=Drakkar+Systems&site=Bergen", "cluster": f"/?{PRODUCTION}", "list": "/instances/", "rules": "/tuning/rules/",
-    "forecast": "/tuning/forecast/storage/?customer=Drakkar+Systems", "services": "/tuning/services/", "usage": "/tuning/usage/", "import": "/instances/import/1/?source=iso/webshop-01.ova", "week": "/jobs/week/",
+    "forecast": "/tuning/forecast/storage/?customer=Drakkar+Systems", "services": "/tuning/services/", "usage": "/tuning/usage/", "import": "/instances/import/5f0c1f6e-7a3f-4c0e-9b57-3f1f0f6c2a10/1/", "week": "/jobs/week/",
     "map": "/computes/network-map/?customer=Longship+Retail&site=Aarhus&cluster=Stores", "pool": f"/computes/resources/?{PRODUCTION}", "readiness": f"/computes/readiness/?{PRODUCTION}",
     "plan": f"/computes/recovery-plan/?{PRODUCTION}", "protection": f"/computes/protection/?{PRODUCTION}", "trends": "/computes/?customer=Drakkar+Systems", "logical": f"/instances/?{PRODUCTION}&logical=1"}
 SECTIONS = {"administration": ("settings", None), "notifications": ("notify", None), "rocketchat": ("notify", 'a:has-text("Ops chat")'), "roles": ("users", '.admin-menu a:has-text("Roles")')}
 # of a demo with 2,304 hosts more, which takes some minutes to fill
 LARGE = {"large": "/", "branches": "/computes/?customer=Fenrir+Energy&site=Halden"}
-OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "host", "network", "hardware", "availability", "order", "failure")
+OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "graphs", "clone", "host", "network", "hardware", "availability", "order", "failure")
 ALL = [*PLACES, *LARGE, *SECTIONS, "vm", "settings", *OWN]
 
 

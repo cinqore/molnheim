@@ -84,6 +84,33 @@ class NetworkMixin:
                 self.instance.detachDeviceFlags(removed, affect)
         return removed
 
+    @staticmethod
+    def _point(iface, source, source_type):
+        iface_type = {"net": "network", "bridge": "bridge"}.get(source_type, "direct")
+        iface.set("type", iface_type)
+        for old_source in iface.findall("source"):
+            iface.remove(old_source)
+        source_attrs = {"network": {"network": source}, "bridge": {"bridge": source}}.get(
+            iface_type, {"dev": source, "mode": "bridge"}
+        )
+        iface.insert(1, etree.Element("source", **source_attrs))
+
+    def move_cards(self, places):
+        """Connects network cards of the persistent definition elsewhere: places
+        is {the card's number: (source, its type)}. The VLAN and the switch port
+        a card had were of the old network, so they go; the rest stays."""
+        tree = etree.fromstring(self._XMLDesc(PERSISTENT_XML))
+        cards = tree.findall("./devices/interface")
+        for number, (source, source_type) in places.items():
+            if number >= len(cards) or cards[number].get("type") == "hostdev":
+                raise util.OperationError(gettext_noop("The VM has no network interface %(mac)s"), mac=f"eth{number}")
+            for old in ("vlan", "virtualport"):
+                for node in cards[number].findall(old):
+                    cards[number].remove(node)
+            self._point(cards[number], source, source_type)
+            self.check_card(cards[number])
+        self._defineXML(etree.tostring(tree).decode())
+
     def change_network(self, old_mac, mac, source, source_type, model, nwfilter):
         """Edit the NIC with old_mac in the persistent definition, in place.
 
@@ -100,14 +127,7 @@ class NetworkMixin:
             raise util.OperationError(gettext_noop("A network interface that is a host device is changed in the XML editor"))
 
         if source is not None:
-            iface_type = {"net": "network", "bridge": "bridge"}.get(source_type, "direct")
-            iface.set("type", iface_type)
-            for old_source in iface.findall("source"):
-                iface.remove(old_source)
-            source_attrs = {"network": {"network": source}, "bridge": {"bridge": source}}.get(
-                iface_type, {"dev": source, "mode": "bridge"}
-            )
-            iface.insert(1, etree.Element("source", **source_attrs))
+            self._point(iface, source, source_type)
 
         iface.find("mac").set("address", mac)
         for old_model in iface.findall("model"):

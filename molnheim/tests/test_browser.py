@@ -3,6 +3,7 @@ error, fit the window, name every control, repeat no id and can be read. Run wit
 playwright installed (dev/requirements.txt has neither Chrome nor playwright: CI installs them).
 MOLNHEIM_BROWSER_SLOW=4 makes the browser four times slower, as on a busy machine: it finds tests that do not wait."""
 import os
+import tempfile
 from unittest import SkipTest, skipUnless
 from unittest.mock import patch
 
@@ -17,7 +18,8 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from accounts.models import UserAttributes
 from appsettings.models import AppSettings
 from computes.models import Cluster, Compute
-from instances.models import HostSample, Instance, PoolSample, SavedConfig, SnapshotPolicy, VMSample
+from instances import vmware_upload
+from instances.models import HostSample, Instance, PoolSample, SavedConfig, SnapshotPolicy, VMSample, VMwareUpload
 from operations import claims
 from operations.models import Claim, NotifyTarget, Operation
 from patches.models import PatchServer, PatchState
@@ -125,7 +127,7 @@ class BrowserTests(StaticLiveServerTestCase):
     def pages(self):
         vm = reverse("instances:instance", args=[self.vm.pk])
         scope = "?site=Site&customer=Example&cluster=Main"
-        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#disks", vm + "#processor", vm + "#network",
+        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
                 reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 
@@ -736,6 +738,35 @@ class BrowserTests(StaticLiveServerTestCase):
         page.locator("#tuning-failed [data-count]", has_text="2").wait_for()
         self.assertEqual(page.problems, [])
 
+    def test_an_export_is_uploaded_and_goes_on_after_a_break(self):
+        head = b"KDMV" + bytes(8) + (4096).to_bytes(8, "little") + bytes(8) + (1).to_bytes(8, "little")
+        disk = head.ljust(512, b"\0") + b"# Disk DescriptorFile\n".ljust(1024, b"\0") + bytes(300_000)
+        with tempfile.TemporaryDirectory() as folder, self.settings(MOLNHEIM_UPLOADS=folder), patch("instances.vmware_upload.PART", 100_000):
+            page = self.open("light")
+            page.goto(self.live_server_url + reverse("instances:import_vm"))
+            broken = []
+
+            def once(route):
+                """The second part does not arrive the first time."""
+                if "at=100000" in route.request.url and not broken:
+                    broken.append(1)
+                    return route.abort()
+                return route.continue_()
+            page.route("**/files/**", once)
+            field = page.locator("#vmware-files")
+            field.set_input_files([{"name": "a.iso", "mimeType": "", "buffer": b"x"}])
+            self.assertTrue(page.is_visible("#vmware-upload [data-error]") and page.is_disabled("#vmware-upload [type=submit]"))
+            field.set_input_files([{"name": "db.vmdk", "mimeType": "", "buffer": disk}])
+            page.click("#vmware-upload [type=submit]")
+            page.wait_for_url("**vmware=*")
+            page.wait_for_selector("#creation-steps [aria-current=step]:has-text('2.')")
+            (upload,) = VMwareUpload.objects.all()
+            self.assertEqual(((vmware_upload.folder(upload) / "db.vmdk").read_bytes() == disk, broken), (True, [1]))
+            self.assertEqual(vmware_upload.look(upload)["disks"], [{"name": "db.vmdk", "size": 4096 * 512}])
+            page.goto(self.live_server_url + reverse("instances:import_vm"))
+            self.assertIn(str(upload.key), page.get_attribute("[data-upload]", "href"))
+            self.assertEqual([problem for problem in page.problems if "ERR_FAILED" not in problem], [])
+
     def test_the_page_of_a_vm_that_is_backed_up(self):
         SavedConfig.note(self.vm, VM.replace("type='test'", "type='kvm'"))
         Instance.objects.filter(pk=self.vm.pk).update(agent_issue="missing", disk_warning="Raw image")
@@ -767,11 +798,11 @@ class BrowserTests(StaticLiveServerTestCase):
             self.assertEqual(page.problems, [])
 
     def test_what_a_filter_hides_is_not_installed(self):
-        PatchServer.objects.create(url="https://manager.example.com", username="u", password="p", installs=True, read_at=timezone.now(), tried_at=timezone.now())
+        manager = PatchServer.objects.create(url="https://manager.example.com", username="u", password="p", installs=True, read_at=timezone.now(), tried_at=timezone.now())
         other = Compute.objects.create(name="kvm02", hostname="192.0.2.99", type=2, login="u", customer="Example", datacenter="Site", cluster="Main")
         moved = Instance.objects.create(compute=other, name="far01", uuid="far-1")
         for n, vm in enumerate((self.vm, moved)):
-            PatchState.objects.create(system=n, name=vm.name, instance=vm, security=1, read_at=timezone.now())
+            PatchState.objects.create(server=manager, system=n, name=vm.name, instance=vm, security=1, read_at=timezone.now())
         page = self.open("light")
         page.goto(self.live_server_url + reverse("patches:index"))
         self.assertFalse(page.is_visible("#install-form"))

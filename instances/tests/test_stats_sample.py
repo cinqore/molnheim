@@ -4,8 +4,6 @@ then, without waiting."""
 
 from datetime import datetime, timezone as dt_timezone
 import json
-import shutil
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -16,13 +14,9 @@ from django.contrib.auth import get_user_model
 from django.core import signing
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from lxml import html
+from instances import usage
 from instances.models import Instance
 from vrtManager.instance import USAGE_MAX_WINDOW
-
-# the page script runs after the shared chart helpers
-CHARTS_JS = settings.BASE_DIR / "static" / "js" / "charts.js"
-STATS_JS = settings.BASE_DIR / "static" / "js" / "instance_stats.js"
 
 SAMPLE = {"key": [7, 4, ["vda"], [["52:54:00:00:00:01", "vnet0"]]], "counters": [1, [[2, 3]], [[4, 5]], 100.0]}
 
@@ -153,104 +147,11 @@ class SampleRoundTripTestCase(TestDriverVM, TestCase):
         sleep.assert_not_called()
         self.assertEqual([disk["dev"] for disk in second["blkdata"]], ["vda"])
         self.assertIn("sample", second)
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class StatsScriptTestCase(TestDriverVM, TestCase):
-    """The VM page's script sends each answer's sample with the next poll and
-    drops it after a failed one."""
-
-    def page(self):
-        response = self.client.get(reverse("instances:instance", args=[self.vm.id]))
-        self.assertEqual(response.status_code, 200)
-        return response.content.decode()
-
-    def test_the_next_poll_sends_the_previous_sample(self):
-        doc = html.fromstring(self.page())
-        self.assertTrue(doc.xpath("//script[@src=$s]", s=settings.STATIC_URL + "js/instance_stats.js"))
-        (pane,) = doc.xpath("//div[@id='graphics']")
-        dataset = {"url": pane.get("data-url"), "averageOver": pane.get("data-average-over"),
-                   "read": pane.get("data-read"), "write": pane.get("data-write"),
-                   "in": pane.get("data-in"), "out": pane.get("data-out")}
-        canvases = [{"dataset": {"disk": c.get("data-disk")}} for c in doc.xpath("//canvas[@data-disk]")]
-        canvases += [{"dataset": {"mac": c.get("data-mac")}} for c in doc.xpath("//canvas[@data-mac]")]
-        script = STATS_JS.read_text()
-        js = """
-        const vm = require("vm");
-        const charts = [], requests = [], handlers = {}, resources = {}, polling = [], elements = {};
-        let poll, fail = false;
-        const canvas = {get: () => ({getContext: () => ({})})};
-        const $ = () => canvas;
-        $.getJSON = (url, params) => {
-            requests.push(params);
-            return {fail: (callback) => { if (fail) callback(); return {}; }};
-        };
-        // the Stats pane with its data and charts; no Logs view; any other element
-        function getElementById(id) {
-            if (id === "graphics") {
-                return {dataset: DATASET,
-                        querySelectorAll: (selector) => CANVASES.filter((c) => selector.includes(Object.keys(c.dataset)[0]))};
-            }
-            if (id === "resize-tab") return {addEventListener: (name, handler) => { resources[name] = handler; }};
-            if (id === "logs-tab") return null;
-            return elements[id] ||= {};
-        }
-        const page = {
-            $,
-            document: {body: {}, documentElement: {lang: "en"}, getElementById,
-                       querySelector: () => ({classList: {contains: () => true}, addEventListener: (name, handler) => { handlers[name] = handler; }})},
-            // Chart.js adds the lists a config leaves out
-            getComputedStyle: () => ({getPropertyValue: () => ""}),
-            Chart: Object.assign(function (canvas, config) {
-                this.data = Object.assign({labels: []}, config.data);
-                this.data.datasets.forEach((set) => { set.data = set.data || []; });
-                this.options = config.options;
-                this.update = () => {};
-                charts.push(this);
-            }, {defaults: {}}),
-            pollWhileVisible: (interval, request, onData, first) => { poll = {interval, first, request, onData};
-                return {stop: () => polling.push("stop"), start: () => polling.push("start")}; },
-        };
-        const context = vm.createContext(page);
-        vm.runInContext(CHARTS, context);
-        vm.runInContext(SCRIPT, context);
-        handlers["shown.bs.tab"]();
-        resources["hidden.bs.tab"]();
-        resources["shown.bs.tab"]();
-        require("assert").deepStrictEqual(polling, ["stop", "start"]);
-        const answer = (cpu, sample) => ({cpudata: cpu, window: 9.9, sample: sample, timeline: "t",
-                                          memdata: {used: 2048, total: 4096, guest_used: 1024, guest_total: 3072},
-                                          // vdb was attached after the page loaded
-                                          blkdata: [{dev: "vdb", data: [9, 9]}, {dev: "vda", data: [1.5, null]}],
-                                          // a NIC is known by its MAC: one added later has no chart
-                                          netdata: [{mac: "52:54:00:00:00:99", data: [7, 7]},
-                                                    {mac: "52:54:00:00:00:31", data: [2, 3]}]});
-        poll.request();
-        poll.onData(answer(3, "token-1"));
-        const memNow = elements.memNow.textContent;
-        poll.request();
-        // a VM whose memory could not be read
-        poll.onData(Object.assign(answer(4, "token-2"), {memdata: {used: 0, total: 0}}));
-        fail = true;
-        poll.request();
-        fail = false;
-        poll.request();
-        const label = charts[0].options.plugins.tooltip.callbacks.label({dataset: {label: "Usage"}, formattedValue: "3", parsed: {y: 3}, dataIndex: 0});
-        console.log(JSON.stringify({requests, label, every: [poll.interval, poll.first], cpu: charts[0].data.datasets[0].data.map((point) => point.y),
-                                    disk: charts[2].data.datasets[1].data.map((point) => point.y), net: charts[3].data.datasets[0].data.map((point) => point.y),
-                                    mem: charts[1].data.datasets.map((set) => set.data.map((point) => point.y)), memNow, memMax: charts[1].options.scales.y.max}));
-        """.replace("SCRIPT", json.dumps(script)).replace("CHARTS", json.dumps(CHARTS_JS.read_text())).replace(
-            "DATASET", json.dumps(dataset)).replace("CANVASES", json.dumps(canvases))
-        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        result = json.loads(out.stdout)
-        # the first poll at once, then every 5 s
-        self.assertEqual(result["every"], [5000, 0])
-        # the sample goes with the next poll; a failed poll drops it
-        self.assertEqual(result["requests"], [{}, {"sample": "token-1"}, {"sample": "token-2"}, {}])
-        # a disk without a chart is skipped, the other charts still update
-        self.assertEqual((result["cpu"], result["disk"], result["net"]), ([3, 4], [None, None], [2, 2]))
-        # memory that could not be read leaves a gap and keeps the axis
-        self.assertEqual((result["mem"], result["memMax"]), ([[1, None], [2, None]], 4))
-        self.assertEqual(result["memNow"], "1 / 3 MiB · 33%")
-        self.assertTrue(result["label"].endswith(": 3% (average over 9.9 s)"), result["label"])
+        # a point of the live graphs, as those that are kept (usage.COLUMNS)
+        self.assertEqual(len(second["point"]), 1 + len(usage.COLUMNS))
+        self.assertGreaterEqual(second["point"][0], first["point"][0])
+        page = self.client.get(reverse("instances:instance", args=[self.vm.id])).content.decode()
+        self.assertIn(f'data-live="{url}"', page)
+        for script in ("usage_charts", "vm_meters"):  # both ask that address
+            self.assertIn(f"js/{script}.js", page)
+            self.assertIn("pane.dataset.live", (settings.BASE_DIR / "static" / "js" / f"{script}.js").read_text())

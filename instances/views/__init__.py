@@ -4,6 +4,7 @@ import functools
 import os
 import re
 import subprocess
+import time
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,7 +13,7 @@ from accounts.models import Role
 from accounts.rights import VM_RIGHTS, create_places, groups_with, sees_all, visible_vms, vm_rights
 from admin.decorators import superuser_only
 from appsettings.settings import app_settings
-from computes import focus, spare
+from computes import cover, focus, spare
 from computes import inventory as fleet_tree
 from computes.failover import everyone, groups_of, key as group_key
 from computes.forms import TagsForm
@@ -55,7 +56,7 @@ from vrtManager import util
 from vrtManager.instance import BYTES_MAX, IOPS_MAX, USAGE_MAX_WINDOW, VIR_ERR_AGENT_COMMAND_TIMEOUT
 from vrtManager.nodedevs import device_names
 from instances.chosen import scope_of
-from instances.models import CloudTemplate, Instance, PowerSchedule, VMProfile, VMSample
+from instances.models import CloudTemplate, Instance, PowerSchedule, VMProfile, VMSample, VMwareUpload
 from instances.activity import activity, blocks_reads, current_job, inventory_activity, percent_done, reservations
 from vmbackups.models import last_backups
 from vmbackups.utils import backup_problem, vm_tab
@@ -76,7 +77,7 @@ DRBD_STATUS_TIMEOUT = 10
 STATS_SAMPLE_SIGNER = signing.TimestampSigner(salt="instances.stats-sample")
 
 
-def _clusters_of(hosts):
+def _clusters_of(hosts, upload=None):
     """The clusters of the hosts, with their use, as rows of instances/level_table.html that lead to the next step."""
     from .. import levels
     from ..dashboard import latest
@@ -85,14 +86,20 @@ def _clusters_of(hosts):
     guests = dict(Instance.objects.filter(is_template=False).order_by().values_list("compute").annotate(Count("pk")))
     rows = levels.clusters([host for host in latest() if host.pk in own], guests)
     for row in rows:
-        row["url"] = f"?new=1&{row['url'][1:]}"
+        row["url"] = f"?new=1&{f'vmware={upload.key}&' if upload else ''}{row['url'][1:]}"
         row["place"] = " / ".join(name or _("Default") for name in row["path"][:2])
     return rows
 
 
 @panel_steps
 def new_vm(request):
-    """The first step of a new VM: its host."""
+    """The first step of a new VM: its host. The second of one made from an upload (vmware)."""
+    upload = None
+    if key := request.GET.get("vmware"):
+        try:
+            upload = VMwareUpload.objects.get(key=key)
+        except (VMwareUpload.DoesNotExist, ValidationError):
+            return redirect("instances:import_vm")
     computes = list(_listed_computes(request.user, Compute.objects.order_by("name")))
     from computes.apart import unwanted
     from computes.views import read_hosts
@@ -102,7 +109,7 @@ def new_vm(request):
     large = fleet_tree.many()
     if large and computes and not {"cluster", "node"} & request.GET.keys():
         # every host is not asked for its room: first the cluster, as the monitor last read them
-        return render(request, "choose_host.html", {"places": _clusters_of(computes), "cluster": None})
+        return render(request, "choose_host.html", {"places": _clusters_of(computes, upload), "cluster": None, "upload": upload})
     cluster = next((c for c in clusters if (c.datacenter, c.customer, c.name) ==
                     tuple(request.GET.get(k) for k in ("site", "customer", "cluster"))), None)
     if request.GET.get("group") and not cluster:
@@ -122,7 +129,7 @@ def new_vm(request):
     if cluster:
         free = redundancy.suggest(cluster, free)
     return render(request, "choose_host.html", {
-        "computes": computes, "clusters": clusters, "cluster": cluster, "large": large,
+        "computes": computes, "clusters": clusters, "cluster": cluster, "large": large, "upload": upload,
         "preferred": fleet_tree.choose_host(free, cluster.placement_rule) if cluster else None,
         "rules": rules, "rule": rule, "taken": taken, "waiting": waiting if cluster else (), "recovery": recovery if cluster else (),
         "reachable_computes": reachable,
@@ -754,7 +761,7 @@ def _instance_page(request, pk, instance, compute, restart_context=None):
         # the notifications under the overview's meters (instances/notifications.html)
         "beside": focus.beside(compute) if request.user.is_superuser else [], "crashes": Cluster.CRASHES, "groups": [(group_key(group), group["name"]) for group in groups], "open_group": everyone(groups), "in_group": answer.group if answer and instance.remote_restart and not answer.outside else "",
         "restart_answer": answer, "restart_state": restart_state, "restart_gaps": [text for good, text in restart_state if good is False],
-        "service_checks": instance.service_checks.all(),
+        "service_checks": instance.service_checks.all(), "marks": cover.marks(instance, [text for good, text in restart_state if good is False]) if request.user.is_superuser else [],
         "notice_count": len(recommendations) + bool(agent_issue) + show_snapshot_warning
         + bool("details" in rights and not instance.is_template and instance.config_drift),
         "can_access": can_open_console or (can_change and "True" in (
@@ -921,6 +928,20 @@ def _stats_sample(instance, token):
     return data["sample"]
 
 
+def _usage_point(usage, memory):
+    """A live reading in the columns of the kept ones (instances.usage.series): what the graphs go on with."""
+    def total(rows, *keys):
+        values = [row[key] for row in rows for key in keys if row[key] is not None]
+        return sum(values) / 10**6 if values else None
+
+    size, guest = memory.get("total"), memory.get("guest_total")
+    found = {"cpu": usage.get("cpu_own"), "cpu_wait": usage.get("cpu_wait"), "disk_requests": usage.get("requests"), "disk_ms": usage.get("took"),
+             "memory": 100 * memory["guest_used"] / guest if guest else None, "held": min(100, 100 * memory["used"] / size) if size else None,
+             "disk_io": total(usage["disks"], "rd", "wr"), "disk_read": total(usage["disks"], "rd"),
+             "network": total(usage["nics"], "rx", "tx"), "net_in": total(usage["nics"], "rx")}
+    return [round(1000 * time.time()), *(None if (value := found.get(name)) is None else round(value, 3) for name in vm_usage.COLUMNS)]
+
+
 @needs_details
 def stats(request, pk):
     instance = get_instance(request.user, pk)
@@ -940,6 +961,8 @@ def stats(request, pk):
         "netdata": [{"mac": nic["mac"], "data": [mega(nic["rx"]), mega(nic["tx"])]} for nic in usage["nics"]],
         "timeline": timezone.localtime().strftime("%H:%M:%S"),  # the panel's time, as the host charts
     }
+    if instance.proxy.get_status() == 1:
+        result["point"] = _usage_point(usage, mem_usage)
     if "sample" in usage:
         result["window"] = None if usage["window"] is None else round(usage["window"], 1)
         result["sample"] = STATS_SAMPLE_SIGNER.sign_object(

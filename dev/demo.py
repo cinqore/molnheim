@@ -16,8 +16,9 @@ import random
 import sys
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
 from uuid import UUID
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 GIB = 2**30
@@ -68,7 +69,7 @@ def set_up(folder):
     for name in list(os.environ):
         if name.startswith("MOLNHEIM_"):
             del os.environ[name]
-    os.environ.update(SECRET_KEY="a demo has no secrets", DJANGO_SETTINGS_MODULE="molnheim.settings", MOLNHEIM_LOG_FILE=str(folder / "molnheim.log"), TZ="UTC")
+    os.environ.update(SECRET_KEY="a demo has no secrets", DJANGO_SETTINGS_MODULE="molnheim.settings", MOLNHEIM_LOG_FILE=str(folder / "molnheim.log"), MOLNHEIM_UPLOADS=str(folder / "uploads"), TZ="UTC")
     home = folder / "home"  # the key a host lets in is read there
     if not home.exists():
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -105,6 +106,18 @@ def domain(vm):
 </devices><test:runstate>1</test:runstate></domain>"""
 
 
+def details(cpu):
+    """The rest of a reading of a VM that uses its processors so much."""
+    return {"held": min(100, 55 + cpu / 5), "disk_read": cpu / 11, "net_in": cpu / 5, "disk_requests": cpu * 9 + random.uniform(0, 25), "cpu_wait": max(0, cpu / 45 + random.uniform(-.3, .5))}
+
+
+def measured(_instance, _previous=None):
+    """A live reading of a VM (vrtManager.instance.usage), which the test driver has none of."""
+    cpu = random.uniform(18, 34)
+    return {"cpu": cpu / 8, "cpu_own": cpu, "cpu_wait": random.uniform(.2, 1.4), "requests": cpu * 9, "took": random.uniform(1.4, 2.6), "window": 5.0, "sample": {},
+            "disks": [{"dev": "vda", "rd": cpu * 90000, "wr": cpu * 160000}], "nics": [{"mac": "52:54:00:00:01:01", "rx": cpu * 260000, "tx": cpu * 120000}]}
+
+
 def node(host):
     ports = "".join(f"<interface type='ethernet' name='eth{n}'><start mode='onboot'/><mac address='aa:bb:cc:dd:{host.pk % 256:02x}:0{n}'/><mtu size='1500'/></interface>" for n in range(3))
     disks = "".join(f"<volume type='file'><name>{vm.name}.qcow2</name><capacity>{120 * GIB}</capacity><allocation>{60 * GIB}</allocation><target><path>/srv/vm-disks/{vm.name}.qcow2</path><format type='qcow2'/></target></volume>" for vm in host.instance_set.all())
@@ -115,6 +128,9 @@ def node(host):
         for vlan in (100, 110, 120) if not (vlan == 120 and host.name == "ber-prod-02"))
     return f"""<node><cpu><mhz>3200</mhz><model>x86_64</model><active>64</active><nodes>2</nodes><sockets>1</sockets><cores>16</cores><threads>2</threads></cpu><memory>{256 << 20}</memory>
 {''.join(map(domain, host.instance_set.filter(is_template=False)))}{networks}{ports}{pools}</node>"""
+
+
+EXPORT = "5f0c1f6e-7a3f-4c0e-9b57-3f1f0f6c2a10"  # an upload that waits to be made a VM
 
 
 def pretend(folder, lost):
@@ -131,10 +147,13 @@ def pretend(folder, lost):
     import vrtManager.connection as connection
     from computes import ready
     from computes.models import Compute
-    from instances import vmware
+    from instances import vmware, vmware_upload
+    from django.contrib.auth import get_user_model
+    from instances.models import VMwareUpload
     from instances.tests.test_vmware import OVF
     from molnheim.tests.test_browser import CAPABILITIES
     from vrtManager.create import wvmCreate
+    from vrtManager.instance import wvmInstance
     from vrtManager.storage import wvmStorages
 
     nodes, opened, real = folder / "nodes", {}, libvirt.open
@@ -156,18 +175,32 @@ def pretend(folder, lost):
     asked = status.func if hasattr(status, "func") else status.fget
     Compute.status = property(lambda host: False if lost and host.name == LOST else host.__dict__["_status_set"] if "_status_set" in host.__dict__ else asked(host),
                               lambda host, value: host.__dict__.__setitem__("_status_set", value))
+    looked = vmware_upload.look
+
+    def exported(upload):
+        if str(upload.key) != EXPORT:
+            return looked(upload)
+        return {"ovf": OVF.replace("web 01 (old)", "webshop-01"), "disks": [{"name": "d1.vmdk", "size": 40 * GIB}, {"name": "d2.vmdk", "size": 100 * GIB}]}
+
     for target, name, value in (
         (connection.wvmConnect, "get_dom_cap_xml", lambda *_args, **_more: CAPABILITIES), (connection.wvmConnect, "get_nwfilters", lambda *_args: []),
         (connection.wvmConnect, "get_secrets_info", lambda *_args: []), (wvmStorages, "get_secrets_info", lambda *_args: []),
+        (wvmInstance, "usage", measured), (wvmInstance, "mem_usage", lambda *_args: {"used": 5 << 20, "total": 8 << 20, "guest_total": 8 << 20, "guest_used": (4 << 20) + random.randrange(1 << 18)}),
         (wvmCreate, "get_firmwares", lambda *_args: ["BIOS", "UEFI", "UEFI Secure Boot"]), (wvmCreate, "get_machine_types", lambda *_args: ["q35"]),
         *((module, "enabled", lambda host: host.name == "ber-prod-01") for module in list(sys.modules.values()) if getattr(module, "enabled", None) is computes.hardware.enabled),
         (computes.views, "CONN_SSH", 4), (computes.views.diagnostics, "identity", lambda _address: {}),
         (computes.bmc, "state", lambda host: "off" if lost and host.name == LOST else "on"), (computes.rescue, "reached_by", lambda peer, host: True),
         (ready, "_clock", lambda host: 74 if host.name == "osl-dr-02" else 0), (ready.elsewhere, "look", lambda cluster: None),
-        (vmware, "exports", lambda *_args: ["iso/webshop-01.ova", "vm-disks/legacy-dc.vmdk"]), (vmware, "source_path", lambda _host, source: source),
-        (vmware, "ask", lambda *_args, **_more: {"ovf": OVF.replace("web 01 (old)", "webshop-01"), "disks": [{"name": "d1.vmdk", "size": 40 * GIB}, {"name": "d2.vmdk", "size": 100 * GIB}]}),
+        (Compute, "ram_usage", property(lambda host: 38 + host.pk * 7 % 40)),
+        (vmware.wvmCreate, "file_pools", lambda *_args: {name: (SimpleNamespace(info=lambda free=free: [2, 4000 * GIB, 0, free * GIB]), f"/srv/{name}") for name, free in (("vm-disks", 2680), ("iso", 210))}),
+        (vmware, "ask", lambda *_args, **_more: {"free": 900 * GIB}), (vmware_upload, "look", exported),
     ):
         patch.object(target, name, value, create=True).start()
+    if not VMwareUpload.objects.exists():
+        upload = VMwareUpload.objects.create(key=UUID(EXPORT), user=get_user_model().objects.get(username="demo"), files=[{"name": "webshop-01.ova", "size": 31 * GIB}])
+        vmware_upload.folder(upload).mkdir(parents=True)
+        with open(vmware_upload.folder(upload) / "webshop-01.ova", "wb") as file:
+            file.truncate(31 * GIB)  # takes no room
     read = networks.map.read
 
     def bridged(host):
@@ -259,12 +292,12 @@ def samples(now):
         cpu, memory = BUSY.get(vm.name) or random.choice((4, 6, 9, 14, 18, 25, 33, 41, 55)), random.uniform(30, 80)
         for k in range(300):
             usage.append(VMSample(instance=vm, at=now - timedelta(minutes=5 * k), cpu=max(1, min(99, cpu + (0 if vm.name in BUSY else 6 * math.sin(k / 9)) + random.uniform(-2, 2))), memory=min(97, memory + random.uniform(-1, 1)),
-                                  disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=cpu / 3, disk_ms=1.5 + cpu / 30, disk_bytes=60 * GIB))
+                                  disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=cpu / 3, disk_ms=1.5 + cpu / 30, **details(cpu), disk_bytes=60 * GIB))
         grows, disk = random.choice((-.2, 0, 0, .15, .4)) if vm.name not in BUSY else .1, random.choice((0, .3, .8, 1.6))
         for back in range(2, 45):
             for hour in (3, 11, 19):
                 usage.append(VMSample(instance=vm, at=now - timedelta(days=back, hours=hour), cpu=max(1, min(99, cpu - grows * back + random.uniform(-4, 4))), memory=max(5, min(97, memory - .3 * grows * back + random.uniform(-1, 1))),
-                                      disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=max(.1, cpu / 3 + random.uniform(-1, 1)), disk_ms=1.5 + cpu / 30, disk_bytes=int((60 - disk * back) * GIB)))
+                                      disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=max(.1, cpu / 3 + random.uniform(-1, 1)), disk_ms=1.5 + cpu / 30, **details(cpu), disk_bytes=int((60 - disk * back) * GIB)))
     VMSample.objects.bulk_create(usage, batch_size=800)
     told = "".join(f"@disk /dev/{name}\n{json.dumps(row)}\n" for name, row in DISKS.items())
     data = {"readings": hardware.parse(SENSORS), "disks": health.disks(told), "arrays": health.arrays(SENSORS), "ports": health.ports("port eth0 up 1 0 0 0 0\nport eth1 up 1 0 0 0 0\n"), "clock": {"offset": 0, "synced": True}}
@@ -308,7 +341,7 @@ def many(now):
     for vm in vms:
         if vm.running_id:
             cpu, memory = random.choice((3, 4, 6, 9, 14, 18, 25, 33, 41, 55, 82)), random.uniform(25, 85)
-            use += [VMSample(instance=vm, at=now - timedelta(minutes=20 * k), cpu=cpu + random.uniform(-2, 2), memory=memory, disk_io=cpu / 4, network=cpu / 3, disk_ms=1.5 + cpu / 30, disk_bytes=60 * GIB) for k in range(3)]
+            use += [VMSample(instance=vm, at=now - timedelta(minutes=20 * k), cpu=cpu + random.uniform(-2, 2), memory=memory, disk_io=cpu / 4, network=cpu / 3, disk_ms=1.5 + cpu / 30, **details(cpu), disk_bytes=60 * GIB) for k in range(3)]
     VMSample.objects.bulk_create(use, batch_size=800)
     from vmbackups.models import Backup, BackupPolicy, BackupTarget
 
@@ -390,13 +423,14 @@ def watching(now, boss):
     UsageDay.objects.bulk_create([UsageDay(day=today - timedelta(days=back), uuid=vm.uuid, name=vm.name, customer=vm.compute.customer, site=vm.compute.site_name, cluster=vm.compute.cluster, vcpus=size_of(vm)[0], memory=size_of(vm)[1] << 10,
                                            disk=(40 + 9 * n - back // 3) * GIB, backup=(90 + 6 * n - back) * GIB, hours=24) for back in range(62) for n, vm in enumerate(Instance.objects.select_related("compute"))], batch_size=500)
     UsagePrice.objects.update_or_create(pk=1, defaults={"currency": "EUR", "vcpus": 6, "memory": "2.5", "disk": "0.08", "backup": "0.03"})
-    PatchServer.objects.create(url="https://manager.example.com", username="molnheim", password="demo", installs=True, read_at=now, tried_at=now)
+    manager = PatchServer.objects.create(name="Production", url="https://manager.example.com", username="molnheim", password="demo", installs=True, read_at=now, tried_at=now)
+    lab = PatchServer.objects.create(name="Research", url="https://uyuni.lab.example.com", username="molnheim", password="demo", installs=True, everything=False, organizations=["Midgard Labs"], read_at=now, tried_at=now)
     known = [("EXAMPLE-2026-4412", "Security update for the Linux Kernel", "security", True), ("EXAMPLE-2026-4398", "Security update for openssl-3", "security", False), ("EXAMPLE-2026-4371", "Security update for curl", "security", False),
              ("EXAMPLE-2026-4350", "Recommended update for systemd", "bugfix", False), ("EXAMPLE-2026-4322", "Recommended update for timezone", "bugfix", False)]
     for n, vm in enumerate(Instance.objects.order_by("name")[:18]):
         missing = [{"name": name, "synopsis": text, "kind": kind, "date": str(today - timedelta(days=3 + k)), "reboot": reboot} for k, (name, text, kind, reboot) in enumerate(known[:(0, 3, 2, 5)[n % 4]])]
         safe = sum(row["kind"] == "security" for row in missing)
-        PatchState.objects.create(system=1000 + n, name=f"{vm.name}.example.com", instance=vm, security=safe, other=len(missing) - safe, packages=3 * len(missing), reboot=n % 5 == 1, patches=missing, read_at=now, checked_in=now - timedelta(minutes=30))
+        PatchState.objects.create(server=lab if vm.compute.customer == "Midgard Labs" else manager, system=1000 + n, name=f"{vm.name}.example.com", instance=vm, security=safe, other=len(missing) - safe, packages=3 * len(missing), reboot=n % 5 == 1, patches=missing, read_at=now, checked_in=now - timedelta(minutes=30))
     Advisory.objects.create(name=known[0][0], cves=["CVE-2026-0001", "CVE-2026-0002"])
     for name, kind, config, events in (("On call", "email", {"to": "oncall@example.com"}, ["vm.fault", "host.offline", "host.hardware"]), ("Ops chat", "rocketchat", {"way": "api", "server": "https://chat.example.com", "user_id": "demo", "token": "demo", "channels": "#ops, #storage"}, USUAL),
                                        ("SIEM", "syslog", {"host": "siem.example.com", "port": 6514, "transport": "tls"}, list(EVENTS)), ("Zabbix", "snmp", {"host": "zabbix.example.com", "port": 162, "version": "3", "oid": "1.3.6.1.4.1.8072.9999"}, PROBLEMS)):

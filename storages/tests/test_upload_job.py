@@ -532,7 +532,7 @@ class UploadViewTests(LocalPool, UploadTestCase):
 
     def test_field_errors(self):
         for fields, status, error in (
-            ({"name": "notes.txt"}, 400, "Only .iso, .ova and .vmdk"),
+            ({"name": "notes.txt"}, 400, "Only .iso"),
             ({"file": None}, 400, "No file chunk was submitted"),
             ({"file_name": "..\x00.."}, 400, "Invalid file name"),
             ({"key": None}, 400, "no valid submission key"),

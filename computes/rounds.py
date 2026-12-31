@@ -44,20 +44,21 @@ def _states(cluster):
     from patches.models import PatchState
 
     hosts = [host for host in Compute.objects.order_by("name").prefetch_related("tags") if cluster.contains(host)]
-    known = {state.compute_id: state for state in PatchState.objects.filter(compute__in=hosts)}
+    known = {state.compute_id: state for state in PatchState.objects.filter(compute__in=hosts).select_related("server")}
     return {host: known.get(host.pk) for host in hosts}
 
 
-def _may_patch():
+def _may_patch(cluster):
+    """Whether the servers that its hosts are registered at may install; while none is registered, whether one may."""
     from patches.models import PatchServer
 
-    server = PatchServer.current()
-    return bool(server and server.enabled and server.installs)
+    servers = {state.server for state in _states(cluster).values() if state} or PatchServer.objects.filter(enabled=True)
+    return bool(servers) and (all(server.may_install for server in servers) if isinstance(servers, set) else any(server.may_install for server in servers))
 
 
 def _refusal(cluster):
     """Why the hosts cannot be patched by the panel, or None."""
-    if not _may_patch():
+    if not _may_patch(cluster):
         return _("Installing patches is turned off under Administration, Patch management")
     unknown = [host.name for host, state in _states(cluster).items() if state is None]
     if unknown:
@@ -108,7 +109,7 @@ def cluster_maintenance(request):
     for host in hosts:
         host.patches = states.get(host.pk)
     return render(request, "computes/round.html", {
-        "may_patch": _may_patch(), "stopped": words(current.stopped) if current and current.stopped else "",
+        "may_patch": _may_patch(cluster), "stopped": words(current.stopped) if current and current.stopped else "",
         **navigation, "cluster": cluster, "round": current, "hosts": hosts, "busy": busy,
         "finished": bool(hosts) and all(host.stage == "done" for host in hosts),
         "next_host": None if busy else next((host for host in hosts if host.stage == "waiting"), None)})

@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.db import transaction
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -10,6 +12,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from libvirt import libvirtError
 
 from admin.decorators import needs, superuser_only
+from instances.chosen import named_few
 from instances.models import Instance
 from logs.audit import audit
 from operations import jobs
@@ -28,12 +31,16 @@ from .models import Advisory, PatchPlan, PatchServer, PatchState
 @require_GET
 def index(request):
     """Health, Patches: every VM and host the server has, those that miss security patches first."""
-    states = list(PatchState.objects.select_related("instance__compute", "compute").defer("patches").order_by("-security", "-reboot", "-other", "name"))
+    states = list(PatchState.objects.select_related("instance__compute", "compute", "server").defer("patches").order_by("-security", "-reboot", "-other", "name"))
+    servers = list(PatchServer.objects.all())
+    places = [server.places() for server in servers if server.enabled and server.read_at]
     known = [state for state in states if state.instance_id or state.compute_id]
     return render(request, "patches/index.html", {
-        "tab": "patches", "server": PatchServer.current(), "states": known, "strangers": [state for state in states if state.host is None],
+        "tab": "patches", "servers": servers, "one": servers[0] if len(servers) == 1 else None, "installs": any(server.may_install for server in servers),
+        "read": bool(places), "states": known, "strangers": [state for state in states if state.host is None],
         "plans": PatchPlan.objects.select_related("state__instance").order_by("due", "state__name"), "zone": timezone.get_current_timezone_name(),
-        "missing": Instance.objects.filter(is_template=False, patch_state=None).select_related("compute").order_by("name"),
+        "missing": [vm for vm in reader.linux(Instance.objects.filter(is_template=False, patch_state=None).select_related("compute").prefetch_related("compute__tags").order_by("name"))
+                    if any(place.covers(vm) for place in places)] if places else [],
         "totals": {"security": sum(state.security > 0 for state in known), "reboot": sum(state.reboot for state in known),
                    "clean": sum(not state.total and state.read_at is not None for state in known)}})
 
@@ -42,10 +49,10 @@ def index(request):
 @superuser_only
 @require_GET
 def detail(request, pk):
-    state = get_object_or_404(PatchState.objects.select_related("instance__compute", "compute"), pk=pk)
+    state = get_object_or_404(PatchState.objects.select_related("instance__compute", "compute", "server"), pk=pk)
     cves = dict(Advisory.objects.filter(name__in=state.security_names).values_list("name", "cves"))
     return render(request, "patches/detail.html", {
-        "tab": "patches", "state": state, "server": PatchServer.current(), "zone": timezone.get_current_timezone_name(),
+        "tab": "patches", "state": state, "server": state.server, "zone": timezone.get_current_timezone_name(),
         "patches": [{**patch, "cves": cves.get(patch["name"], [])} for patch in state.patches]})
 
 
@@ -124,15 +131,35 @@ def acknowledge(request, pk):
 
 @never_cache
 @needs("manage_settings")
-@require_http_methods(["GET", "POST"])
+@require_GET
 def settings(request):
-    server = PatchServer.current()
-    form = ServerForm(request.POST or None, instance=server)
+    """The servers; without one, the form of the first."""
+    counts = {row["server"]: row for row in PatchState.objects.values("server").annotate(systems=Count("pk"), known=Count("pk", filter=Q(instance__isnull=False) | Q(compute__isnull=False)))}
+    servers = [{"server": server, "for": _told(server), **{key: counts.get(server.pk, {}).get(key, 0) for key in ("systems", "known")}} for server in PatchServer.objects.all()]
+    return render(request, "patches/settings.html", {"servers": servers}) if servers else redirect("patches:add")
+
+
+def _told(server):
+    """In words, what a server is for"""
+    if server.everything:
+        return _("All VMs and hosts")
+    names = [name or _("Default") for name in server.organizations] + [str(cluster) for cluster in server.clusters.all()] + [path for _pk, path in server.vm_groups]
+    return named_few(names) or _("Nothing: choose what it is for")
+
+
+@never_cache
+@needs("manage_settings")
+@require_http_methods(["GET", "POST"])
+def server(request, pk=None):
+    """The form of a server, or of another one."""
+    row = get_object_or_404(PatchServer, pk=pk) if pk else None
+    form = ServerForm(request.POST or None, instance=row)
     if request.method == "POST" and form.is_valid():
-        with audit(request, None, "Patch management", "change" if server else "add"):
+        with audit(request, None, f"Patch management {form.cleaned_data['name'] or form.cleaned_data['url']}", "change" if row else "add"), transaction.atomic():
             saved = form.save(commit=False)
             saved.asked, saved.error = True, ""
             saved.save()
+            form.save_m2m()
         if "test" not in request.POST:
             messages.success(request, _("Saved."))
             return redirect("patches:settings")
@@ -140,11 +167,10 @@ def settings(request):
             count = reader.test(saved)
         except PatchError as error:
             messages.error(request, _("Saved, but the server cannot be read: %(error)s") % {"error": error})
-        else:
-            messages.success(request, _("Saved. The server answered: the user sees %(count)s systems there.") % {"count": count})
+            return redirect("patches:server", saved.pk)
+        messages.success(request, _("Saved. The server answered: the user sees %(count)s systems there.") % {"count": count})
         return redirect("patches:settings")
-    return render(request, "patches/settings.html", {
-        "form": form, "server": server, "known": PatchState.objects.exclude(instance=None, compute=None).count(), "systems": PatchState.objects.count()})
+    return render(request, "patches/server.html", {"form": form, "server": row, "others": PatchServer.objects.exclude(pk=pk).exists()})
 
 
 @superuser_only
@@ -157,10 +183,11 @@ def read_now(request):
 
 @needs("manage_settings")
 @require_POST
-def remove(request):
-    with audit(request, None, "Patch management", "delete"):
-        PatchServer.objects.all().delete()
-        PatchState.objects.all().delete()
-        Advisory.objects.all().delete()
+def remove(request, pk):
+    row = get_object_or_404(PatchServer, pk=pk)
+    with audit(request, None, f"Patch management {row}", "delete"):
+        row.delete()
+        if not PatchServer.objects.exists():
+            Advisory.objects.all().delete()
     messages.success(request, _("The server and what was read from it are removed from the panel."))
     return redirect("patches:settings")

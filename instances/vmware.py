@@ -1,14 +1,19 @@
-"""A VM made from an export of VMware: an OVA, an OVF or a VMDK in a storage pool of the host. The host reads and converts it (vmware_disk);
-nothing is installed there but qemu-img, which every KVM host has. The VM is then made as any other (jobs.CreateInstance)."""
+"""A VM made from an export of VMware: an OVA, an OVF or a VMDK that the browser uploaded (vmware_upload). The job sends it to the host over SSH,
+where it is converted (vmware_disk); nothing is installed there but qemu-img, which every KVM host has. The VM is then made as any other
+(jobs.CreateInstance)."""
 import json
-import posixpath
+import logging
 import re
 import select
 import subprocess
+import tarfile
 import tempfile
+import threading
 import time
 from pathlib import Path
 from shlex import quote
+from urllib.parse import urlencode
+from uuid import UUID
 
 from django import forms
 from django.contrib import messages
@@ -23,13 +28,13 @@ from lxml import etree
 
 from admin.decorators import superuser_only
 from appsettings.settings import app_settings
-from computes import inventory as fleet_tree
 from computes.models import Cluster, Compute
 from computes.remote import ssh
-from molnheim.middleware import error_text, leave_panel, panel_form
+from molnheim.middleware import error_text, leave_panel, panel_steps
+from molnheim.common_tags import binary_size
 from operations import claims, jobs
 from operations.jobs import Cancelled, register
-from operations.models import Claim
+from operations.models import Claim, Operation
 from operations.utils import busy_message
 from storages.models import managed_pool
 from vmbackups.models import BackupTargetPool
@@ -37,16 +42,19 @@ from vrtManager import util
 from vrtManager.connection import CONN_SSH
 from vrtManager.create import wvmCreate
 
+from . import vmware_upload
+from .models import VMwareUpload
 from .setup import tag_names
 from .forms import GUEST_PROFILES
 from .jobs import CreateInstance, _import_names
 from .own_vm import default_machine, own_params
 from .utils import in_mib
+from .vmware_disk import STAGED
 
-ENDINGS = (".ova", ".ovf", ".vmdk")
-LOOK = 90  # seconds
+SHORT = 90  # seconds for an answer that takes no work
 MOST = 16  # disks and network cards
 SAFE, VIRTIO = "safe", "virtio"
+NOBODY = str(UUID(int=0))  # in an address that a script completes with the upload's key
 
 
 # -- the host ----------------------------------------------------------------
@@ -63,16 +71,32 @@ def _command(compute):
         raise util.OperationError(gettext_noop("The host's address or login is not valid")) from err
 
 
-def ask(compute, data, seconds, at_progress=None):
-    """The host's answer to a request. at_progress(percent or None) is called at least each two seconds and may raise: the host then stops."""
+def _send(process, body, gone):
+    """Writes the file after the request, until it ends or the work does (gone)."""
+    try:
+        with open(body, "rb") as source:
+            while not gone.is_set() and (piece := memoryview(source.read(1 << 20))):
+                while piece and not gone.is_set():
+                    piece = piece[process.stdin.write(piece):]
+    except OSError:
+        pass  # the host ended it, and says why
+
+
+def ask(compute, data, seconds, at_progress=None, body=None):
+    """The host's answer to a request. at_progress(number or None) is called at least each two seconds and may raise: the host then stops.
+    body: a file of the panel, sent after the request."""
     until = time.monotonic() + seconds
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(_command(compute), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, bufsize=0)
+        sender, gone = None, threading.Event()
         try:
             try:
                 process.stdin.write(json.dumps(data).encode() + b"\n")
             except BrokenPipeError:
                 pass  # its error says why
+            if body:
+                sender = threading.Thread(target=_send, args=(process, body, gone), daemon=True)
+                sender.start()
             text = b""
             while True:
                 if time.monotonic() > until:
@@ -96,6 +120,10 @@ def ask(compute, data, seconds, at_progress=None):
                     at_progress(percent)
             process.wait(10)
         finally:
+            gone.set()
+            if sender and sender.is_alive():
+                process.kill()  # it may wait for the host to read; the host sees the end, and stops
+                sender.join()
             process.stdin.close()  # the host stops what it still does
             try:
                 process.wait(5)
@@ -191,10 +219,13 @@ def described(text):
     return found
 
 
-def look(compute, path):
-    """What the export at the path has: described(), with disks [{name, size}] in the VM's order; refuses one with a disk that cannot be converted."""
-    told = ask(compute, {"do": "look", "source": path}, LOOK)
-    found = {"name": posixpath.basename(path).rpartition(".")[0], "vcpu": 2, "memory": 2048, "cards": [""], "profile": "linux", "uefi": False, "secure": False,
+def look(upload):
+    """What the export has: described(), with disks [{name, size}] in the VM's order; refuses one with a disk that cannot be converted."""
+    try:
+        told, source = vmware_upload.look(upload), vmware_upload.main_file([file["name"] for file in upload.files])
+    except (ValueError, OSError, tarfile.TarError) as err:
+        raise util.OperationError(gettext_noop("The export cannot be read: %(error)s"), error=str(err)) from err
+    found = {"name": source.rpartition(".")[0], "vcpu": 2, "memory": 2048, "cards": [""], "profile": "linux", "uefi": False, "secure": False,
              **described(told["ovf"])}
     disks = {disk["name"]: disk for disk in told["disks"]}
     order = [name for name in dict.fromkeys(found.get("disks") or disks) if name]
@@ -210,20 +241,39 @@ def look(compute, path):
     return found
 
 
+def _uploaded(params):
+    """The upload of a job, whole"""
+    upload = VMwareUpload.objects.filter(key=params["upload"]).first()
+    if upload is None or not vmware_upload.complete(upload):
+        raise util.OperationError(gettext_noop("The upload is gone or not complete: upload the export again"))
+    return upload
+
+
+def _clean(compute, staged):
+    try:
+        ask(compute, {"do": "clean", "folder": staged}, SHORT)
+    except (util.OperationError, OSError, ValueError) as err:
+        logging.getLogger(__name__).warning("%s could not be deleted on %s: %s", staged, compute.name, err)
+
+
 # -- the job -----------------------------------------------------------------
 
 @register
 class ImportVMware(CreateInstance):
-    """Converts the disks of an export into a pool, then makes the VM of them. A cancel while they are converted, and any failure, deletes them."""
+    """Sends an uploaded export to the pool, converts its disks there, then makes the VM of them. A cancel until they are converted, and any
+    failure, deletes what it wrote; the upload stays then, to try again."""
 
     name = "instance.import"
     label = gettext_noop("Import VM from VMware")
     cancellable = True
+    progress_bytes = True  # of the files sent, then of the disks converted
+    time_limit = 24 * 3600
 
     def normalize(self, raw):
         params = super().normalize({key: value for key, value in raw.items() if key not in ("source", "source_disks", "source_sizes")})
         count = len(raw["source_disks"])
-        params.update(source=str(raw["source"]), source_disks=[str(name) for name in raw["source_disks"]], source_sizes=[int(size) for size in raw.get("source_sizes", [])][:count], devices=params["devices"][:1] * count,
+        params.update(upload=str(UUID(str(raw["upload"]))), source=str(raw["source"]), source_disks=[str(name) for name in raw["source_disks"]],
+                      source_sizes=[int(size) for size in raw.get("source_sizes", [])][:count], devices=params["devices"][:1] * count,
                       hdd_size=0, storage="", template="", iso="")
         # the volumes the disks become: the VM is made from them
         params["images"] = ",".join(f"{params['import_pool']}/{base}.qcow2" for base in _import_names(params))
@@ -232,26 +282,25 @@ class ImportVMware(CreateInstance):
     def validate(self, user, params):
         if not user.is_superuser:
             raise PermissionDenied
-        source_path(Compute.objects.get(pk=params["compute"]), params["source"])
+        _uploaded(params)
         super().validate(user, params)
 
     def plan(self, user, params):
         plan = super().plan(user, params)
-        pool, _sep, name = params["source"].partition("/")
-        plan.claims[claims.volume_key(params["compute"], pool, name)] = Claim.SHARED
-        plan.intent["done"], plan.intent["total"] = 0, 100 * len(params["source_disks"])
+        plan.claims[vmware_upload.claim_key(params["upload"])] = Claim.EXCLUSIVE
+        plan.intent["done"], plan.intent["total"] = 0, sum(file["size"] for file in _uploaded(params).files)
         return plan
 
     def precheck(self, op, ctx):
         super().precheck(op, ctx)
-        source_path(Compute.objects.get(pk=op.params["compute"]), op.params["source"])
+        _uploaded(op.params)
 
     def run(self, op, ctx):
         data = op.params
-        compute = Compute.objects.get(pk=data["compute"])
-        source = source_path(compute, data["source"])
+        compute, upload = Compute.objects.get(pk=data["compute"]), _uploaded(data)
         conn = wvmCreate(compute.hostname, compute.login, compute.type)
         pool, folder = conn.file_pools()[data["import_pool"]]
+        staged = f"{folder}/{STAGED}{op.intent['uuid']}"
         made = []
 
         def stop_if_cancelled():
@@ -259,25 +308,48 @@ class ImportVMware(CreateInstance):
             if op.cancel_requested:
                 raise Cancelled
 
-        ctx.record_intent(done=0)
-        ctx.set_phase(gettext_noop("Converting the disks"))
+        weight = sum(file["size"] for file in upload.files)
+        room = ask(compute, {"do": "ready", "folder": folder}, SHORT)["free"]
+        if room < weight:
+            raise util.OperationError(gettext_noop("The pool %(pool)s has no room for the export and its disks"), pool=data["import_pool"])
         try:
-            for index, (name, base) in enumerate(zip(data["source_disks"], _import_names(data))):
-                def at_progress(percent, index=index):
+            ctx.record_intent(done=0, total=weight, staged=staged)
+            ctx.set_phase(gettext_noop("Copying the export to the host"))
+            before = 0
+            for file in upload.files:
+                def at_copy(got, before=before):
+                    stop_if_cancelled()
+                    if got is not None:
+                        ctx.record_intent(done=before + got)
+
+                stop_if_cancelled()
+                ask(compute, {"do": "receive", "folder": staged, "name": file["name"], "size": file["size"]}, self.time_limit, at_copy,
+                    body=vmware_upload.folder(upload) / file["name"])
+                before += file["size"]
+            sizes = [*data["source_sizes"], *[1] * len(data["source_disks"])]
+            ctx.record_intent(done=0, total=max(1, sum(sizes[:len(data["source_disks"])])))
+            ctx.set_phase(gettext_noop("Converting the disks"))
+            before = 0
+            for name, base, size in zip(data["source_disks"], _import_names(data), sizes):
+                def at_progress(percent, before=before, size=size):
                     stop_if_cancelled()
                     if percent is not None:
-                        ctx.record_intent(done=100 * index + percent)
+                        ctx.record_intent(done=before + size * percent // 100)
 
                 stop_if_cancelled()
                 made.append(f"{base}.qcow2")
-                ask(compute, {"do": "convert", "source": source, "name": name, "target": f"{folder}/{base}.qcow2"}, self.time_limit, at_progress)
-            ctx.record_intent(done=100 * len(made))
+                ask(compute, {"do": "convert", "source": f"{staged}/{data['source']}", "name": name, "target": f"{folder}/{base}.qcow2"}, self.time_limit, at_progress)
+                before += size
+            ctx.record_intent(done=before)
+            _clean(compute, staged)
             pool.refresh(0)
             stop_if_cancelled()
+            ctx.set_phase(gettext_noop("Creating the VM"))
             # the disks are volumes of the pool now, and none is copied again
             op.params = {**data, "import_pool": ""}
-            return super().run(op, ctx)
+            result = super().run(op, ctx)
         except BaseException:
+            _clean(compute, staged)
             if not self._defined(conn, op):
                 pool.refresh(0)
                 for name in set(made) & set(pool.listVolumes()):
@@ -285,6 +357,18 @@ class ImportVMware(CreateInstance):
             raise
         finally:
             op.params = data
+        vmware_upload.discard(upload)
+        return result
+
+    def reconcile(self, op):
+        """The worker stopped: what it had sent goes, and so does the upload of a VM that was made."""
+        outcome = super().reconcile(op)
+        if op.intent.get("staged"):
+            _clean(Compute.objects.get(pk=op.params["compute"]), op.intent["staged"])
+        if outcome.state == Operation.SUCCEEDED:
+            for upload in VMwareUpload.objects.filter(key=op.params["upload"]):
+                vmware_upload.discard(upload)
+        return outcome
 
     @staticmethod
     def _defined(conn, op):
@@ -308,32 +392,6 @@ class ImportVMware(CreateInstance):
 
 # -- the page ----------------------------------------------------------------
 
-def exports(compute, conn):
-    """["pool/file"] of the OVA, OVF and VMDK files in the host's pools; the parts of a VMDK are left out."""
-    kept = set(BackupTargetPool.objects.filter(compute=compute).values_list("pool", flat=True))
-    found = []
-    for name, (pool, _folder) in sorted(conn.file_pools().items()):
-        if name in kept:
-            continue
-        pool.refresh(0)
-        files = pool.listVolumes()
-        ovfs = [file for file in files if file.lower().endswith(".ovf")]
-        found += [f"{name}/{file}" for file in sorted(files) if file.lower().endswith(ENDINGS) and not re.search(r"-(flat|ctk|delta|s\d{3}|f\d{3})\.vmdk$", file, re.I)
-                  and not (ovfs and file.lower().endswith(".vmdk") and any(file.startswith(ovf[:-4]) for ovf in ovfs))]
-    return found
-
-
-def source_path(compute, source):
-    """The path on the host of "pool/file"; refuses what is no export in a pool of files."""
-    pool, _sep, name = source.partition("/")
-    pools = wvmCreate(compute.hostname, compute.login, compute.type).file_pools()
-    if pool not in pools or "/" in name or not name.lower().endswith(ENDINGS):
-        raise util.OperationError(gettext_noop("Choose an OVA, OVF or VMDK file in a storage pool of the host"))
-    if name not in pools[pool][0].listVolumes():
-        raise util.OperationError(gettext_noop("The pool has no volume named %(name)s"), name=name)
-    return f"{pools[pool][1]}/{name}"
-
-
 class ImportForm(forms.Form):
     name = forms.RegexField(r"^[a-zA-Z0-9._-]+$", label=gettext_lazy("Name"), max_length=64, error_messages={
         "invalid": gettext_lazy("The name of the virtual machine must not contain any special characters")})
@@ -348,7 +406,7 @@ class ImportForm(forms.Form):
 
     def __init__(self, *args, pools, networks, firmwares, cards, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["storage"].choices = [(name, name) for name in pools]
+        self.fields["storage"].choices = [(name, _("%(name)s · %(free)s free") % {"name": name, "free": binary_size(free)}) for name, free in pools]
         self.fields["firmware"].choices = [(name, name) for name in firmwares]
         self.cards = []
         for index, told in enumerate(cards):
@@ -367,7 +425,7 @@ def group_of(compute, path):
     return {"vm_group": path[:80], "cluster_id": cluster.pk} if path and cluster else {}
 
 
-def _params(compute, conn, data, source, found, cards):
+def _params(compute, conn, data, upload, found, cards):
     params = own_params(compute, None, conn, {
         "name": data["name"], "guest_profile": data["guest_profile"], "vcpu": data["vcpu"], "memory": data["memory"] / 1024, "hdd_size": 0, "storage": "",
         "networks": ",".join(data[field] for field in cards), "iso": ""})
@@ -377,53 +435,58 @@ def _params(compute, conn, data, source, found, cards):
     buses = conn.get_disk_bus_types(params["arch"], params["machine"])
     bus = "virtio" if virtio else next((bus for bus in ("sata", "scsi", "ide") if bus in buses), "virtio")
     return {**params, "firmware": data["firmware"], "net_model": model, "import_pool": data["storage"], "devices": [["disk", bus]],
-            "source": source, "source_disks": [disk["name"] for disk in found["disks"]], "source_sizes": [int(disk.get("size") or 0) for disk in found["disks"]]}
+            "upload": str(upload.key), "source": vmware_upload.main_file([file["name"] for file in upload.files]), "source_disks": [disk["name"] for disk in found["disks"]], "source_sizes": [int(disk.get("size") or 0) for disk in found["disks"]]}
 
 
 @superuser_only
-@panel_form
-@require_http_methods(["GET", "POST"])
-def import_vm(request, compute_id=None):
-    """The host, an export on it, then the VM as the export describes it, to change before it is made."""
-    if compute_id is None:
-        from computes.views import read_hosts
+@panel_steps
+@require_http_methods(["GET"])
+def import_vm(request):
+    """The first step: the export, sent by the browser. Its host comes next (views.new_vm), or the one asked for."""
+    host = Compute.objects.filter(pk=request.GET["host"]).first() if request.GET.get("host", "").isdecimal() else None
+    query = request.GET.copy()
+    for name in ("host", "panel", "new"):
+        query.pop(name, None)
+    chosen = reverse("instances:import_vm_on", args=[NOBODY, host.pk]) if host else f"{reverse('instances:index')}?{urlencode({'new': 1, 'vmware': NOBODY})}{'&' + query.urlencode() if query else ''}"
+    return render(request, "instances/import_vm.html", {"waiting": vmware_upload.waiting(request.user), "next": chosen, "nobody": NOBODY})
 
-        chosen, hosts = request.GET.get("host", ""), fleet_tree.scoped(request, list(Compute.objects.order_by("name").prefetch_related("tags")))
-        if any(str(host.pk) == chosen for host in hosts):
-            return redirect(reverse("instances:import_vm", args=[int(chosen)]) + ("?panel=1" if request.in_panel else ""))
-        read_hosts(hosts)
-        ready = [host for host in hosts if host.status is True and not host.maintenance and not host.read_only]
-        if len(ready) == 1:
-            return redirect(reverse("instances:import_vm", args=[ready[0].pk]) + ("?panel=1" if request.in_panel else ""))
-        return render(request, "instances/import_vm.html", {"hosts": ready})
-    compute = get_object_or_404(Compute, pk=compute_id)
-    source = request.POST.get("source") or request.GET.get("source", "")
-    context = {"compute": compute, "source": source}
+
+@superuser_only
+@panel_steps
+@require_http_methods(["GET", "POST"])
+def import_vm_on(request, key, compute_id):
+    """The VM as the export describes it, to change before it is made."""
+    compute, upload = get_object_or_404(Compute, pk=compute_id), get_object_or_404(VMwareUpload, key=key)
+    context = {"compute": compute, "upload": upload}
     try:
         compute.refuse_new_vms()
+        if not vmware_upload.complete(upload):
+            return redirect("instances:import_vm")
         conn = wvmCreate(compute.hostname, compute.login, compute.type)
-        context["exports"] = exports(compute, conn)
-        if source:
-            found = look(compute, source_path(compute, source))
-            arch = app_settings.INSTANCE_ARCH_DEFAULT_TYPE
-            firmwares = conn.get_firmwares(arch, default_machine(conn, arch))
-            wanted = "UEFI Secure Boot" if found["secure"] else "UEFI" if found["uefi"] else "BIOS"
-            kept = set(BackupTargetPool.objects.filter(compute=compute).values_list("pool", flat=True))
-            free = {name: pool.info()[3] for name, (pool, _folder) in conn.file_pools().items() if name not in kept and not managed_pool(compute, name)}
-            pools = sorted(free, key=lambda name: (-free[name], name))  # the emptiest first
-            networks = sorted(conn.get_networks())
-            form = ImportForm({**request.POST.dict(), "memory": in_mib(request.POST, "memory"), "memory_unit": ""} if "import" in request.POST else None, pools=pools, networks=networks, firmwares=firmwares, cards=found["cards"] or [""],
-                              initial={**{key: found[key] for key in ("name", "vcpu", "memory")}, "guest_profile": found["profile"],
-                                       "firmware": wanted if wanted in firmwares else None})
-            context.update(form=form, found=found, total=sum(disk["size"] for disk in found["disks"]), lacks=wanted if wanted not in firmwares else "")
-            if form.is_valid():
-                op = jobs.submit("instance.import", request.user, {**_params(compute, conn, form.cleaned_data, source, found, form.cards), "redundant": request.POST.get("redundant", ""), **group_of(compute, request.POST.get("vm_group", "")), "backup_policy": request.POST.get("backup_policy", "")[:18],
-                                                                   "vm_tags": ",".join(tag_names(request.POST.getlist("vm-tags")))},
-                                 request.POST.get("submission_key", ""))
-                jobs.remember_job(request, op)
-                return leave_panel(request, reverse("operations:job", args=[op.pk]))
+        found = look(upload)
+        arch = app_settings.INSTANCE_ARCH_DEFAULT_TYPE
+        firmwares = conn.get_firmwares(arch, default_machine(conn, arch))
+        wanted = "UEFI Secure Boot" if found["secure"] else "UEFI" if found["uefi"] else "BIOS"
+        kept = set(BackupTargetPool.objects.filter(compute=compute).values_list("pool", flat=True))
+        free = {name: pool.info()[3] for name, (pool, _folder) in conn.file_pools().items() if name not in kept and not managed_pool(compute, name)}
+        pools = sorted(free, key=lambda name: (-free[name], name))  # the emptiest first
+        networks = sorted(conn.get_networks())
+        form = ImportForm({**request.POST.dict(), "memory": in_mib(request.POST, "memory"), "memory_unit": ""} if request.method == "POST" else None,
+                          pools=[(name, free[name]) for name in pools], networks=networks, firmwares=firmwares, cards=found["cards"] or [""],
+                          initial={**{key: found[key] for key in ("name", "vcpu", "memory")}, "guest_profile": found["profile"],
+                                   "firmware": wanted if wanted in firmwares else None})
+        context.update(form=form, found=found, total=sum(disk["size"] for disk in found["disks"]), sent=sum(file["size"] for file in upload.files),
+                       lacks=wanted if wanted not in firmwares else "")
+        if form.is_valid():
+            ask(compute, {"do": "ready", "folder": conn.file_pools()[form.cleaned_data["storage"]][1]}, SHORT)  # refused here, not after the copy
+            op = jobs.submit("instance.import", request.user, {
+                **_params(compute, conn, form.cleaned_data, upload, found, form.cards), "redundant": request.POST.get("redundant", ""),
+                **group_of(compute, request.POST.get("vm_group", "")), "backup_policy": request.POST.get("backup_policy", "")[:18],
+                "vm_tags": ",".join(tag_names(request.POST.getlist("vm-tags")))}, request.POST.get("submission_key", ""))
+            jobs.remember_job(request, op)
+            return leave_panel(request, reverse("operations:job", args=[op.pk]))
     except claims.Busy as busy:
         messages.error(request, busy_message(busy, request.user))
     except (util.OperationError, libvirtError, jobs.SubmissionConflict, OSError) as err:
         messages.error(request, error_text(request, err))
-    return render(request, "instances/import_vm.html", context)
+    return render(request, "instances/import_vm_on.html", context)

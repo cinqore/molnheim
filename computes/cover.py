@@ -138,6 +138,29 @@ def rows(vms, cluster):
     return vms
 
 
+def marks(vm, gaps=()):
+    """[{icon, state, text, key}]: whether the VM is backed up, has snapshots by a schedule and is redundant, as small signs beside its name.
+    gaps: what keeps it from starting on another host."""
+    cluster = Cluster.of(vm.compute)
+    if vm.is_template or cluster is None or not Instance.objects.filter(pk=vm.pk).exists():  # deleted while its page is made
+        return []
+    rows([vm], cluster)
+    found = []
+    for part, title in _titles().items():
+        state, word, more, _names = vm.cover[part]
+        names = ", ".join(policy.name for policy in vm.schedules.get(part, ()))
+        if part == "backup":  # its word is a time, which the page has already
+            word, more = {GOOD: (_("Scheduled"), names), LOOK: (_("Overdue") if names else _("No schedule"), names or more), BAD: (_("None"), more), NONE: (_("Not set up"), more)}[state]
+        elif part == "snapshots":
+            more = names
+        elif gaps:
+            more = " · ".join(gaps)
+        icon = {"backup": "archive", "snapshots": "camera", "redundancy": "shield"}[part]
+        icon += {"redundancy": {GOOD: "-check", LOOK: "-exclamation"}.get(state, "-x")}.get(part, "-fill" if state in (GOOD, LOOK) else "")
+        found.append({"key": part, "icon": icon, "state": state, "text": f"{title}: {word}" + (f" · {more}" if more else "")})
+    return found
+
+
 def _titles():
     return {"backup": _("Backups"), "snapshots": _("Snapshots"), "redundancy": _("Redundancy")}
 

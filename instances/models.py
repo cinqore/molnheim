@@ -2,6 +2,7 @@ import hashlib
 from contextlib import suppress
 from datetime import datetime
 from datetime import timezone as dt_timezone
+from uuid import uuid4
 
 from computes.models import Compute
 from django.conf import settings
@@ -812,6 +813,10 @@ class VMSample(models.Model):
     network = models.FloatField(null=True)  # Mbit/s, in and out
     disk_ms = models.FloatField(null=True)  # how long its storage took for a request
     disk_bytes = models.BigIntegerField(null=True)  # what its disks take on their storage
+    disk_read = models.FloatField(null=True)  # MB/s of disk_io that were read; the rest was written
+    net_in = models.FloatField(null=True)  # Mbit/s of network that came in; the rest went out
+    disk_requests = models.FloatField(null=True)  # a second
+    cpu_wait = models.FloatField(null=True)  # % of the time that its vCPUs were ready to run and waited for a processor of the host
 
     class Meta:
         indexes = [models.Index(fields=["instance", "at"], name="vm_sample_series"),
@@ -1185,3 +1190,11 @@ class RestartCopy(models.Model):
     at = models.DateTimeField(null=True, editable=False)  # all of it was the same on the host
     tried_at = models.DateTimeField(default=timezone.now, editable=False)
     error = models.JSONField(default=list, editable=False)  # operations.utils.say
+
+
+class VMwareUpload(models.Model):
+    """An export of VMware that the browser sent, until a VM is made of it (instances.vmware_upload)."""
+    key = models.UUIDField(default=uuid4, unique=True, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    files = models.JSONField(default=list)  # [{name, size}], as the browser told
+    touched = models.DateTimeField(default=timezone.now, db_index=True)

@@ -1,4 +1,5 @@
 """The patches VMs and hosts miss, read from SUSE Multi-Linux Manager or Uyuni."""
+import json
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -7,13 +8,13 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from computes.models import Compute
-from instances import attention, rules
-from instances.models import Instance
+from computes.models import Cluster, Compute
+from instances import attention, chosen as chosen_vms, rules
+from instances.models import Instance, SavedConfig
 from operations.models import Alert, NotifyTarget
 from operations.utils import words
 from patches import reader
-from patches.models import Advisory, PatchServer, PatchState
+from patches.models import Advisory, PatchServer, PatchState, rename_organization
 
 from .fake import FakeManager, erratum
 
@@ -75,18 +76,32 @@ class PatchTests(TestCase):
         self.server.unchecked = True
         self.assertTrue(self.read(), self.server.error)
         # as the form has it: off to begin with, and said what user the server needs
-        page = self.client.get(reverse("patches:settings"))
-        self.assertContains(page, "not with an API token")
-        sent = {"url": self.fake.url, "username": "api", "ca": "", "enabled": "on"}
-        self.client.post(reverse("patches:settings"), {**sent, "unchecked": "on"})
-        self.assertTrue(PatchServer.current().unchecked)
-        self.client.post(reverse("patches:settings"), sent)
-        self.assertFalse(PatchServer.current().unchecked)
+        url = reverse("patches:server", args=[self.server.pk])
+        self.assertContains(self.client.get(url), "not with an API token")
+        sent = {"url": self.fake.url, "username": "api", "ca": "", "enabled": "on", "everything": "yes"}
+        self.client.post(url, {**sent, "unchecked": "on"})
+        self.assertTrue(PatchServer.objects.get().unchecked)
+        self.client.post(url, sent)
+        self.assertFalse(PatchServer.objects.get().unchecked)
 
     def test_a_certificate_for_another_name_is_told_as_that(self):
         self.server.url = self.fake.url.replace("127.0.0.1", "localhost")
         self.assertFalse(self.read())
         self.assertIn("is for another name", self.server.error)
+
+    def test_only_linux_is_looked_for(self):
+        for name, uuid, system, xml in (("dc", "c1", "Microsoft Windows Server 2022", ""), ("old-win", "c2", "", "<domain><features><hyperv/></features></domain>"), ("bsd", "c3", "FreeBSD 14", ""),
+                                        ("plain", "c4", "", "<domain/>"), ("suse", "c5", "openSUSE Leap 16.0", "")):
+            vm = Instance.objects.create(compute=self.host, name=name, uuid=uuid, file_systems={"os": system} if system else {})
+            if xml:
+                SavedConfig.objects.create(instance=vm, xml=xml)
+        self.fake.systems[5] = {"name": "dc"}
+        self.read()
+        self.assertIsNone(PatchState.objects.get(name="dc").host)
+        self.assertEqual([vm.name for vm in self.client.get(reverse("patches:index")).context["missing"]], ["plain", "suse"])
+        self.fake.systems = {}
+        self.read()
+        self.assertContains(self.client.get(reverse("patches:index")), "The server shows this user no systems.")
 
     def test_a_guest_the_panel_does_not_have_is_not_guessed_by_its_name(self):
         self.fake.systems = {1: {"name": "web", "uuid": "99999999-0000-4000-8000-000000000009"}}
@@ -150,7 +165,6 @@ class PatchTests(TestCase):
         self.assertTrue(reader.due(self.server, now))
         self.server.enabled = False
         self.assertFalse(reader.due(self.server, now))
-        self.assertFalse(reader.due(None, now))
 
     def test_needs_attention_until_another_patch_is_missing(self):
         self.read()
@@ -186,10 +200,10 @@ class PatchTests(TestCase):
         self.assertContains(self.client.get(reverse("patches:index")), "Connect a server")
 
     def test_the_settings_keep_the_password_and_do_not_show_it(self):
-        url = reverse("patches:settings")
+        url = reverse("patches:server", args=[self.server.pk])
         page = self.client.get(url)
         self.assertNotContains(page, "secret")
-        data = {"url": self.fake.url + "/rhn/", "username": "api", "password": "", "ca": self.fake.ca, "enabled": "on", "test": "1"}
+        data = {"url": self.fake.url + "/rhn/", "username": "api", "password": "", "ca": self.fake.ca, "enabled": "on", "everything": "yes", "test": "1"}
         page = self.client.post(url, data, follow=True)
         self.assertContains(page, "the user sees 4 systems there")
         self.server.refresh_from_db()
@@ -200,7 +214,7 @@ class PatchTests(TestCase):
         for wrong in ({"url": "http://manager"}, {"url": "https://user:pw@manager"}, {"ca": "x"}):
             self.assertTrue(self.client.post(url, {**data, **wrong}).context["form"].errors, wrong)
         self.assertContains(self.client.post(url, {**data, "password": "wrong"}, follow=True), "cannot be read")
-        self.client.post(reverse("patches:remove"))
+        self.client.post(reverse("patches:remove", args=[self.server.pk]))
         self.assertFalse(PatchServer.objects.exists())
 
     def test_who_may(self):
@@ -219,5 +233,57 @@ class PatchTests(TestCase):
         self.assertTrue(self.server.asked)
         with patch("patches.reader.read") as read:
             reader.run()
-            reader._running.join(5)
+            reader._running[self.server.pk].join(5)
         read.assert_called_once()
+
+    def test_two_servers_share_a_cluster(self):
+        """A VM belongs to the server that heard of it last; one that is for other places does not look for it."""
+        lab = FakeManager()
+        self.addCleanup(lab.close)
+        lab.systems = {1: {"name": "web", "uuid": WEB, "last_checkin": "2026-12-20T01:00:00Z", "errata": [erratum("LAB-1")]},
+                       2: {"name": "db", "uuid": DB, "last_checkin": "2026-12-26T01:00:00Z", "errata": [erratum("LAB-1"), erratum("LAB-2")]}}
+        other = PatchServer.objects.create(name="Lab", url=lab.url, username="api", password="secret", ca=lab.ca)
+        self.assertTrue(self.read() and reader.read(other))
+        self.assertEqual([(self.state(vm).server, self.state(vm).security) for vm in (self.web, self.db)], [(self.server, 1), (other, 2)])
+        self.read()  # it does not take the VM back
+        self.assertEqual(self.state(self.db).server, other)
+        self.assertEqual(PatchState.objects.get(server=self.server, system=2).host, None)
+        page = self.client.get(reverse("patches:index"))
+        self.assertContains(page, "Lab ·")
+        self.assertEqual({state.name for state in page.context["strangers"]}, {"laptop", "web", "DB.example.com"})
+        self.assertContains(self.client.get(reverse("patches:detail", args=[self.state(self.db).pk])), f"{lab.url}/rhn/systems")
+        self.client.post(reverse("patches:remove", args=[other.pk]))
+        self.assertEqual(set(PatchState.objects.values_list("server", flat=True)), {self.server.pk})
+        self.assertTrue(Advisory.objects.exists())
+
+    def test_what_a_server_is_for(self):
+        Compute.objects.filter(pk=self.host.pk).update(customer="Acme", cluster="Main")
+        self.host.refresh_from_db()
+        cluster = Cluster.of(self.host) or Cluster.objects.create(customer="Acme", datacenter=self.host.site_name, name="Main")
+        Instance.objects.filter(pk=self.web.pk).update(vm_group="Shop / Web")
+        self.web.refresh_from_db()
+        url, sent = reverse("patches:server", args=[self.server.pk]), {"url": self.fake.url, "username": "api", "ca": self.fake.ca, "enabled": "on", "everything": "no"}
+        self.assertTrue(self.client.post(url, sent).context["form"].errors)
+        for chosen, vms, host in (({"organizations": ["Acme"]}, 2, True), ({"clusters": [cluster.pk]}, 2, True), ({"vm_groups": [json.dumps([cluster.pk, "Shop"])]}, 1, False)):
+            with self.subTest(chosen):
+                self.assertRedirects(self.client.post(url, {**sent, **chosen}), reverse("patches:settings"))
+                server = PatchServer.objects.get()
+                places = server.places()
+                self.assertEqual((sum(map(places.covers, (self.web, Instance.objects.get(pk=self.db.pk)))), places.covers(self.host)), (vms, host))
+                self.assertTrue(reader.read(server), server.error)
+                self.assertEqual((PatchState.objects.filter(instance__isnull=False).count(), PatchState.objects.filter(compute=self.host).exists()), (vms, host))
+        # of the VMs that are not registered, only those the server is for are told
+        PatchState.objects.all().delete()
+        PatchServer.objects.update(read_at=timezone.now())
+        self.assertEqual(self.client.get(reverse("patches:index")).context["missing"], [self.web])
+        chosen_vms.rename(cluster, "Shop", "Store")
+        self.assertEqual(PatchServer.objects.get().vm_groups, [[cluster.pk, "Store"]])
+        PatchServer.objects.update(organizations=["Acme"], vm_groups=[])
+        Compute.objects.update(customer="Acme 2")
+        Cluster.objects.update(customer="Acme 2")
+        rename_organization("Acme", "Acme 2")
+        self.assertEqual(PatchServer.objects.get().organizations, ["Acme 2"])
+        cluster.delete()
+        PatchServer.objects.update(organizations=[])
+        self.assertFalse(PatchServer.objects.get().places().covers(self.web))  # nothing left is not everything
+        self.assertContains(self.client.get(reverse("patches:settings")), "choose what it is for")

@@ -23,9 +23,9 @@ class PlanTests(TestCase):
         self.client.force_login(self.root)
         self.host = Compute.objects.create(name="srv1", hostname="192.0.2.1", login="u", type=2)
         self.web = Instance.objects.create(compute=self.host, name="web", uuid="u1")
-        self.state = PatchState.objects.create(system=1, name="web", instance=self.web, security=1, read_at=timezone.now())
-        self.of_host = PatchState.objects.create(system=2, name="srv1", compute=self.host, security=1, read_at=timezone.now())
-        PatchServer.objects.create(url="https://m.example.com", username="u", password="p", installs=True, read_at=timezone.now())
+        server = PatchServer.objects.create(url="https://m.example.com", username="u", password="p", installs=True, read_at=timezone.now())
+        self.state = PatchState.objects.create(server=server, system=1, name="web", instance=self.web, security=1, read_at=timezone.now())
+        self.of_host = PatchState.objects.create(server=server, system=2, name="srv1", compute=self.host, security=1, read_at=timezone.now())
         NotifyTarget.objects.create(name="mail", kind="email", config={}, events=["job.failed"])
 
     def post(self, **values):

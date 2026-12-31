@@ -26,15 +26,16 @@ MOST = 500  # patches of a job
 SECURITY, ALL, CHOSEN = "security", "all", "chosen"
 
 
-def server_or_refuse():
-    server = PatchServer.current()
-    if server is None or not server.enabled or not server.installs:
+def server_or_refuse(state):
+    """The server that the system is registered at"""
+    server = state.server
+    if not server.may_install:
         raise OperationError(_("Installing patches is turned off under Administration, Patch management"))
     return server
 
 
 def _state(pk):
-    state = PatchState.objects.select_related("instance__compute", "compute").filter(pk=pk).first()
+    state = PatchState.objects.select_related("instance__compute", "compute", "server").filter(pk=pk).first()
     if state is None or state.host is None:
         raise OperationError(_("The system is no longer known to the patch management"))
     return state
@@ -96,8 +97,8 @@ class InstallPatches(Kind):
 
     def plan(self, user, params):
         _superuser(user)
-        server_or_refuse()
         state = _state(params["state"])
+        server_or_refuse(state)
         _ready(state)
         host, vm = state.host, state.instance
         key = claims.instance_key(vm.uuid) if vm else claims.compute_key(host.pk)
@@ -110,19 +111,22 @@ class InstallPatches(Kind):
             held[claims.compute_key(host.pk)] = Claim.SHARED
         return Plan(claims=held, resource=key, label=f"{host.name}/{vm.name}" if vm else host.name,
                     queue_on=frozenset({INSTALL, *([key] if params["snapshot"] else [])}),  # after the snapshot's job
-                    intent={"compute": host.pk, "uuid": vm.uuid if vm else "", "system": state.system})
+                    intent={"compute": host.pk, "uuid": vm.uuid if vm else "", "server": state.server_id, "system": state.system})
 
     def precheck(self, op, ctx):
         _superuser(op.user)
-        server_or_refuse()
-        _ready(_state(op.params["state"]))
+        state = _state(op.params["state"])
+        server_or_refuse(state)
+        if (state.server_id, state.system) != (op.intent.get("server", state.server_id), op.intent["system"]):
+            raise OperationError(_("The system is registered at another server now"))
+        _ready(state)
         if op.params["snapshot"]:
             taken = Operation.objects.filter(pk=op.params["snapshot"]).first()
             if taken is None or taken.state != Operation.SUCCEEDED:
                 raise OperationError(_("The snapshot before it was not taken, so nothing was installed"))
 
     def run(self, op, ctx):
-        server, system = server_or_refuse(), op.intent["system"]
+        server, system = server_or_refuse(_state(op.params["state"])), op.intent["system"]
         ctx.set_phase(_("Asking which patches are missing"))
         try:
             with Client(server) as client:
@@ -242,7 +246,7 @@ class InstallPatches(Kind):
             return Outcome(Operation.FAILED)
         if "actions" not in op.intent:
             return Outcome(Operation.UNCERTAIN, error=say(_("It is not known whether the server took the installation: see the system's events there")))
-        server = PatchServer.current()
+        server = PatchServer.objects.filter(pk=op.intent["server"]).first() if "server" in op.intent else PatchServer.objects.first()
         if server is None:
             return Outcome(Operation.UNCERTAIN, error=say(_("The patch management is no longer connected")))
         with Client(server) as client:

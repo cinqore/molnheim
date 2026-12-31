@@ -9,6 +9,7 @@
     const finish = form.querySelector("[data-finish]");
     const rail = document.getElementById("creation-steps") || document.createElement("ol");
     const offset = rail.children.length;
+    rail.id = "creation-steps";
     rail.className = "list-unstyled d-flex gap-2 flex-wrap small";
     if (!offset) steps[0].before(rail);
     let current = 0;
@@ -29,7 +30,7 @@
         list.replaceChildren();
         const valid = !form.querySelector("input:invalid, select:invalid, textarea:invalid");
         const submit = finish.querySelector("[type=submit]") || finish.querySelector("button");
-        if (submit) submit.disabled = !valid;
+        if (submit) submit.disabled = !valid || "never" in submit.dataset;
         checks.className = "alert py-2 " + (valid ? "alert-success" : "alert-warning");
         checks.textContent = valid ? checks.dataset.ready : checks.dataset.error;
         function element(parent, tag, classes, text) {
@@ -52,7 +53,7 @@
             const details = element(card, "dl", "row gy-1 mb-0 small");
             for (const field of step.querySelectorAll("input,select,textarea")) {
                 if (field.closest("#primary-cache[hidden]") || field.matches(":disabled, [data-unit], [type=hidden], [type=password], [type=radio]:not(:checked), [type=checkbox]:not(:checked), .ts-control input") ||
-                    !field.value || field.id === "storage-control") continue;
+                    (!field.value && !field.matches("[data-shown]")) || field.id === "storage-control") continue;
                 let label = field.getAttribute("aria-label") || field.labels?.[0]?.textContent.trim() || field.name;
                 let value = field.options ? [...field.selectedOptions].map(o => o.text.trim()).filter(Boolean).join(", ") : field.value;
                 if (field.type === "checkbox") value = field.dataset.told || list.dataset.enabled;

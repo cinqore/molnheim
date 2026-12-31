@@ -158,7 +158,7 @@
             <tbody>
             {% for backup in rows %}
                 <tr>
-                    <td data-label="{% trans "Time" %}">{{ backup.created_at|when }}
+                    <td data-label="{% trans "Time" %}">{{ backup.created_at|when:"d" }}
                         <div class="small text-nowrap" title="{% trans "Target" %}"><a class="link-secondary" href="{% url 'vmbackups:target' backup.target_id %}" data-own-panel="{% trans 'Backups' %}">{{ backup.target.name }}</a></div></td>
                     <td class="stack-first" style="max-width: 12rem;">{# a long name is cut, whole on hover #}
                         {% if backup.instance %}<a class="d-inline-block text-truncate mw-100 align-bottom" title="{{ backup.vm_name }}" href="{% url 'instances:instance' backup.instance.id %}">{{ backup.vm_name }}</a>

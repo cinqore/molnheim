@@ -1,11 +1,11 @@
-"""The kept use of VMs over time (instances.usage): one's on its Performance tab, several beside each other."""
+"""The kept use of VMs over time (instances.usage): one's on its Usage tab, several beside each other."""
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from accounts.rights import visible_vms, vm_rights
-from ..usage import HOURS, series
+from ..usage import HOURS, LIVE_HOURS, series
 from . import get_instance
 
 COMPARED = 8  # as many as have colours that are told apart
@@ -20,7 +20,7 @@ def _hours(request):
 @require_GET
 def usage(request, pk):
     vm = get_instance(request.user, pk, perm_type="details")
-    hours = _hours(request)
+    hours = LIVE_HOURS if request.GET.get("hours") == str(LIVE_HOURS) else _hours(request)
     return JsonResponse({"name": vm.name, "hours": hours, "points": series(vm, hours)})
 
 

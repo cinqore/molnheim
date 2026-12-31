@@ -44,6 +44,23 @@ class TestChangeNetwork(unittest.TestCase):
         self.assertEqual(second.find("link").get("state"), "down")
         self.assertEqual(second.find("address").get("bus"), "0x02")
 
+    def test_a_clones_cards_are_connected_elsewhere(self):
+        from lxml import etree
+
+        inst = stopped_instance()
+        inst._XMLDesc = MagicMock(return_value=DOMAIN_XML.replace("<bandwidth>", "<vlan><tag id='10'/></vlan><virtualport type='openvswitch'/><bandwidth>"))
+        inst.move_cards({1: ("lab", "net"), 0: ("br0", "bridge")})
+        first, second, third = etree.fromstring(inst.wvm.defineXML.call_args[0][0]).findall("devices/interface")
+        self.assertEqual([(nic.get("type"), dict(nic.find("source").attrib)) for nic in (first, second, third)],
+                         [("bridge", {"bridge": "br0"}), ("network", {"network": "lab"}), ("direct", {"dev": "eth0", "mode": "vepa"})])
+        # the VLAN and the port were of the network it left
+        self.assertEqual([node.tag for node in second], ["mac", "source", "model", "bandwidth", "link", "address"])
+        for places in ({7: ("lab", "net")}, {0: ("gone", "net")}):
+            inst = stopped_instance()
+            with self.assertRaises(libvirtError):
+                inst.move_cards(places)
+            inst.wvm.defineXML.assert_not_called()
+
     def test_the_same_filter_keeps_its_parameters(self):
         from lxml import etree
 

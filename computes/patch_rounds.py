@@ -150,22 +150,22 @@ def _in_hand(row, compute, stage):
 def advance(row):
     """One step of a round, or none while a job of it runs."""
     from computes.views import read_hosts
-    from patches.models import PatchServer, PatchState
+    from patches.models import PatchState
 
     from .rounds import stage
 
     row.owner = jobs.standing_in(row.owner)  # not saved: who started it is kept
     if row.owner is None:
         raise Stop(gettext_noop("There is no active administrator for its jobs to run as"))
-    server = PatchServer.current()
-    if server is None or not server.enabled or not server.installs:
-        raise Stop(gettext_noop("Installing patches is turned off under Administration, Patch management"))
     back = _job(row.step.get("back"))
     if back and back.state in Operation.ACTIVE:
         return
     if back and back.state != Operation.SUCCEEDED:
         raise Stop(gettext_noop("Not every VM came back to its host: see the job"))
     hosts = [host for host in Compute.objects.order_by("name").prefetch_related("tags") if row.cluster.contains(host)]
+    states = list(PatchState.objects.filter(compute__in=hosts).select_related("server"))
+    if not states or any(not state.server.may_install for state in states):
+        raise Stop(gettext_noop("Installing patches is turned off under Administration, Patch management"))
     read_hosts(hosts)
     stages = {host.pk: stage(host, row.done)[0] for host in hosts}
     if any(found in ("leaving", "returning") for found in stages.values()):

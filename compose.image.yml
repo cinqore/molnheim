@@ -31,6 +31,7 @@ services:
       - "${MOLNHEIM_DATA_DIR:-molnheim-data}:/srv/molnheim/data"
       - "${MOLNHEIM_LOGS_DIR:-molnheim-logs}:/srv/molnheim/runtime-logs"
       - "${MOLNHEIM_BACKUP_DIR:-molnheim-backups}:/srv/molnheim/backups"
+      - "${MOLNHEIM_UPLOAD_DIR:-molnheim-uploads}:/srv/molnheim/uploads"
 
 volumes:
   molnheim-config:
@@ -41,3 +42,5 @@ volumes:
     name: "${MOLNHEIM_LOGS_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-logs}"
   molnheim-backups:
     name: "${MOLNHEIM_BACKUP_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-backups}"
+  molnheim-uploads:
+    name: "${MOLNHEIM_UPLOAD_VOLUME:-${COMPOSE_PROJECT_NAME}_molnheim-uploads}"

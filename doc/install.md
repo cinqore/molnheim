@@ -72,7 +72,7 @@ Copy selected settings from [the advanced example](../.env.advanced.example) int
 
 ## Storage
 
-Standard Compose uses four named volumes. Set any of these variables in the project’s private `.env` before starting. A directory takes precedence over the corresponding Docker volume. Unset both to use the project default.
+Standard Compose uses five named volumes. Set any of these variables in the project’s private `.env` before starting. A directory takes precedence over the corresponding Docker volume. Unset both to use the project default.
 
 | Contents | Host directory | Docker volume name | Container path |
 | --- | --- | --- | --- |
@@ -80,6 +80,7 @@ Standard Compose uses four named volumes. Set any of these variables in the proj
 | SQLite database and journals | `MOLNHEIM_DATA_DIR` | `MOLNHEIM_DATA_VOLUME` | `/srv/molnheim/data` |
 | Panel and worker logs | `MOLNHEIM_LOGS_DIR` | `MOLNHEIM_LOGS_VOLUME` | `/srv/molnheim/runtime-logs` |
 | Daily panel backups | `MOLNHEIM_BACKUP_DIR` | `MOLNHEIM_BACKUP_VOLUME` | `/srv/molnheim/backups` |
+| VMware exports that wait for their import | `MOLNHEIM_UPLOAD_DIR` | `MOLNHEIM_UPLOAD_VOLUME` | `/srv/molnheim/uploads` |
 
 For example, keep three folders beside the Compose file and use a named volume for SQLite.
 

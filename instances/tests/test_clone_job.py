@@ -64,10 +64,10 @@ class CloneJobTestCase(TransactionTestCase):
                 "name": "copy", "disk-vda": "copy.qcow2", "clone-net-mac-0": "52:54:00:00:00:01", "submission_key": "key-clone002", "vm_group": "Shop", "vm-tags": ["web", "new"]})
         op = Operation.objects.get(kind="instance.clone")
         op.intent = {**op.intent, "compute": self.compute.pk, "uuid": "u-copy", "name": "copy"}
-        vm = record_vm(op, False)
+        vm = record_vm(op)
         self.assertEqual((vm.vm_group, sorted(vm.tags.values_list("name", flat=True))), ("Shop", ["new", "web"]))
         op.user, op.intent["uuid"] = get_user_model().objects.create_user("someone"), "u-other"  # did not see the form's
-        vm = record_vm(op, False)
+        vm = record_vm(op)
         self.assertEqual((vm.vm_group, list(vm.tags.values_list("name", flat=True))), ("", ["prod"]))
 
     def test_the_page_queues_the_clone_and_the_worker_makes_and_records_it(self):
@@ -103,6 +103,21 @@ class CloneJobTestCase(TransactionTestCase):
         Operation.objects.filter(pk=op.pk).update(state=Operation.RUNNING, worker="molnheim-test:1:a")
         op.refresh_from_db()
         return op, CloneInstance().run(op, Context(op, SimpleNamespace(identity="molnheim-test:1:a")))
+
+    def test_the_cards_are_moved_before_the_start(self):
+        self.proxy.get_networks.return_value, self.proxy.get_ifaces.return_value = ["vlan20"], ["br0"]
+        with patch("instances.jobs.wvmInterface") as iface:
+            iface.return_value.get_type.return_value = "bridge"
+            self.clone_with(**{"clone-net-source-0": "iface:br0", "clone-start": "true"})
+        self.proxy.move_cards.assert_called_once_with({0: ("br0", "bridge")})
+        names = [call[0] for call in self.proxy.method_calls]
+        self.assertLess(names.index("move_cards"), names.index("start"))
+        Operation.objects.all().delete()
+        self.proxy.reset_mock()
+        self.proxy.move_cards.side_effect = OperationError("no such network")
+        _op, result = self.clone_with(name="copy2", **{"disk-vda": "copy2.qcow2", "clone-net-source-0": "net:vlan20", "clone-start": "true"})
+        self.proxy.start.assert_not_called()  # it would be in the VM's network
+        self.assertTrue(result["warning"])
 
     def test_clone_disconnect_survives_queue(self):
         op, result = self.clone_with(**{"clone-disconnect": "true"})

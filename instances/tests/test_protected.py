@@ -89,10 +89,10 @@ class ProtectedTestCase(TestCase):
         self.assertEqual(Logs.objects.filter(instance="pe-vm").latest("pk").message.split(": ", 1)[-1], "redundancy: on, in Main")
         # the badge by its name, which tells what is missing
         (badge,) = self.page().xpath("//a[@id='restart-badge']")
-        self.assertIn("Redundant, not ready", badge.text_content())
+        self.assertIn("Redundancy: Not ready", badge.text_content())
         self.assertIn("BMC", badge.get("title"))
         with patch("instances.restart_copy.state", return_value=[(True, "fits")]):
-            self.assertIn("Redundant", self.page().xpath("//a[@id='restart-badge']")[0].text_content())
+            self.assertNotIn("BMC", self.page().xpath("//a[@id='restart-badge']")[0].text_content())
         Instance.objects.filter(pk=self.instance.pk).update(remote_restart=None, pinned=True)
         self.assertIn("Stays on its host", self.page().xpath("//a[@id='restart-badge']")[0].text_content())
         Instance.objects.filter(pk=self.instance.pk).update(pinned=False)

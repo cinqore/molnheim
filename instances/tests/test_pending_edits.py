@@ -72,7 +72,7 @@ class PendingEditsTestCase(TestCase):
         self.assertTrue(doc.xpath("//*[@id='resize-tab' and contains(., 'Resources')]"))
         self.assertTrue(doc.xpath("//*[@id='resizevm_disk-tab' and contains(., 'Storage')]"))
         self.assertFalse(doc.xpath("//*[@id='resize']//*[@id='resizevm_disk']"))
-        self.assertTrue(doc.xpath("//*[@id='resize']//*[@id='graphics']"))
+        self.assertTrue(doc.xpath("//*[@id='mainTabMenuContent']/*[@id='graphics']"))  # Usage is a tab of its own
         self.assertTrue(doc.xpath("//*[@id='resizevm_disk']//*[@id='disks']"))
         self.assertTrue(doc.xpath("//*[@id='mainTabMenuContent']/*[@id='network']"))
         self.assertTrue(doc.xpath("//*[@id='settings']//*[@id='options']//*[@id='rename-vm']"))
@@ -268,7 +268,7 @@ class PendingEditsTestCase(TestCase):
                 # the DHCP entry of the clone's name holds one address: only the first NIC guesses it
                 self.assertEqual(len(form.xpath(".//button[@id='guess-clone-mac']")), 1)
                 # a running or paused VM is copied by a backup, which does not preallocate
-                self.assertEqual(form.xpath(".//input[@type='checkbox']/@name"), ["clone-disconnect", "clone-start", *metadata])
+                self.assertEqual(form.xpath(".//input[@type='checkbox']/@name"), ["clone-disconnect", *metadata, "clone-start"])
 
     def test_a_disk_with_a_pending_source_is_not_deleted(self):
         # running: vda is A, its definition for the next start uses B

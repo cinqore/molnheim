@@ -7,8 +7,9 @@ The first release of Molnheim. This is what it can do.
 ### Virtual machines
 
 - Create a VM from an ISO file, a template, a cloud image or an existing disk.
-- Import a VM from VMware as an OVA, an OVF or a VMDK.
-- Clone a VM, also while it runs.
+- Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it.
+- Clone a VM in steps, also while it runs, and put the clone in another network or VLAN.
+- Own the VMs you make: whoever creates, clones, imports or restores a VM becomes its owner.
 - Open the VNC, SPICE or serial console in the browser.
 - Start, shut down, restart, pause or force off one VM or many at once.
 - Change processors, memory, disks, network cards, firmware, TPM and devices, many of them while the VM runs.
@@ -63,13 +64,14 @@ The first release of Molnheim. This is what it can do.
 - Get one message when many hosts are lost at once, not one for each.
 - Find the busiest VMs on a heatmap.
 - See in pie charts how the VMs of an organization, a cluster or a host divide: state, memory, disk space, guest systems, backups and redundancy. The usage of a month is divided by organization the same way.
-- See a year of history for each VM, and when a storage pool, the memory or the processors will be full.
+- Watch a VM's processors, memory, disk requests, waits and network live, and see a year of its history.
+- See when a storage pool, the memory or the processors will be full.
 - Get one list of what needs attention, and fix many settings with one click.
 - Change the rules it looks for, or write your own.
 - Read sensors, disks, RAID arrays, network ports and clocks of the hosts.
 - Be told when a host is slow to answer, and see which part is slow.
 - Check web pages, ports and certificates in the VMs.
-- See missing patches from SUSE Multi-Linux Manager or Uyuni, and install them.
+- See missing patches from one or several SUSE Multi-Linux Manager or Uyuni servers, each for the organizations, clusters or VM groups you choose, and install them.
 - Send events to Rocket.Chat, a webhook, e-mail, syslog, SNMP, or browsers and phones, with quiet hours.
 - Get a weekly summary.
 - Be told when a new version of Molnheim is out, if you switch that on.
