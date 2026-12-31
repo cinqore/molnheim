@@ -30,9 +30,9 @@
             place(row).type = 'hidden';
             for (const part of row.querySelectorAll('[data-number], .so-steps')) part.hidden = false;
             row.classList.toggle('is-together', together(row).checked);
-            row.querySelector('[data-back]').hidden = !row.querySelector('[data-remove]').checked;
         }
         if (rows(list).length) rows(list).forEach((row, at) => { row.querySelector('[data-together-row]').hidden = !at; });
+        if (rows(list).length) count(list);
         list.classList.add('is-live');
         let held = null, below = null;
         list.addEventListener('pointerdown', event => {  // not from a field or a button, where dragging marks text
@@ -75,11 +75,6 @@
         });
         list.addEventListener('change', event => {
             if (event.target.matches('[data-together]')) count(list);
-            else if (event.target.matches('[data-remove]')) {
-                const row = event.target.closest('li');
-                row.classList.toggle('is-going', event.target.checked);
-                row.querySelector('[data-back]').hidden = !event.target.checked;
-            }
         });
         list.addEventListener('invalid', event => { event.target.closest('details').open = true; }, true);  // a wrong number is not hidden
     }

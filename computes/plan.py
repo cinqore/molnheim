@@ -44,9 +44,8 @@ def _hosts(cluster, members, answers, where, vms):
         host.group_name = ", ".join(group["name"] for group in groups)
         host.takers = sorted(by_pk[pk].name for pk in where.takers(host.pk))
         host.minutes = behaviour(cluster, host.pk).lost_after if groups else 0
-        host.by_itself = bool(groups and host.takers) and not bmc.trouble(host)
+        host.by_itself = bool(groups and host.takers and host.minutes) and not bmc.trouble(host)
         host.guests = [vm for vm in vms if vm.compute_id == host.pk]
-        host.ups_names = ", ".join(ups.name for ups in host.upses.all())
         host.address = host.hostname.rsplit("@", 1)[-1]
         host.tried = words(drills.stands(host)[1]) if host.drills else ""
         host.redundant = sum(answers[vm.pk].on for vm in host.guests if vm.pk in answers)

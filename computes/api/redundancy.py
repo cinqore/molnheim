@@ -34,9 +34,8 @@ class GroupSerializer(serializers.Serializer):
     name = serializers.CharField()
     cluster = PlaceSerializer()
     mode = serializers.ChoiceField(choices=[redundancy.SPREAD, redundancy.STANDBY, redundancy.POOL])
-    keeps_room = serializers.BooleanField()
     all_vms = serializers.BooleanField(help_text="All VMs on its hosts are in it that are in no other group")
-    lost_after = serializers.IntegerField(help_text="Minutes without an answer until a host is lost")
+    lost_after = serializers.IntegerField(help_text="Minutes without an answer until the VMs of a host start on another; 0: never, the panel only tells")
     sides = SideSerializer(many=True)
     vms = NamedSerializer(many=True)
 
@@ -61,7 +60,7 @@ class RedundancyViewSet(viewsets.ViewSet):
             inside.setdefault(said[pk].group, []).append({"id": pk, "name": name})
         return [{
             "id": key(group), "name": group["name"], "cluster": {"organization": cluster.customer, "site": cluster.datacenter, "name": cluster.name}, "mode": group["mode"],
-            "keeps_room": bool(group.get("room")), "all_vms": bool(group.get("everyone")), "lost_after": does(cluster, group).lost_after,
+            "all_vms": bool(group.get("everyone")), "lost_after": does(cluster, group).lost_after,
             "sides": [{"name": "" if group["mode"] == redundancy.POOL else redundancy.SIDES[number], "hosts": [{"id": pk, "name": names[pk]} for pk in side["hosts"] if pk in names]}
                       for number, side in enumerate(group["sides"])],
             "vms": inside.get(key(group), [])} for group in groups]
@@ -98,7 +97,7 @@ class RedundancyViewSet(viewsets.ViewSet):
     @extend_schema(request=ChangeSerializer, responses={200: GroupSerializer, 400: dict})
     @action(detail=True, methods=["post"])
     def add(self, request, pk=None):
-        """Puts VMs in the group. One that is in another leaves that. Nothing changes when the group keeps room and has none for all of them."""
+        """Puts VMs in the group. One that is in another leaves that. Nothing changes when one is on a host that is not in the group."""
         return self._change(request, pk, lambda _cluster, group, vms: focus.set_restart(request, vms, True, group=key(group)))
 
     @extend_schema(request=ChangeSerializer, responses={200: GroupSerializer, 400: dict})

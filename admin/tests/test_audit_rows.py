@@ -23,7 +23,7 @@ class UserRowTests(TestCase):
 
     def create(self, username="carol", **extra):
         return self.client.post(reverse("admin:user_create"),
-                                {"username": username, "password": "Carol-pass-2026", "is_active": "on", **ATTRIBUTES, **extra})
+                                {"username": username, "password": "Carol-pass-2026", "is_active": "on", "groups": [Group.objects.get(name="Users").pk], **ATTRIBUTES, **extra})
 
     def edit(self, user, **changes):
         data = {"username": user.username, "email": user.email, "is_active": "on", **ATTRIBUTES,
@@ -81,7 +81,7 @@ class UserRowTests(TestCase):
 
     def test_the_row_has_actor_and_ip(self):
         self.client.post(
-            reverse("admin:user_create"), {"username": "carol", "password": "Carol-pass-2026", **ATTRIBUTES},
+            reverse("admin:user_create"), {"username": "carol", "password": "Carol-pass-2026", "groups": [Group.objects.get(name="Users").pk], **ATTRIBUTES},
             REMOTE_ADDR="192.0.2.9")
         row = Logs.objects.get()
         self.assertEqual((row.user, row.host, row.instance, row.ip), ("audit-admin", "-", "", "192.0.2.9"))

@@ -1,9 +1,9 @@
-{% load i18n common_tags %}{# many parts of a level, a row each: cards as levels.overview has them, head the first column's; plain: in the order given #}
+{% load i18n common_tags %}{# many parts of a level, a row each: cards as levels.overview has them, head the first column's; plain: in the order given; heading: with the last month of each figure and what is full first (instances.trends) #}
 <div class="card level-table">
   {% if cards|length > 12 and not plain %}<div class="p-2 border-bottom"><input type="search" class="form-control form-control-sm" data-level-find aria-label="{% trans "Search" %}" placeholder="{% trans "Search" %}"></div>{% endif %}
   <div class="table-responsive"><table class="table table-hover align-middle mb-0 table-stack stack-inset"{% if not plain %} data-sortable{% endif %} aria-label="{{ head }}">
     <thead><tr><th scope="col">{{ head }}</th><th scope="col">{% trans "Status" %}</th>{% if cards.0.clusters %}<th scope="col" class="text-end" data-sort-method="number">{% trans "Clusters" %}</th>{% endif %}<th scope="col" class="text-end" data-sort-method="number">{% trans "Hosts" %}</th><th scope="col" class="text-end" data-sort-method="number">{% trans "VMs" %}</th>
-      <th scope="col" data-sort-method="number">{% trans "CPU" %}</th><th scope="col" data-sort-method="number">{% trans "Memory" %}</th><th scope="col" data-sort-method="number">{% trans "Storage space" %}</th></tr></thead>
+      <th scope="col" data-sort-method="number">{% trans "CPU" %}</th><th scope="col" data-sort-method="number">{% trans "Memory" %}</th><th scope="col" data-sort-method="number">{% trans "Storage space" %}</th>{% if heading %}<th scope="col" data-sort-method="number">{% trans "Full first" %}</th>{% endif %}</tr></thead>
     <tbody>{% for card in cards %}<tr>
       <td class="stack-first"><a class="fw-semibold" href="{{ card.url }}">{{ card.name }}</a>{% if card.place %} <span class="small text-body-secondary">{{ card.place }}</span>{% endif %}</td>
       {# sorted by how bad it is #}
@@ -17,8 +17,9 @@
       {% if cards.0.clusters %}<td class="text-end" data-label="{% trans "Clusters" %}">{{ card.clusters|default:0 }}</td>{% endif %}
       <td class="text-end" data-label="{% trans "Hosts" %}" data-sort="{{ card.hosts|stringformat:"d" }}">{{ card.hosts|floatformat:"0g" }}</td>
       <td class="text-end" data-label="{% trans "VMs" %}" data-sort="{{ card.vms|stringformat:"d" }}">{{ card.vms|floatformat:"0g" }}</td>
-      <td data-label="{% trans "CPU" %}" data-sort="{{ card.use.cpu|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.cpu name=_("CPU") %}</td>
-      <td data-label="{% trans "Memory" %}" data-sort="{{ card.use.memory|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.memory name=_("Memory") %}</td>
-      <td data-label="{% trans "Storage space" %}" data-sort="{{ card.use.storage|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.storage name=_("Storage space") %}</td>
+      <td data-label="{% trans "CPU" %}" data-sort="{{ card.use.cpu|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.cpu name=_("CPU") %}{% if heading %}{% if card.trends %}{% include "instances/spark.html" with figure=card.trends.cpu %}{% else %}<span class="spark is-empty"></span>{% endif %}{% endif %}</td>
+      <td data-label="{% trans "Memory" %}" data-sort="{{ card.use.memory|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.memory name=_("Memory") %}{% if heading %}{% if card.trends %}{% include "instances/spark.html" with figure=card.trends.memory %}{% else %}<span class="spark is-empty"></span>{% endif %}{% endif %}</td>
+      <td data-label="{% trans "Storage space" %}" data-sort="{{ card.use.storage|default_if_none:"-1" }}">{% include "instances/level_bar.html" with value=card.use.storage name=_("Storage space") %}{% if heading %}{% if card.trends %}{% include "instances/spark.html" with figure=card.trends.storage %}{% else %}<span class="spark is-empty"></span>{% endif %}{% endif %}</td>
+      {% if heading %}<td data-label="{% trans "Full first" %}" data-sort="{% if card.trends.first %}{{ card.trends.first.seen.left|stringformat:"d" }}{% else %}99999{% endif %}">{% if card.trends.first %}<a class="trend-when" href="{{ card.trends.first.url }}">{% include "forecast_left.html" with seen=card.trends.first.seen %} <small>{{ card.trends.first.title }}</small></a>{% elif card.trends and card.hosts %}<span class="text-body-secondary">{% if card.trends.cpu.seen.known or card.trends.storage.seen.known %}{% trans "Not in sight" %}{% else %}{% blocktrans count counter=card.trends.cpu.seen.watched %}Collecting: {{ counter }} day{% plural %}Collecting: {{ counter }} days{% endblocktrans %}{% endif %}</span>{% endif %}</td>{% endif %}
     </tr>{% endfor %}</tbody></table></div>
 </div>

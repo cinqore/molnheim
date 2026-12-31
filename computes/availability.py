@@ -2,6 +2,7 @@
 overview and the VM list."""
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -51,7 +52,7 @@ def summary(cluster, members):
     from instances.models import Instance
 
     states = list(standing(list(Instance.objects.filter(compute__in=members, is_template=False).select_related("compute"))).values())
-    return {"overbooked": bool(cluster.pool_seen.get("wrong")), "free": cluster.pool_seen.get("free"), "all": len(states), "ready": states.count(READY), "look": states.count(LOOK), "on": states.count(READY) + states.count(LOOK), "none": states.count(STAYS) + states.count(OFF),
+    return {"all": len(states), "ready": states.count(READY), "look": states.count(LOOK), "on": states.count(READY) + states.count(LOOK), "none": states.count(STAYS) + states.count(OFF),
             "short": any(host.loss.get("short", host.loss.get("stuck")) for hosts in spare.rooms(cluster, members) for host in hosts)}
 
 
@@ -78,29 +79,26 @@ def page(request):
     placement = list(cluster.apart_rules.select_related("tag").prefetch_related("instances__compute", "hosts"))
     for rule in placement:
         rule.whom = told(rule) if scope_of(rule) != "instances" else ""
+    from power import views as order
+
+    picture, said = redundancy.picture(cluster, members), focus.answers(members, cluster)
+    for board in picture["redundancy"]:
+        board["steps"] = order.steps(order.members(cluster, board["key"]))
     return render(request, "computes/availability.html", {
+        "acting": order.acting(members), "leftover_names": [vm.name for vm in order.leftover(members, [vm for vm, answer in said.items() if answer.on])], "rules": settings.CLUSTER_RULES,
         **navigation, "cluster": cluster, "members": members, "alone": len(members) < 2,
         "summary": summary(cluster, members), "losses": losses,
         "bmc_trouble": [(host, words(why)) for host in members if host.host_group and (why := bmc.trouble(host))],
         "restart_rules": _winners(cluster, list(cluster.restart_rules.select_related("tag"))), "crashes": Cluster.CRASHES,
-        **redundancy.picture(cluster, members), "apart_rules": placement})
-
-
-@superuser_only
-@require_GET
-def start_order(request):
-    from power.models import Ups
-    from power.views import order_of
-
-    navigation, cluster = _cluster(request)
-    members = focus.members(cluster)
-    return render(request, "computes/start_order.html", {**navigation, "cluster": cluster, **order_of(members), "upses": Ups.objects.filter(hosts__in=members).distinct()})
+        **picture, "apart_rules": placement})
 
 
 @superuser_only
 @require_http_methods(["GET", "POST"])
 def save_tag_rule(request, pk):
     """What the VMs of the cluster with a tag, or in VM groups, do, or no longer: one rule for each."""
+    if not settings.CLUSTER_RULES:
+        raise Http404
     cluster = get_object_or_404(Cluster, pk=pk)
     key = getattr(request, request.method).get("rule", "")
     rule = get_object_or_404(cluster.restart_rules.select_related("tag"), pk=key[:18]) if key.isdecimal() else None
@@ -215,6 +213,6 @@ def drill(host, cluster, peers):
     can = [peer.name for peer, answer in asked if answer is not None]
     rows.append((bool(can), _("These hosts can tell whether it is really gone: %(hosts)s") % {"hosts": ", ".join(can)} if can else
                  _("No other host can be asked over SSH whether it is really gone")))
-    rows.append((False, _("It is in no redundancy group: none of its VMs starts elsewhere by itself")) if not host.host_group else (False, _("If it is lost, you switch it off and start its VMs elsewhere yourself")) if why else
+    rows.append((False, _("It is in no redundancy group: none of its VMs starts elsewhere by itself")) if not host.host_group else (False, _("Its redundancy group only tells you when it is lost: you start its VMs elsewhere yourself")) if not behaviour(cluster, host.pk).lost_after else (False, _("If it is lost, you switch it off and start its VMs elsewhere yourself")) if why else
                 (True, _("After %(minutes)s minutes without an answer it is switched off and its VMs start elsewhere") % {"minutes": behaviour(cluster, host.pk).lost_after}))
     return rows

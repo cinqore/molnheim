@@ -15,6 +15,8 @@
 
 {% block content %}
 <p class="text-body-secondary">{% trans "How users prove who they are. A user who has no password here is asked for by the methods that are on; what they may do is set by their groups in the panel." %}</p>
+{% for way in unjoined %}<div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2"><span>{% blocktrans with name=way.name user=request.user.username %}Your own account {{ user }} has a password of the panel and is not connected to {{ name }}, so your password there does not work yet.{% endblocktrans %}</span>
+<a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:profile' %}#single-sign-on">{% trans "Connect it on your profile" %}</a></div>{% endfor %}
 <div class="table-responsive mb-4">
 <table class="table align-middle table-stack">
     <thead><tr><th>{% trans "Method" %}</th><th>{% trans "Where" %}</th><th class="text-end">{% trans "Users" %}</th><th>{% trans "State" %}</th><th></th></tr></thead>

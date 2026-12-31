@@ -10,6 +10,7 @@
 - Offline updates back up the stopped panel before recreation. The installer preserves existing settings except for the image tag. New settings are listed for manual review.
 - The panel must be stopped before restoring a SQLite archive. See [recovery](backups.md#offline-recovery).
 - Compose volumes and settings use Molnheim names. [Check your mounts](upgrading.md) before updating.
+- Signing in and the API need a role: [Panel sign-in and API access](permissions.md#signing-in-and-the-api). The update gives both to every group and to users without a group. A user whom LDAP or single sign-on adds later gets in only through a group.
 - New API tokens start with `mol_`. Update any token validation rules in your clients.
 - The console of a new VM listens on its host alone (127.0.0.1), and the panel reaches it through SSH. To open consoles with a viewer such as virt-viewer, choose **All interfaces** for the VM. VMs you have keep their setting; Health lists those that are open to the network.
 - Hosts are reached over SSH only. A host added over TCP or TLS becomes an SSH host at the update, with its old login as the SSH user (`root` if it had none), and its stored libvirt password is deleted. Let [the panel's SSH key](compute-nodes.md#2-let-the-panel-connect) in on such a host and set the right SSH user on its edit page. A host added as Local, the panel's own machine, keeps using the socket. New hosts are added over SSH, in the API too.

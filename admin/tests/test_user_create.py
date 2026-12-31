@@ -22,7 +22,7 @@ class UserCreateTests(TestCase):
         self.change_password = Permission.objects.get(content_type__app_label="accounts", codename="change_password")
 
     def create(self, **data):
-        return self.client.post(reverse("admin:user_create"), {"username": "newbie", "password": RAW, **LIMITS, **data})
+        return self.client.post(reverse("admin:user_create"), {"username": "newbie", "password": RAW, "groups": [Group.objects.get_or_create(name="any")[0].pk], **LIMITS, **data})
 
     def test_the_raw_password_is_never_written(self):
         written = []
@@ -38,13 +38,13 @@ class UserCreateTests(TestCase):
         self.assertEqual(written, [])
         self.assertTrue(User.objects.get(username="newbie").check_password(RAW))
 
-    def test_a_new_user_may_change_the_password_and_open_consoles_unless_unticked(self):
-        # new VMs have a VNC password, which the console page sends only with passwordless_console
+    def test_a_group_must_be_chosen(self):
         page = self.client.get(reverse("admin:user_create")).content.decode()
-        self.assertEqual(re.findall(r'<input[^>]*name="user_permissions"[^>]*value="(\d+)"[^>]*checked', page), [])
-        group = Group.objects.get(name="Users")
-        self.assertEqual(re.findall(r'<input[^>]*name="groups"\s+value="(\d+)"[^>]*checked', page), [str(group.pk)])
-        self.assertEqual({p.codename for p in group.permissions.all()}, {"change_password", "passwordless_console"})
+        self.assertEqual(re.findall(r'<input[^>]*name="(?:user_permissions|groups)"[^>]*checked', page), [])  # none is chosen for them
+        self.assertContains(self.create(groups=[]), "Choose at least one group")
+        self.assertFalse(User.objects.filter(username="newbie").exists())
+        self.create(groups=[], is_superuser="on")
+        self.assertTrue(User.objects.get(username="newbie").is_superuser)
 
     def test_permissions_are_named_in_the_users_language(self):
         # the database keeps each permission's English name
@@ -99,7 +99,7 @@ class DefaultInstancesTests(TestCase):
             Instance.objects.create(compute=compute, name="db", uuid=uuid)
 
     def create(self):
-        return self.client.post(reverse("admin:user_create"), {"username": "newbie", "password": RAW, **LIMITS})
+        return self.client.post(reverse("admin:user_create"), {"username": "newbie", "password": RAW, "groups": [Group.objects.get(name="Users").pk], **LIMITS})
 
     @override_settings(NEW_USER_DEFAULT_INSTANCES=["web"])
     def test_the_new_user_owns_the_named_vm(self):

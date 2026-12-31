@@ -141,7 +141,7 @@ class ApiTokenTests(TestCase):
     def test_a_form_sent_twice_makes_one_token(self):
         self.make("ci")
         response = self.client.post(reverse("accounts:api_token_create"), {"name": "ci", "days": "90"})
-        self.assertContains(response, "You have a token named ci: choose another name.")
+        self.assertContains(response, "There is a token named ci: choose another name.")
         self.assertEqual(ApiToken.objects.filter(user=self.user).count(), 1)
         self.make("ci-2")  # another name is fine
         self.assertEqual(ApiToken.objects.filter(user=self.user).count(), 2)

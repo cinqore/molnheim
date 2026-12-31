@@ -25,6 +25,7 @@ from computes.utils import (
     refresh_instance_database,
     user_quota_lock,
 )
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.core import signing
@@ -61,7 +62,7 @@ from vmbackups.utils import backup_problem, vm_tab
 
 from .. import cloudinit
 from .. import usage as vm_usage
-from .. import levels, restart_copy, utils, wastebasket
+from .. import levels, pies, restart_copy, trends, utils, wastebasket
 from ..api.serializers import DestroyOptionsSerializer
 from ..forms import ConsoleForm
 from ..snapshot_review import note_review
@@ -110,7 +111,7 @@ def new_vm(request):
         read_hosts(computes)
     reachable = [c for c in computes if c.status is True and c.ram_usage is not None]
     # a rule it joins: a host that the rule wants is recommended, if there is one
-    rules = [rule for rule in cluster.apart_rules.prefetch_related("instances__compute", "hosts") if scope_of(rule) == "instances"] if cluster else []
+    rules = [rule for rule in cluster.apart_rules.prefetch_related("instances__compute", "hosts") if scope_of(rule) == "instances"] if cluster and settings.CLUSTER_RULES else []
     rule = next((rule for rule in rules if str(rule.pk) == request.GET.get("apart")), None)
     taken = unwanted(rule, computes) if rule else set()
     if cluster:
@@ -186,6 +187,11 @@ def index(request):
         member_hosts = {vm.compute_id for vm in instances}
         computes = [host for host in computes if host.pk in member_hosts]
         navigation["group_overview"] = request.GET.get("tab") != "vms"
+        names = levels.scope(request)
+        if navigation["group_overview"] and len(names) == len(levels.KEYS):
+            own = {"group": request.GET["group"]} if request.GET.get("group") else {"logical": 1}
+            navigation |= {"pies": pies.address(names, **own), "trends": trends.address(names, **own), "trends_heat": trends.address(names, part="heat", **own),
+                           "trends_vms": trends.address(names, part="vms", **own)}
     states_url = reverse("instances:states")
     if navigation.get("scope_query"):
         states_url += "?" + navigation["scope_query"]
@@ -463,15 +469,15 @@ def _template_choices(request, vm, profile):
     if not (request.user.is_superuser and vm.is_template):
         return {}
     return {"template_paths": setup.paths(vm.compute), "template_tags": TagsForm(initial={"tags": profile.defaults.get("tags", [])}, prefix="default"),
-            "start_numbers": range(1, 21), "template_policies": [row for row in BackupPolicy.objects.order_by("name") if scope_of(row) == "instances"]}
+            "template_policies": [row for row in BackupPolicy.objects.order_by("name") if scope_of(row) == "instances"]}
 
 
 def _order_links(request, vm):
-    """Where the VM's number in the start order is changed, or given."""
+    """Where the VM's number in the start order is changed."""
     from power.views import address
 
     cluster = Cluster.of(vm.compute) if request.user.is_superuser and not vm.is_template else None
-    return {"order_url": address(cluster), "order_add": reverse("cover_add", args=[cluster.pk, "order"]) + f"?vm={vm.pk}"} if cluster else {}
+    return {"order_url": address(cluster)} if cluster else {}
 
 
 def after_delete(request, pk):

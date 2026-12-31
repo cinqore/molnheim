@@ -60,43 +60,40 @@ All names in the pictures are invented. There are more of them in the [tour](htt
 
 ## Get started
 
-**You need** a Linux machine or a NAS such as Synology DSM with Docker Engine and Docker Compose v2.24 or newer, and one or more KVM hosts that it reaches over SSH. Molnheim runs only as a container.
-
-```bash
-mkdir molnheim && cd molnheim
-curl -fsSL https://raw.githubusercontent.com/cinqore/molnheim/main/compose.image.yml -o compose.yaml
-docker compose up -d --wait
-docker compose exec molnheim cat config/setup_token
-```
-
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080), enter the token that the last command shows, and create your administrator account. The wizard can also [add your first host](doc/compute-nodes.md).
-
-For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server` on your computer first, or [set up HTTPS](doc/configuration.md#https-and-reverse-proxy).
-
-<details>
-<summary><strong>Build it from source</strong></summary>
-
-This works before the [0.1 image](https://github.com/cinqore/molnheim/pkgs/container/molnheim) is published too. Use Git and Docker BuildKit in a separate directory:
+**You need** a Linux machine or a NAS such as Synology DSM with Git, Docker Engine and Docker Compose v2.24 or newer, and one or more KVM hosts that it reaches over SSH.
 
 ```bash
 git clone https://github.com/cinqore/molnheim.git
 cd molnheim
-cp .env.example .env
-chmod 600 .env
 docker compose up -d --wait
 docker compose exec molnheim cat config/setup_token
 ```
 
-`./install.sh` does the same with questions on the way.
+The first start builds the image, which takes some minutes. Then open [http://127.0.0.1:8080](http://127.0.0.1:8080), enter the token that the last command shows, and create your administrator account. The wizard can also [add your first host](doc/compute-nodes.md).
 
-</details>
+For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server` on your computer first, or [set up HTTPS](doc/configuration.md#https-and-reverse-proxy).
 
-<details>
-<summary><strong>Without internet, or with Podman</strong></summary>
+### Without internet access
 
-Use the [air-gapped kit](deploy/offline/README.md), which works with Docker and Podman.
+1. On a machine with internet access and Docker or Podman, pack Molnheim into one file, `molnheim-offline.tar`:
 
-</details>
+   ```bash
+   git clone https://github.com/cinqore/molnheim.git
+   cd molnheim
+   sh deploy/offline/bundle.sh
+   ```
+
+2. Copy the file to the machine without internet access, and there, as root:
+
+   ```bash
+   tar -xf molnheim-offline.tar
+   sh molnheim-offline/install.sh -d /opt/molnheim
+   sh /opt/molnheim/update.sh
+   ```
+
+3. Open `https://HOST:8443` and sign in as `admin` with the password that `install.sh` showed.
+
+To update, do the same with a new file: your settings and data stay, and a backup is made first. Both machines need the same kind of processor, or name the other one: `bundle.sh linux/arm64`. [More on certificates, settings and going back](doc/install.md#without-internet-access).
 
 **Good to know**
 

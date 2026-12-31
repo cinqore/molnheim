@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 from appsettings.settings import switched_on
 from logs.audit import audit
 from molnheim.build_info import VERSION
-from .gate import EXPIRED, OTP, PASSWORD, barred
+from .gate import API_TEXT, EXPIRED, NO_API, NO_PAGES, OTP, PASSWORD, barred, may_use_api
 from .lockout import client_ip
 from .models import ApiToken, DeviceGrant
 
@@ -113,6 +113,8 @@ class StartPairing(DeviceEndpoint):
 def approve(request):
     if not request.is_secure():
         raise WebDenied
+    if not may_use_api(request.user):
+        return render(request, "accounts/pair.html", {"error": API_TEXT[NO_API], "closed": True}, status=403)
     if switched_on("TWO_FACTOR") and TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
         if not request.user.is_verified():
             return render(request, "accounts/pair.html", {"error": _("Sign in again with your one-time password.")}, status=403)
@@ -158,7 +160,7 @@ class CompletePairing(DeviceEndpoint):
         if not grants.filter(user_id=grant.user_id).delete()[0]:
             return Response({"detail": "already_used"}, status=400)
         user = User.objects.select_for_update().filter(pk=grant.user_id, is_active=True).first()
-        if not user or not secrets.compare_digest(grant.stamp, digest(user.get_session_auth_hash())) or barred(user):
+        if not user or not secrets.compare_digest(grant.stamp, digest(user.get_session_auth_hash())) or barred(user, api=True):
             return Response({"detail": "approval_invalid"}, status=403)
         return issue_device(request, user, grant.name, grant.days)
 
@@ -202,10 +204,11 @@ class NativeLogin(DeviceEndpoint):
             user = User.objects.select_for_update().filter(pk=authenticated.pk, is_active=True).first()
             if not user or not secrets.compare_digest(user.get_session_auth_hash(), authenticated.get_session_auth_hash()):
                 return Response({"detail": "Sign in again."}, status=401)
-            if why := barred(user):
+            if why := barred(user, api=True):
                 return Response({"detail": {
                     EXPIRED: "Your access to the panel has ended.", PASSWORD: "Change your password in Molnheim before pairing.",
-                    OTP: "Set up two-factor sign-in in Molnheim before pairing."}[why]}, status=403)
+                    OTP: "Set up two-factor sign-in in Molnheim before pairing.",
+                    NO_PAGES: "Your account may not sign in to the panel.", NO_API: "Your account may not use the API."}[why]}, status=403)
             return issue_device(request, user, data["name"], data["days"])
 
 

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load i18n static common_tags %}
 {% block title %}{% trans "Resource forecast" %} · {{ vm.name }}{% endblock %}
-{% block page_heading %}{% trans "Health" %}{% endblock %}
+{% block page_heading %}{% if branches %}{{ scope_title }}{% else %}{% trans "Health" %}{% endif %}{% endblock %}
 {% block content %}
-{% include "tuning_tabs.html" %}
+{% if branches %}{% include "fleet_context.html" %}{% else %}{% include "tuning_tabs.html" %}{% endif %}
 {% include "forecast_top.html" %}
 <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3"><h2 class="h4 mb-0"><a href="{% url 'instances:instance' vm.pk %}#graphics">{{ vm.name }}</a></h2>
     {% if cores %}<span class="text-body-secondary">{% blocktrans count counter=cores %}{{ counter }} vCPU{% plural %}{{ counter }} vCPUs{% endblocktrans %} · {{ memory|binary_size }}</span>{% endif %}</div>

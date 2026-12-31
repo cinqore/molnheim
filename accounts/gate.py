@@ -1,6 +1,6 @@
 """What stands between a signed-in user and the panel: an account whose last day passed, a password
-to change, a one-time code to set up. The pages (accounts.middleware), API tokens (accounts.auth) and
-native clients (accounts.devices) all ask barred()."""
+to change, a one-time code to set up, no role that lets them in. The pages (accounts.middleware), API
+tokens (accounts.auth) and native clients (accounts.devices) all ask barred()."""
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -13,12 +13,28 @@ from appsettings.settings import app_settings, switched_on
 
 from .models import ExternalIdentity, Role, UserAttributes
 
-EXPIRED, PASSWORD, OTP = "expired", "password", "otp"
+EXPIRED, PASSWORD, OTP, NO_PAGES, NO_API = "expired", "password", "otp", "no_pages", "no_api"
+OUT = (EXPIRED, NO_PAGES)  # no page is theirs to see, and none of the panel's helps them
 API_TEXT = {
     EXPIRED: _("Your access to the panel has ended."),
     PASSWORD: _("Change your password before using the API."),
     OTP: _("Set up two-factor sign-in in the panel before using the API."),
+    NO_PAGES: _("Your account may not sign in to the panel yet. Ask an administrator to put you in a group that may."),
+    NO_API: _("Your account may not use the API. Ask an administrator to put you in a group that may."),
 }
+
+
+def may_sign_in(user):
+    return not settings.ACCESS_NEEDS_ROLE or user.has_perm("accounts.sign_in")
+
+
+def opens(groups):
+    """Whether one of the groups lets its members sign in."""
+    return not settings.ACCESS_NEEDS_ROLE or groups.filter(permissions__content_type__app_label="accounts", permissions__codename="sign_in").exists()
+
+
+def may_use_api(user):
+    return not settings.ACCESS_NEEDS_ROLE or user.has_perm("accounts.use_api")
 
 
 def needs_otp(user):
@@ -35,12 +51,18 @@ def needs_otp(user):
             and not TOTPDevice.objects.filter(user=user, confirmed=True).exists())
 
 
-def barred(user):
-    """EXPIRED, PASSWORD, OTP or None."""
+def barred(user, pages=True, api=False):
+    """Why the user is kept from the pages, the API or both, whichever is asked for, or None."""
     row = UserAttributes.objects.filter(user=user).filter(
         Q(must_change_password=True) | Q(expires_on__isnull=False)).first()
     if row and row.expires_on and row.expires_on < timezone.localdate() and not user.is_superuser:
         return EXPIRED
+    if pages and not may_sign_in(user):
+        return NO_PAGES
+    if api and not may_use_api(user):
+        return NO_API
+    if not pages and not may_sign_in(user):
+        return None  # a script's account: it has no page to do the rest on, and its tokens are an administrator's to give
     if row and row.must_change_password:
         return PASSWORD
     return OTP if needs_otp(user) else None

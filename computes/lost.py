@@ -405,8 +405,6 @@ ASKED, AGAIN = 86400, 3600  # seconds until a cluster is asked again: one whose 
 def run():
     """Asks of the hosts of one cluster, the one asked longest ago, which of their VMs would fit elsewhere; the Health page tells of those that
     would not. Only while all of its hosts answer: one that is away for a while is no finding."""
-    from .views import read_fleet
-
     now, due = time.time(), []
     for cluster in Cluster.objects.all():
         members = [host for host in Compute.objects.filter(cluster=cluster.name) if cluster.contains(host)]
@@ -420,8 +418,19 @@ def run():
             due.append((asked, cluster.pk, cluster))
     if not due:
         return
-    cluster = min(due)[2]
-    members, hosts, instances, _loads, room, _sizes = read_fleet(cluster=cluster, leaving=True)
+    _ask(min(due)[2], now)
+
+
+def ask_now(host):
+    """Asks for the cluster of this host at once."""
+    if cluster := Cluster.of(host):
+        _ask(cluster, time.time())
+
+
+def _ask(cluster, now):
+    from .views import read_fleet
+
+    members, hosts, instances, _loads, room, _sizes = read_fleet(cluster=cluster)
     whole = len(hosts) == len(members) and not any(host.maintenance for host in members)
     reach, first, roomy = Reach(None), set(focus.restarted(members).values_list("pk", flat=True)), focus.roomy(members)
     for host in members:
@@ -430,7 +439,7 @@ def run():
             continue
         peers = [other for other in members if other.pk != host.pk and not other.read_only]
         vms = [vm for vm in instances if vm.compute_id == host.pk and not vm.is_template]
-        rows = outlook(vms, {vm.uuid for vm in vms if vm.info and vm.info[0] in (1, 2, 3)}, peers, {pk: left - (own(cluster) if cluster.account["mode"] == "tell" else 0) for pk, left in room.items()}, reach, first=[roomy, first], where=(there := Where(members, cluster)).of, near=there.of_first)
+        rows = outlook(vms, {vm.uuid for vm in vms if vm.info and vm.info[0] in (1, 2, 3)}, peers, {pk: left - own() for pk, left in room.items()}, reach, first=[roomy, first], where=(there := Where(members, cluster)).of, near=there.of_first)
         rows = [vm for vm in rows if vm.pk in first]
         Compute.objects.filter(pk=host.pk).update(loss={"at": now, "all": len(rows), "stuck": sorted(vm.name for vm in rows if vm.goes is None)[:200], "short": any(vm.goes is None for vm in rows if vm.pk in roomy)})
 
@@ -491,7 +500,7 @@ def failure(request, compute_id):
     loss = Loss.objects.filter(compute=host).first()
     old = list(LostStart.objects.filter(source=host, cleared_at=None).select_related("target").order_by("name"))
     return render(request, "computes/failure.html", {
-        "compute": host, "alive": alive, "vms": rows, "fit": fit, "all": len(asked), "only": only, "auto": bool(first) and bool(cluster), "lost_after": behaviour(cluster, host.pk).lost_after if cluster else 0, "told": words_of(host.rescue["message"]) if host.rescue.get("message") else "", "peers": [(peer.name, max(room[peer.pk], 0) * 1024) for peer in peers],
+        "compute": host, "alive": alive, "vms": rows, "fit": fit, "all": len(asked), "only": only, "auto": bool(first) and bool(cluster) and bool(behaviour(cluster, host.pk).lost_after), "lost_after": behaviour(cluster, host.pk).lost_after if cluster else 0, "told": words_of(host.rescue["message"]) if host.rescue.get("message") else "", "peers": [(peer.name, max(room[peer.pk], 0) * 1024) for peer in peers],
         "since": since, "power": power_of(host), "bmc": bmc.known(host), "bmc_why": words_of(bmc.trouble(host)) if bmc.known(host) else "", "ready": not alive and since is not None and timezone.now() - since >= GONE_FOR, "old": old, "peer_hosts": peers, "loss": loss, "loss_rows": history(loss) if loss else [],
         "drills": drills.shown(host), "drill": drill(host, cluster, peers) if alive and "drill" in request.GET else None})
 

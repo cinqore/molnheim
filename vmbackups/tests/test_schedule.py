@@ -488,6 +488,34 @@ class ScheduleTests(TransactionTestCase):
     def deletes(self):
         return list(Operation.objects.filter(kind="backup.delete").order_by("created_at"))
 
+    def test_backups_by_hand_count_only_where_the_schedule_says_so(self):
+        oldest, *_rest = self.backups(*[Backup.READY] * 3)
+        Backup.objects.filter(pk=oldest.pk).update(policy=None)
+        vm = oldest.instance
+        elsewhere = BackupTarget.objects.create(name="elsewhere")
+        BackupPolicy.objects.filter(pk=self.policy.pk).update(keep=2)
+        schedule.retain()
+        self.assertEqual(self.deletes(), [])
+        BackupPolicy.objects.filter(pk=self.policy.pk).update(count_manual=True)
+        self.policy.refresh_from_db()
+        self.assertTrue(self.policy.vms().filter(pk=vm.pk).exists())
+        for fields, count in (({"target": elsewhere}, 0), ({"target": self.policy.target}, 1)):  # those of its own target
+            Backup.objects.filter(pk=oldest.pk).update(**fields)
+            self.assertEqual(len(beyond_keep(self.policy, vm.pk)), count)
+        BackupPolicy.objects.filter(pk=self.policy.pk).update(enabled=False)
+        schedule.retain()
+        self.assertEqual(self.deletes(), [])
+        BackupPolicy.objects.filter(pk=self.policy.pk).update(enabled=True)
+        schedule.retain()
+        self.assertEqual([op.params["backup"] for op in self.deletes()], [str(oldest.uuid)])
+
+    def test_a_damaged_backup_is_not_one_of_those_kept(self):
+        oldest, _good, broken = self.backups(*[Backup.READY] * 3)
+        BackupPolicy.objects.filter(pk=self.policy.pk).update(keep=2)
+        Backup.objects.filter(pk=broken.pk).update(damage=say("x"))
+        self.policy.refresh_from_db()
+        self.assertEqual(beyond_keep(self.policy, oldest.instance_id), [])
+
     def test_retention_deletes_the_oldest_beyond_keep_one_at_a_time(self):
         oldest, older, _new, _newest = self.backups(*[Backup.READY] * 4)
         schedule.retain()

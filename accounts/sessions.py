@@ -22,9 +22,10 @@ def end_sessions_of(users):
 
 
 def forget_ways_in(user, linked):
-    """What someone who took the account over may have added to come back without its password: API tokens and passkeys.
+    """What someone who took the account over may have added to come back without its password: API tokens and passkeys, and the password kept for a directory that is down.
     linked: also the accounts of a single sign-on provider joined to it, for a user who can sign in with a password and join them again."""
     ApiToken.objects.filter(user=user).delete()
     Passkey.objects.filter(user=user).delete()
+    ExternalIdentity.objects.filter(user=user).exclude(kept="").update(kept="", kept_as="", kept_at=None)
     if linked:
         ExternalIdentity.objects.filter(user=user).delete()

@@ -4,6 +4,7 @@ from admin.decorators import superuser_only
 from django.urls import URLPattern, URLResolver, include, path
 from interfaces.views import interface, interfaces
 from networks.map import network_map
+from networks.new import create as network_new
 from networks.views import cluster_networks, network, networks
 from nodedevs.views import nodedevs
 from nwfilters.views import nwfilter, nwfilters
@@ -35,13 +36,10 @@ urlpatterns = [
     path("balance/", views.balance, name="balance"),
     path("auto-balance/<int:cluster_id>/", views.auto_balance, name="auto_balance"),
     path("availability/", availability.page, name="availability"),
-    path("start-order/", availability.start_order, name="start_order"),
     path("readiness/", ready.page, name="readiness"),
     path("resources/", pool.page, name="resources"),
-    path("resources/<int:pk>/share/", pool.share, name="resource_share"),
     path("resources/<int:pk>/what-if/", what_if.page, name="resource_what_if"),
     path("resources/<int:pk>/vms/<slug:part>/", pool.vms, name="resource_vms"),
-    path("resources/<int:pk>/", pool.settings, name="resource_settings"),
     path("recovery-plan/<int:pk>/mail/", plan_mail.edit, name="plan_mail"),
     path("recovery-plan/", plan.page, name="recovery_plan"),
     path("protection/", cover.page, name="protection"),
@@ -84,6 +82,7 @@ urlpatterns = [
                 path("storage/<str:pool>/", storage, name="storage"),
                 path("storage/<str:pool>/download/<str:vol>", download_volume, name="download_volume"),
                 path("networks/", networks, name="networks"),
+                path("networks/new/", network_new, name="network_new"),
                 path("network/<str:pool>/", network, name="network"),
                 path("interfaces/", interfaces, name="interfaces"),
                 path("interface/<str:iface>/", interface, name="interface"),

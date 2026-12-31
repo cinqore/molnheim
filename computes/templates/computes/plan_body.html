@@ -1,7 +1,7 @@
 {# the recovery plan of a cluster (computes.plan), on the page and in the file; made for paper #}
 {% load i18n %}<section class="plan-part"><h2>{% trans "Hosts" %}</h2>
 <table class="plan-table"><thead><tr><th scope="col">{% trans "Host" %}</th><th scope="col">{% trans "Address" %}</th><th scope="col">BMC</th><th scope="col">{% trans "Redundancy group" %}</th><th scope="col">{% trans "Its VMs start on" %}</th></tr></thead>
-<tbody>{% for host in members %}<tr><th scope="row">{{ host.name }}{% if host.ups_names %}<small>UPS: {{ host.ups_names }}</small>{% endif %}</th>
+<tbody>{% for host in members %}<tr><th scope="row">{{ host.name }}</th>
 <td>{{ host.address }}{% if host.login %}<small>{% trans "Login" %}: {{ host.login }}</small>{% endif %}</td>
 <td>{% if host.bmc_address %}{{ host.bmc_address }}{% if host.bmc_login %}<small>{% trans "Login" %}: {{ host.bmc_login }}</small>{% endif %}{% else %}{% trans "None" %}{% endif %}</td>
 <td>{{ host.group_name|default:_("None") }}</td>

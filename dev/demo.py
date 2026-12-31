@@ -101,7 +101,7 @@ def domain(vm):
     agent = "" if vm.name == "files-01" else "<channel type='unix'><target type='virtio' name='org.qemu.guest_agent.0' state='connected'/></channel>"
     return f"""<domain type='test' xmlns:test='http://libvirt.org/schemas/domain/test/1.0'><name>{vm.name}</name><uuid>{vm.uuid}</uuid><memory>{memory << 20}</memory><vcpu>{cpus}</vcpu>
 <os><type arch='x86_64' machine='q35'>hvm</type></os><devices><disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='/srv/vm-disks/{vm.name}.qcow2'/><target dev='vda' bus='virtio'/></disk>{media}
-<interface type='network'><mac address='52:54:00:00:{vm.pk % 256:02x}:01'/><source network='default'/><model type='{"e1000" if old else "virtio"}'/></interface>{agent}<graphics type='vnc'/>
+<interface type='network'><mac address='52:54:00:00:{vm.pk % 256:02x}:01'/><source network='{("default", "vlan100", "vlan110")[vm.pk % 3]}'/><model type='{"e1000" if old else "virtio"}'/></interface>{agent}<graphics type='vnc'/>
 </devices><test:runstate>1</test:runstate></domain>"""
 
 
@@ -110,8 +110,11 @@ def node(host):
     disks = "".join(f"<volume type='file'><name>{vm.name}.qcow2</name><capacity>{120 * GIB}</capacity><allocation>{60 * GIB}</allocation><target><path>/srv/vm-disks/{vm.name}.qcow2</path><format type='qcow2'/></target></volume>" for vm in host.instance_set.all())
     pools = "".join(f"<pool type='dir'><name>{name}</name><capacity>{size << 40}</capacity><allocation>{size << 39}</allocation><available>{size << 39}</available><target><path>/srv/{name}</path></target>{disks if name == 'vm-disks' else ''}</pool>"
                     for name, size in (("vm-disks", 4), ("iso", 1), ("backup", 8)))
+    networks = "<network><name>default</name><bridge name='ovs0'/><forward mode='bridge'/><virtualport type='openvswitch'/></network>" + "".join(
+        f"<network><name>vlan{vlan}</name><forward mode='bridge'/><bridge name='ovs0'/><vlan><tag id='{vlan}'/></vlan><virtualport type='openvswitch'/></network>"
+        for vlan in (100, 110, 120) if not (vlan == 120 and host.name == "ber-prod-02"))
     return f"""<node><cpu><mhz>3200</mhz><model>x86_64</model><active>64</active><nodes>2</nodes><sockets>1</sockets><cores>16</cores><threads>2</threads></cpu><memory>{256 << 20}</memory>
-{''.join(map(domain, host.instance_set.filter(is_template=False)))}<network><name>default</name><bridge name='br0'/><forward mode='bridge'/></network>{ports}{pools}</node>"""
+{''.join(map(domain, host.instance_set.filter(is_template=False)))}{networks}{ports}{pools}</node>"""
 
 
 def pretend(folder, lost):
@@ -142,6 +145,8 @@ def pretend(folder, lost):
     def connect(self):
         if self.host not in opened:
             opened[self.host] = real(f"test://{nodes / self.host}.xml")
+            for net in opened[self.host].listAllNetworks():
+                net.setAutostart(1)
         return opened[self.host]
 
     connection.wvmConnection._wvmConnection__connect_socket = connect
@@ -166,10 +171,12 @@ def pretend(folder, lost):
     read = networks.map.read
 
     def bridged(host):
-        nets, _ports = read(host)
-        return [{**net, "device": "br0"} for net in nets or []], [
-            {"name": "br0", "type": "bridge", "link": "up", "members": [{"name": "eth0", "link": "up"}, {"name": "eth1", "link": "up"}]},
-            {"name": "br-dmz", "type": "bridge", "link": "up", "members": [{"name": "eth2", "link": "up"}]}]
+        nets, _ports, _devices = read(host)
+        vms = host.instance_set.filter(is_template=False).order_by("pk").values_list("uuid", flat=True)
+        return nets or [], [
+            {"name": "ovs0", "type": "bridge", "link": "up", "members": [{"name": "bond0", "link": "up"}]},
+            {"name": "bond0", "type": "bond", "link": "up", "members": [{"name": "eth0", "link": "up"}, {"name": "eth1", "link": "up"}]},
+            {"name": "br-dmz", "type": "bridge", "link": "up", "members": [{"name": "eth2", "link": "up"}]}], {uuid: [f"vnet{number}"] for number, uuid in enumerate(vms)}
 
     networks.map.read = bridged
 
@@ -205,14 +212,14 @@ def fleet(now):
                 SavedConfig.objects.create(instance=vm, digest="demo", xml=domain(vm).replace(" xmlns:test='http://libvirt.org/schemas/domain/test/1.0'", "").replace("<test:runstate>1</test:runstate>", ""))
     keys = dict(Compute.objects.values_list("name", "pk"))
     for name, mode, sides in (("Production", "spread", (("ber-prod-01",), ("ber-prod-02",), ("osl-dr-01", "osl-dr-02"))), ("Staging", "pool", (("ber-stag-01", "ber-stag-02", "ber-stag-03"),))):
-        group = [{"name": "Main", "mode": mode, "same": False, "both": False, "everyone": mode == "pool", "room": False, "sides": [{"hosts": [keys[host] for host in side]} for side in sides]}]
+        group = [{"name": "Main", "mode": mode, "same": False, "both": False, "everyone": mode == "pool", "room": True, "sides": [{"hosts": [keys[host] for host in side]} for side in sides]}]
         if name == "Production":  # the same two hosts once more, for the VMs that must always find room
-            group.insert(0, {**group[0], "name": "Critical", "room": True, "sides": group[0]["sides"][:2], "behaviour": {"on_crash": "away", "on_hang": "restart", "lost_after": 5, "failback": True, "crash_others": False}})
+            group.insert(0, {**group[0], "name": "Critical", "room": True, "sides": group[0]["sides"][:2], "behaviour": {"on_crash": "away", "on_hang": "restart", "lost_after": 5, "failback": True}})
         Cluster.objects.filter(name=name).update(redundancy=group, failover=redundancy.derive(group)[1])
     redundancy.tidy()
     production = Cluster.objects.get(name="Production")
-    Cluster.objects.filter(pk=production.pk).update(pool={"mode": "running", "own": 4, "cpu": 4}, shares={"Finance": {"memory": 96, "cpus": 0}, "Web": {"memory": 128, "cpus": 64}}, pool_seen={
-        "at": now.timestamp(), "wrong": [], "storage": [{"name": "vm-disks", "where": "nas.example.com:/export/vm", "capacity": 8000 * GIB, "used": 4200 * GIB, "promised": 7100 * GIB}]})
+    Cluster.objects.filter(pk=production.pk).update(pool_seen={
+        "at": now.timestamp(), "wrong": [], "kept": 64 << 20, "storage": [{"name": "vm-disks", "where": "nas.example.com:/export/vm", "capacity": 8000 * GIB, "used": 4200 * GIB, "promised": 7100 * GIB}]})
     vms = Instance.objects.filter(compute__cluster="Production")
     vms.filter(name__in=("mail-01", "db-02", "files-02")).update(vm_group="Finance")
     vms.exclude(name__in=("build-01", "cache-02")).update(remote_restart=True, redundancy_group=Cluster.objects.get(pk=production.pk).redundancy[1]["id"])
@@ -253,6 +260,11 @@ def samples(now):
         for k in range(300):
             usage.append(VMSample(instance=vm, at=now - timedelta(minutes=5 * k), cpu=max(1, min(99, cpu + (0 if vm.name in BUSY else 6 * math.sin(k / 9)) + random.uniform(-2, 2))), memory=min(97, memory + random.uniform(-1, 1)),
                                   disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=cpu / 3, disk_ms=1.5 + cpu / 30, disk_bytes=60 * GIB))
+        grows, disk = random.choice((-.2, 0, 0, .15, .4)) if vm.name not in BUSY else .1, random.choice((0, .3, .8, 1.6))
+        for back in range(2, 45):
+            for hour in (3, 11, 19):
+                usage.append(VMSample(instance=vm, at=now - timedelta(days=back, hours=hour), cpu=max(1, min(99, cpu - grows * back + random.uniform(-4, 4))), memory=max(5, min(97, memory - .3 * grows * back + random.uniform(-1, 1))),
+                                      disk_io=max(.1, cpu / 4 + random.uniform(-2, 2)), network=max(.1, cpu / 3 + random.uniform(-1, 1)), disk_ms=1.5 + cpu / 30, disk_bytes=int((60 - disk * back) * GIB)))
     VMSample.objects.bulk_create(usage, batch_size=800)
     told = "".join(f"@disk /dev/{name}\n{json.dumps(row)}\n" for name, row in DISKS.items())
     data = {"readings": hardware.parse(SENSORS), "disks": health.disks(told), "arrays": health.arrays(SENSORS), "ports": health.ports("port eth0 up 1 0 0 0 0\nport eth1 up 1 0 0 0 0\n"), "clock": {"offset": 0, "synced": True}}
@@ -318,10 +330,10 @@ def many(now):
 
 
 def protection(now, boss):
-    """Backups and their schedules, snapshots, the start order and the UPSes."""
+    """Backups and their schedules, snapshots, and the start order."""
     from computes.models import Cluster, Compute
     from instances.models import Instance, PowerSchedule, SnapshotPolicy
-    from power.models import StartOrder, Ups
+    from power.models import StartOrder
     from vmbackups.models import Backup, BackupPolicy, BackupTarget, BackupTargetPool
 
     near, far = BackupTarget.objects.create(name="nas-bergen", checked_at=now), BackupTarget.objects.create(name="offsite-tromso", checked_at=now)
@@ -353,9 +365,6 @@ def protection(now, boss):
     for action, hour in (("shutdown", 20), ("start", 5)):
         PowerSchedule.objects.create(instance=vm, owner=boss, action=action, due=(now + timedelta(days=1)).replace(hour=hour, minute=0, second=0), daily=True, uuid=vm.uuid)
     Instance.objects.filter(name="web-06").update(expires=(now + timedelta(days=4)).date())
-    for name, server, unit, charge, runtime, hosts in (("Rack A", "nas.example.com", "ups", 98, 2460, ("ber-prod-01", "ber-prod-02")), ("Rack B", "192.0.2.240", "qnapups", 100, 1500, ("ber-stag-01", "ber-stag-02", "ber-stag-03"))):
-        ups = Ups.objects.create(name=name, server=server, unit=unit, status="OL", charge=charge, runtime=runtime, read_at=now, power_off=name == "Rack A")
-        ups.hosts.set(Compute.objects.filter(name__in=hosts))
 
 
 def watching(now, boss):
@@ -399,13 +408,14 @@ def watching(now, boss):
         Operation.objects.filter(pk=op.pk).update(created_at=moment)
     Logs.objects.create(user="demo", host="ber-prod-02", instance="cache-01", message="migrate to ber-prod-01", success=True)
     WorkerLease.objects.update_or_create(name="worker", defaults={"holder": "demo", "host": "demo", "heartbeat_at": now + timedelta(days=1)})
-    PanelBackup.objects.update_or_create(pk=1, defaults={"enabled": False, "copy": {"target": 1, "name": "demo", "at": now.timestamp(), "opened": now.timestamp()}, "tested": {
+    PanelBackup.objects.update_or_create(pk=1, defaults={"enabled": False, "tested": {
         "name": "demo", "at": now.timestamp(), "wrong": [], "notes": [], "hosts": Compute.objects.count(), "vms": Instance.objects.count(), "users": 4}})
     AppSettings.objects.filter(key="SETUP_CHECKLIST").update(value="False")
 
 
 def fill(folder, large):
     from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group
     from django.core.management import call_command
     from django.db import transaction
     from django.utils import timezone
@@ -416,7 +426,7 @@ def fill(folder, large):
     users = get_user_model().objects
     boss = users.filter(username="demo").first() or users.create_superuser("demo", "demo@example.com", "demo")
     for name in ("astrid", "leif", "sigrid"):
-        users.create_user(name, f"{name}@example.com")
+        users.create_user(name, f"{name}@example.com").groups.add(Group.objects.get(name="Users"))
     with transaction.atomic():
         fleet(now)
         samples(now)

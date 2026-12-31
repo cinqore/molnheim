@@ -6,23 +6,26 @@
 {% include "fleet_context.html" %}
 <div class="host-tools d-flex align-items-center justify-content-between gap-2 mb-3">
 <h2 class="h6 mb-0">{% trans "Cluster networks" %}</h2>
-<span class="d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="{% url 'network_map' %}?{{ physical_query }}"><i class="bi bi-diagram-3" aria-hidden="true"></i> {% trans "Map" %}</a><a class="btn btn-sm btn-outline-secondary" href="?{{ physical_query }}">{% trans "Refresh" %}</a></span>
+<span class="d-flex flex-wrap gap-2">{% if first %}<a class="btn btn-sm btn-primary" href="{% url 'network_new' first.pk %}" data-own-panel="{% trans "New network" %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {% trans "New network" %}</a>
+<a class="btn btn-sm btn-outline-primary" href="{% url 'network_new' first.pk %}?vlans" data-own-panel="{% trans "Add VLANs" %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {% trans "Add VLANs" %}</a>{% endif %}<a class="btn btn-sm btn-outline-primary" href="{% url 'network_map' %}?{{ physical_query }}"><i class="bi bi-diagram-3" aria-hidden="true"></i> {% trans "Map" %}</a><a class="btn btn-sm btn-outline-secondary" href="?{{ physical_query }}">{% trans "Refresh" %}</a></span>
 </div>
 {% for host in offline %}<div class="alert alert-warning">{{ host.name }} · {% trans "Network inventory unavailable" %}</div>{% endfor %}
+{% if unlike %}<div class="alert alert-warning py-2">{% blocktrans with names=unlike|join:", " %}The hosts of this cluster differ in: {{ names }}. A VM on such a network may not move to every host, nor start there when its own fails.{% endblocktrans %}</div>{% endif %}
 <section class="card">
 <div class="table-responsive">
 <table class="table table-hover mb-0 align-middle table-stack stack-inset object-list">
 <thead><tr><th>{% trans "Network" %}</th>
 {% for host in hosts %}<th><a href="{% url 'networks' host.pk %}">{{ host.name }}</a></th>{% endfor %}</tr></thead>
 <tbody>
-{% for name, cells, ready, differences in rows %}
+{% for name, cells, ready, differences, missing in rows %}
 <tr><th scope="row" class="stack-first">{{ name }}
 <div class="small fw-normal text-body-secondary">{{ ready }}/{{ hosts|length }} {% trans "active" %}</div>
-{% if differences %}<div class="small fw-normal text-warning-emphasis">{% trans "Different settings" %} · {{ differences|join:", " }}</div>{% endif %}</th>
+{% if differences %}<div class="small fw-normal text-warning-emphasis">{% trans "Different settings" %} · {{ differences|join:", " }}</div>{% endif %}
+{% if missing %}<form method="post" class="mt-1">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" name="copy" value="{{ name }}" data-confirm="{% blocktrans with hosts=missing|join:", " %}Create network {{ name }} on {{ hosts }}, as the other hosts have it?{% endblocktrans %}">{% trans "Create where it is missing" %}</button></form>{% endif %}</th>
 {% for host, known, net in cells %}
 <td data-label="{{ host.name }}"><div>{% if net %}
 <a href="{% url 'network' host.pk name %}" class="vm-state vm-state-{% if net.status %}success{% else %}danger{% endif %}">{% if net.status %}{% trans "Active" %}{% else %}{% trans "Inactive" %}{% endif %}</a>
-<div class="small text-body-secondary">{{ net.mode }}{% if net.device %} · <span class="font-monospace">{{ net.device }}</span>{% endif %}</div>
+<div class="small text-body-secondary">{{ net.mode_label|default:net.mode }}{% if net.device %} · <span class="font-monospace">{{ net.device }}</span>{% endif %}</div>
 {% if not net.autostart %}<div class="small text-warning-emphasis">{% trans "Autostart off" %}</div>{% endif %}
 {% for ip in net.ips %}<div class="small text-body-secondary font-monospace">{{ ip.address }} · {{ ip.subnet }}</div>{% endfor %}
 {% if net.profile.mtu %}<div class="small text-body-secondary">MTU {{ net.profile.mtu }}</div>{% endif %}

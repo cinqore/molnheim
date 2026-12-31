@@ -15,11 +15,12 @@ class ServerForm(forms.ModelForm):
 
     class Meta:
         model = PatchServer
-        fields = ["url", "username", "password", "ca", "enabled", "installs"]
-        labels = {"url": _("Address"), "username": _("User"), "ca": _("CA certificate"), "enabled": _("Read the patches every six hours"),
+        fields = ["url", "username", "password", "ca", "unchecked", "enabled", "installs"]
+        labels = {"url": _("Address"), "username": _("User"), "ca": _("CA certificate"), "unchecked": _("Do not check the server's certificate"), "enabled": _("Read the patches every six hours"),
                   "installs": _("Install patches from the panel")}
         help_texts = {"url": _("Such as https://manager.example.com"),
-                      "username": _("Make an API user for the panel there. It sees the systems that user sees. Read-only is enough while the panel installs nothing."),
+                      "username": _("The name the panel's own user has on that server."),
+                      "unchecked": _("Simple, but anyone who can answer at that address gets the user name and password. Pasting the CA certificate is safer."),
                       "installs": _("Administrators can then have the server install patches on VMs and hosts. Its user there must not be read-only."),
                       "ca": _("PEM. Only when its certificate is signed by a CA the panel does not trust, as a new server's is. On the server: /srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT")}
         widgets = {"ca": forms.Textarea(attrs={"rows": 5, "spellcheck": "false", "class": "font-monospace small", "placeholder": "-----BEGIN CERTIFICATE-----"}),

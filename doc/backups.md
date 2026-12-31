@@ -6,9 +6,9 @@
 
 ## Offline recovery
 
-The [offline update script](../deploy/offline/README.md#roll-back-sqlite) stops the panel before saving the database and configuration together in `MOLNHEIM_BACKUP_DIR`. Save `.env` and the matching image separately. The archive contains credentials. Store a protected copy away from the host.
+The [offline update script](install.md#without-internet-access) stops the panel before saving the database and configuration together in `MOLNHEIM_BACKUP_DIR`. Save `.env` and the matching image separately. The archive contains credentials. Store a protected copy away from the host.
 
-Use `manage.py restore /restore.tar.gz` in a one-off container with the original panel stopped and the trusted archive mounted read-only. The kit includes a [complete rollback command](../deploy/offline/README.md#roll-back-sqlite). Restore refuses a live worker or Gunicorn sharing the directory. It checks SQLite integrity, rejects links and unsafe archive paths, and retains replaced files under `before-restore-*` in each of the data and config directories. Review and securely remove those copies when no longer needed.
+Use `manage.py restore /restore.tar.gz` in a one-off container with the original panel stopped and the trusted archive mounted read-only. There is a [complete command](upgrading.md#going-back-without-internet-access). Restore refuses a live worker or Gunicorn sharing the directory. It checks SQLite integrity, rejects links and unsafe archive paths, and retains replaced files under `before-restore-*` in each of the data and config directories. Review and securely remove those copies when no longer needed.
 
 Use regular files for certificates and keys. Linked certificate files prevent a backup from being published. The archive must contain the files directly at its root. To use a daily SQLite backup, package its contents with `tar -czf restore.tar.gz -C "$backup_directory" .`. Keep your existing TLS and CA directories when using a daily backup that omits them. Mount both configuration and data during recovery. See [PostgreSQL recovery](upgrading.md#restoring-a-postgresql-database) for external databases. VM disks require separate backups.
 
@@ -39,21 +39,6 @@ docker compose up -d --wait
 ```
 
 Ensure the panel user can read the mounted archive. Keep a copy off the Docker host. See [restore and rollback](upgrading.md#restore-and-rollback).
-
-### Second place
-
-The backups lie on the panel's own machine. Under **Second place** on the same page an administrator chooses a backup target: the newest backup is copied there within a minute, and each new one after it was made. As many are kept as beside the panel. Choose a target on another machine.
-
-A backup holds the keys to all hosts, so each copy is encrypted with a password you choose. **Write it down outside the panel**: without it nobody can open the copies. The panel reads the first copy back, opens it with the password and tests it as it tests the backup itself, and does so again every month. A copy that fails is written anew within the hour, and is told as a failed backup.
-
-A copy is `molnheim-panel-<date>-<time>.tar.gz.enc` in the target's folder. Any machine with OpenSSL opens it, and asks for the password:
-
-```bash
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
-  -in molnheim-panel-20261226-031500.tar.gz.enc -out restore.tar.gz
-```
-
-`restore.tar.gz` is what `molnheim restore` takes, as [above](#panel-backups). With PostgreSQL, unpack it and restore its `db.pgdump` as [described here](upgrading.md#restoring-a-postgresql-database).
 
 ### Off-site copy
 
@@ -172,7 +157,7 @@ Users with the **Can back up instances** permission back up the VMs they may cha
 - **When:** the job worker starts each VM's backup within 6 hours of the time, as many at once per target as its page allows (Backups at once, 1 by default; a backup by hand beyond that waits its turn in Jobs), and waits for a host in maintenance; a VM not started in that window waits for the next day.
 - **Again after a failure:** a backup that failed is tried again 15 minutes later, up to three times in its 6 hours. One that was cancelled is not. The notice of the failure tells when.
 - **Speed limit:** a target's page sets how many MiB a second the backups into it copy at most, together. Molnheim divides it among the backups that run and their disks, and looks again every 10 seconds, so a change holds for a backup under way. The disks of a VM that is off are copied by libvirt at full speed.
-- **Kept:** the newest backups of each VM up to a number, and optionally the newest backup of each of the last N weeks and of the last N months. Older backups of a schedule are deleted; backups taken by hand are not.
+- **Kept:** the newest backups of each VM up to a number, and optionally the newest backup of each of the last N weeks and of the last N months. Older backups of a schedule are deleted once a newer one has succeeded; failed and damaged ones do not count. Backups taken by hand stay, unless **Count backups taken by hand too** is ticked: then those of the schedule's VMs in its target count and are deleted as its own.
 - **Incremental:** with "A full backup every N backups" above 1, a schedule's backups of a running VM with qcow2 disks between two full ones copy only what changed since the previous one. Each is restored like a full one, and a chain of them is deleted once all of it is beyond the number kept. A migration, a restore over the VM or a shut-off VM's backup makes the next one full.
 - **Missing:** each target is checked once a day; a backup whose files are gone is marked missing.
 

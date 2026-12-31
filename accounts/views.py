@@ -38,7 +38,7 @@ from accounts.methods import connections
 from accounts.models import ApiToken, Passkey, RecoveryCode, User, UserAttributes, UserInstance, UserSSHKey
 
 from . import forms, otp
-from .gate import needs_otp
+from .gate import may_sign_in, may_use_api, needs_otp
 from .lockout import locked_usernames, unlock
 from .utils import OTP_LINK, OTP_LINK_MAX_AGE, get_existing_totp_device, get_user_totp_device, otp_qr_svg, send_email_with_otp
 
@@ -134,7 +134,7 @@ def profile(request):
             "dark_themes": [theme for theme in THEMES if theme in DARK_THEMES],
             "theme_choice": (own and own.theme_light or LIGHT, own and own.theme_dark or DARK),
             "ssh_key_form": ssh_key_form,
-            "api_tokens": ApiToken.objects.filter(user=request.user),
+            "api_tokens": ApiToken.objects.filter(user=request.user), "may_use_api": may_use_api(request.user),
             "api_token_form": ApiTokenForm(),
             "otp_enabled": switched_on("TWO_FACTOR"),
             "has_otp": TOTPDevice.objects.filter(user=request.user, confirmed=True).exists(), "codes_left": request.user.recovery_codes.count(),
@@ -144,29 +144,35 @@ def profile(request):
 
 @require_POST
 @never_cache
-def api_token_create(request):
+def api_token_create(request, user_id=None):
     """A REST API token, shown once: only its digest is kept. It is made in
-    a session that passed the login, and its OTP when OTP is on."""
+    a session that passed the login, and its OTP when OTP is on. Given user_id,
+    a superuser makes one for that user, who may be a script without a sign-in."""
+    if user_id is not None and not request.user.is_superuser:
+        raise PermissionDenied
+    owner = request.user if user_id is None else get_object_or_404(get_user_model(), pk=user_id, is_active=True)
+    if not may_use_api(owner):
+        raise PermissionDenied
     form = ApiTokenForm(request.POST)
     if not form.is_valid():
         return render(request, "common/form.html", {"form": form, "title": _("Create an API token")})
     name, days = form.cleaned_data["name"], form.cleaned_data["days"]
     with transaction.atomic():
         # the user's row: two forms sent at once (a double click) take their turns
-        get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        ApiToken.objects.filter(user=request.user, expiry__lt=timezone.now()).delete()
-        if ApiToken.objects.filter(user=request.user).count() >= ApiToken.LIMIT:
+        get_user_model().objects.select_for_update().get(pk=owner.pk)
+        ApiToken.objects.filter(user=owner, expiry__lt=timezone.now()).delete()
+        if ApiToken.objects.filter(user=owner).count() >= ApiToken.LIMIT:
             form.add_error(None, _("A user has at most %(limit)s API tokens: delete one first.") % {"limit": ApiToken.LIMIT})
-        elif ApiToken.objects.filter(user=request.user, name=name).exists():
-            form.add_error("name", _("You have a token named %(name)s: choose another name.") % {"name": name})
+        elif ApiToken.objects.filter(user=owner, name=name).exists():
+            form.add_error("name", _("There is a token named %(name)s: choose another name.") % {"name": name})
         else:
-            with audit(request, None, f"API token {name}", "add"):
-                _token, key = ApiToken.objects.create(request.user, expiry=timedelta(days=days) if days else None,
+            with audit(request, None, f"API token {name}" + (f" of {owner.username}" if user_id else ""), "add"):
+                _token, key = ApiToken.objects.create(owner, expiry=timedelta(days=days) if days else None,
                                                       name=name)
     if form.errors:
         return render(request, "common/form.html", {"form": form, "title": _("Create an API token")})
     # shown by a GET, so reloading the page does not create another token
-    request.session["api_token_created"] = {"name": name, "key": key}
+    request.session["api_token_created"] = {"name": name, "key": key, "owner": owner.username if user_id else "", "owner_id": user_id}
     return redirect("accounts:api_token_created")
 
 
@@ -271,7 +277,8 @@ def account(request, user_id):
             "user": user,
             "user_insts": user_insts,
             "publickeys": publickeys,
-            "api_tokens": ApiToken.objects.filter(user_id=user_id),
+            "api_tokens": ApiToken.objects.filter(user_id=user_id), "api_token_form": ApiTokenForm(),
+            "may_use_api": user.is_active and may_use_api(user), "may_sign_in": may_sign_in(user),
             "passkeys": Passkey.objects.filter(user_id=user_id),
             "otp_enabled": switched_on("TWO_FACTOR"),
             "has_otp": TOTPDevice.objects.filter(user=user).exists(),

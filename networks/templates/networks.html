@@ -1,17 +1,20 @@
 {% extends "computes/host_base.html" %}
 {% load i18n %}
-{% load bootstrap_icons %}
+{% load bootstrap_icons operations %}
 
 {% block title %}{% trans "Networks" %} - {{ compute.name }}{% endblock %}
 
 {% block content %}
     {% include "computes/host_nav.html" with section="networks" %}
     <div class="host-tools d-flex flex-wrap gap-2 justify-content-end align-items-center mb-3">
-        {% include 'create_net_block.html' %}
+        {% if switched %}<a class="btn btn-sm btn-outline-primary" href="{% url 'network_new' compute.pk %}?vlans" data-own-panel="{% trans "Add VLANs" %}"><span aria-hidden="true">{% bs_icon 'plus-lg' %}</span> {% trans "Add VLANs" %}</a>{% endif %}
+        <a class="btn btn-sm btn-primary" href="{% url 'network_new' compute.pk %}" data-own-panel="{% trans "New network" %}"><span aria-hidden="true">{% bs_icon 'plus-lg' %}</span> {% trans "New network" %}</a>
     </div>
 
+    {% if unlike %}<div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between py-2"><span>{% trans "This host is set up differently from the others of its cluster:" %} {% for one in unlike %}{{ one|words }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'cluster_networks' %}?site={{ cluster.datacenter|urlencode }}&amp;customer={{ cluster.customer|urlencode }}&amp;cluster={{ cluster.name|urlencode }}">{% trans "Compare the hosts" %}</a></div>{% endif %}
     {% if networks is None %}{# not read: the error above says why #}{% elif not networks %}
-        {% trans "This host has no networks." as title %}{% trans "A network connects the host's VMs with each other, and through the host with the outside." as text %}{% trans "Add network" as label %}{% include "common/empty.html" with icon="diagram-3" modal="AddNetPool" %}
+        {% trans "This host has no networks." as title %}{% trans "A network connects the host's VMs with each other, and through the host with the outside." as text %}{% trans "Add network" as label %}{% url "network_new" compute.pk as new_url %}{% include "common/empty.html" with icon="diagram-3" url=new_url beside=label %}
     {% else %}
         <div class="card mb-4"><div class="table-responsive position-relative">
         <table class="table table-hover table-stack stack-inset align-middle mb-0 object-list">
@@ -29,7 +32,7 @@
                 <td class="stack-first"><a class="fw-semibold text-break" href="{% url 'network' compute.id net.name %}">{{ net.name }}</a>
                     {% if not net.autostart %}<div class="small text-warning-emphasis">{% trans "Autostart off" %}</div>{% endif %}</td>
                 <td data-label="{% trans "Status" %}" class="text-nowrap"><span class="vm-state vm-state-{{ net.status|yesno:"success,secondary" }}">{% if net.status %}{% trans "Active" %}{% else %}{% trans "Stopped" %}{% endif %}</span></td>
-                <td data-label="{% trans "Type" %}">{{ net.mode_label }}</td>
+                <td data-label="{% trans "Type" %}">{{ net.mode_label }}{% if net.switched %} <span class="small text-body-secondary">Open vSwitch</span>{% endif %}{% if net.profile.vlan.1 %}<div class="small text-body-secondary">VLAN {% for id, native in net.profile.vlan.1 %}{{ id }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
                 <td data-label="{% trans "Device" %}" class="font-monospace small text-break">{{ net.device|default:"–" }}</td>
                 <td data-label="{% trans "Addresses" %}">{% if net.external %}<span class="text-body-secondary">{% trans "from the outside network" %}</span>{% else %}{% for ip in net.ips %}<div><span class="font-monospace text-break">{{ ip.subnet|default:ip.address }}</span>
                     <div class="small text-body-secondary">{% if ip.range %}{% blocktrans with start=ip.range.0 end=ip.range.1 %}DHCP {{ start }} – {{ end }}{% endblocktrans %}{% elif ip.dhcp %}{% trans "DHCP: fixed addresses only" %}{% else %}{% trans "No DHCP" %}{% endif %}</div></div>{% empty %}<span class="text-body-secondary">{% trans "none" %}</span>{% endfor %}{% endif %}</td>
@@ -48,6 +51,7 @@
                         {% else %}
                         <button type="submit" class="dropdown-item" name="set_autostart">{% bs_icon 'toggle-on' %} {% trans "Enable autostart" %}</button>
                         {% endif %}
+                        {% if net.switched %}<a class="dropdown-item" href="{% url 'network_new' compute.pk %}?like={{ net.name|urlencode }}" data-own-panel="{% trans "Add VLANs" %}">{% bs_icon 'plus-lg' %} {% trans "Add VLANs like this one" %}</a>{% endif %}
                         {% if not net.status %}
                         <button type="submit" class="dropdown-item text-danger" name="delete"
                                 data-confirm="{% blocktrans with name=net.name %}Delete network {{ name }}? VMs that use it no longer start.{% endblocktrans %}">{% bs_icon 'trash' %} {% trans "Delete network" %}</button>

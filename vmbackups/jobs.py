@@ -12,7 +12,7 @@ import time
 from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import Http404
 from django.urls import reverse
 from django.db import transaction
@@ -610,6 +610,10 @@ class CreateBackup(Kind):
         copied = set(op.intent.get("copied", []))
         return sum(d["capacity"] for d in disks if d["dev"] in copied), sum(d["capacity"] for d in disks)
 
+    def done_anew(self, op):
+        # a schedule tries its own again; one that libvirt had failed is not done anew
+        return not op.params.get("policy") and not op.intent.get("copy_result")
+
     def tried_again(self, op):
         run = op.backuprun_set.first() if op.params.get("policy") else None
         # the first one's row may come after its job ended
@@ -741,12 +745,15 @@ def beyond_keep(policy, instance_id, copies=False):
     ready ones that are neither among the newest keep nor the newest of one
     of the newest keep_weekly weeks or keep_monthly months that have one (in
     the panel's time zone), and the missing ones older than the oldest of the
-    newest keep (it keeps ready ones only; a missing one would pin its chain)."""
+    newest keep (it keeps ready ones only; a missing one would pin its chain).
+    One found damaged is as a missing one. Backups by hand count where the
+    schedule says so (count_manual)."""
     keep, weekly, monthly = ((policy.copy_keep, policy.copy_keep_weekly, policy.copy_keep_monthly) if copies
                              else (policy.keep, policy.keep_weekly, policy.keep_monthly))
-    rows = list(Backup.objects.filter(**{"copy_policy" if copies else "policy": policy}, instance_id=instance_id,
+    own = Q(copy_policy=policy) if copies else Q(policy=policy) | Q(pk__in=policy.manual().values("pk"))
+    rows = list(Backup.objects.filter(own, instance_id=instance_id,
                                       state__in=(Backup.READY, Backup.MISSING)).order_by("-created_at"))
-    ready = [b for b in rows if b.state == Backup.READY]
+    ready = [b for b in rows if b.state == Backup.READY and not b.damage]
     kept = ready[:keep]
     for count, period in ((weekly, lambda day: day.isocalendar()[:2]),
                           (monthly, lambda day: (day.year, day.month))):
@@ -757,18 +764,16 @@ def beyond_keep(policy, instance_id, copies=False):
     if len(ready) <= keep:  # fewer than keep: the missing ones stay too
         return []
     oldest = ready[:keep][-1].created_at
-    return [b for b in rows if b not in kept and (b.state == Backup.READY or b.created_at < oldest)]
+    return [b for b in rows if b not in kept and (b in ready or b.created_at < oldest)]
 
 
 def _beyond_keep(backup, policy_id):
     """Whether the schedule still exists and the backup is still beyond what
     it keeps (keep raised, or a newer one gone, since the deletion was queued)."""
     policy = BackupPolicy.objects.filter(pk=policy_id).first()
-    copies = backup.policy_id is None
-    if (policy is None or (backup.copy_policy_id if copies else backup.policy_id) != policy.pk or backup.instance_id is None
-            or backup.depended_on()):
+    if policy is None or backup.instance_id is None or backup.depended_on():
         return False
-    return backup.pk in {b.pk for b in beyond_keep(policy, backup.instance_id, copies)}
+    return backup.pk in {b.pk for b in beyond_keep(policy, backup.instance_id, copies=backup.copy_policy_id is not None)}
 
 
 @register
@@ -1007,6 +1012,9 @@ class VerifyBackup(Kind):
     def cancel(self, op):
         pass  # run stops at its next step
 
+    def done_anew(self, op):
+        return not op.intent.get("recorded")
+
     def reconcile(self, op):
         if op.intent.get("recorded"):  # it ended, a cancel asked meanwhile too late: what it found
             # a run of the previous version recorded only that it ended: the backup's row tells
@@ -1193,14 +1201,12 @@ class RestoreBackup(Kind):
         check_restore_host(conn, definition)
         memory, cpus = resource_pool.size_of(definition)
         with resource_pool.of_job(op):
-            spare.refuse_new(compute, memory >> 10, cpus=cpus, group=p.get("vm_group", ""))
+            spare.refuse_new(compute, memory >> 10)
         pools = conn.file_pools()
         if p["pool"] not in pools:
             raise util.OperationError(_("This host has no active directory storage pool %(pool)s"), pool=p["pool"])
         dest = pools[p["pool"]][0]
         disks = list(backup.files.filter(role=BackupFile.DISK).order_by("dev"))
-        with resource_pool.of_job(op):
-            resource_pool.refuse_disks(compute, {p["pool"]: sum(disk.capacity for disk in disks)})
         ctx.record_intent(takes=[memory, cpus], disks={p["pool"]: {op.intent["volumes"][disk.dev]: disk.capacity for disk in disks}})
         check_target_space(dest, [{"capacity": d.capacity} for d in disks], **_free_space())
         volumes = op.intent["volumes"]

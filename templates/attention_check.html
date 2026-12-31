@@ -1,0 +1,1 @@
+{# asks again whether a finding still holds (attention.check) #}{% load i18n %}<form method="post" action="{% url 'check_finding' item.kind host.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {% trans "Check again" %}</button></form>

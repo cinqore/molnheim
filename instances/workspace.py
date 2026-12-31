@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from accounts.models import GroupInventory
 from accounts.rights import visible_vms
 from admin.decorators import superuser_only
-from computes import pool, redundancy, spare
+from computes import redundancy, spare
 from computes import inventory as fleet_tree
 from computes.models import Cluster, Compute, Datacenter, Organization
 from logs.audit import audit, audit_vm
@@ -425,7 +425,6 @@ def edit_inventory(request, selected, hosts):
                 selected.vm_groups = remaining
                 selected.save(update_fields=["vm_groups"])
                 GroupInventory.rename_vm_group(selected, old, None if kind == "remove" else new)
-                pool.rename_share(selected, old, None if kind == "remove" else new)
                 if kind != "remove":
                     chosen.rename(selected, old, new)
             return redirect(reverse("instances:index") + "?" + urlencode(path))
@@ -487,7 +486,7 @@ def placement(request):
             chosen_vms = list(form.cleaned_data["guests"].select_related("compute"))
             if any(not selected.contains(vm.compute) for vm in chosen_vms):
                 return render(request, "placement_conflict.html", status=409)
-            with pool.sharing(chosen_vms):
+            with transaction.atomic():
                 for vm in chosen_vms:
                     set_group(request, vm, name)
             return redirect("placement")
@@ -646,12 +645,12 @@ def vm_group(request, pk):
                 guests = Instance.objects.filter(compute_id__in=members, is_template=False)
                 if not any(path == name or path.startswith(name + " / ") for path in guests.values_list("vm_group", flat=True)):
                     raise Http404
-            with pool.sharing([vm]):
+            with transaction.atomic():
                 set_group(request, vm, name)
         if destination.startswith("/") and url_has_allowed_host_and_scheme(destination, allowed_hosts=set()):
             return redirect(destination)
         return redirect("instances:instance", pk=vm.pk)
-    with pool.sharing([vm]):
+    with transaction.atomic():
         set_group(request, vm, name.strip())
     return redirect("instances:instance", pk=vm.pk)
 

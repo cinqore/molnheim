@@ -16,9 +16,7 @@
 {% block page_heading_extra %}
 <div class="d-flex flex-wrap gap-2">
     {% include 'create_stg_vol_block.html' %}
-    {% if managed %}<span class="badge text-bg-secondary align-self-center">{% trans "Managed by cluster" %}</span>
-    {% if not state %}<form method="post">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="start">{% trans "Start" %}</button></form>{% endif %}
-    {% else %}
+    {% if managed %}<span class="badge text-bg-secondary align-self-center">{% trans "Managed by cluster" %}</span>{% endif %}
     {# the pool's own actions: starting or stopping it, the others in a menu #}
     <div class="btn-group" role="group" aria-label="{% blocktrans %}Actions for pool {{ pool }}{% endblocktrans %}">
         {% if state %}
@@ -42,7 +40,7 @@
                     <button type="submit" class="dropdown-item" name="set_autostart">{% bs_icon 'toggle-on' %} {% trans "Enable autostart" %}</button>
                     {% endif %}
                 </form></li>
-                {% if not state %}
+                {% if not state and not managed %}
                 <li><hr class="dropdown-divider"></li>
                 <li><form method="post">{% csrf_token %}
                     <button type="submit" class="dropdown-item text-danger" name="delete"
@@ -52,7 +50,6 @@
             </ul>
         </div>
     </div>
-    {% endif %}
 </div>
 {% endblock page_heading_extra %}
 

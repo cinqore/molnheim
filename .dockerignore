@@ -77,6 +77,7 @@ deploy
 **/*.tar
 **/*.tar.gz
 # Only the static kit inputs used by the installer tests.
+!deploy/offline/bundle.sh
 !deploy/offline/install.sh
 !deploy/offline/update.sh
 !deploy/offline/docker-compose.yml

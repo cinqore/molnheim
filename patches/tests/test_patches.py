@@ -68,6 +68,26 @@ class PatchTests(TestCase):
         # only the sign-in and the sign-out are posted
         self.assertEqual([m for m in methods if m.startswith("/")], ["/rhn/manager/api/auth/login", "/rhn/manager/api/auth/logout"])
 
+    def test_the_certificate_is_checked_unless_told_otherwise(self):
+        self.server.ca = ""
+        self.assertFalse(self.read())
+        self.assertIn("Paste the CA certificate", self.server.error)
+        self.server.unchecked = True
+        self.assertTrue(self.read(), self.server.error)
+        # as the form has it: off to begin with, and said what user the server needs
+        page = self.client.get(reverse("patches:settings"))
+        self.assertContains(page, "not with an API token")
+        sent = {"url": self.fake.url, "username": "api", "ca": "", "enabled": "on"}
+        self.client.post(reverse("patches:settings"), {**sent, "unchecked": "on"})
+        self.assertTrue(PatchServer.current().unchecked)
+        self.client.post(reverse("patches:settings"), sent)
+        self.assertFalse(PatchServer.current().unchecked)
+
+    def test_a_certificate_for_another_name_is_told_as_that(self):
+        self.server.url = self.fake.url.replace("127.0.0.1", "localhost")
+        self.assertFalse(self.read())
+        self.assertIn("is for another name", self.server.error)
+
     def test_a_guest_the_panel_does_not_have_is_not_guessed_by_its_name(self):
         self.fake.systems = {1: {"name": "web", "uuid": "99999999-0000-4000-8000-000000000009"}}
         self.read()

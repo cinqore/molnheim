@@ -15,12 +15,11 @@ from vrtManager import util
 from .failover import Where, everyone, groups_of, hosts_in, key
 from .models import Cluster, Compute
 
-OWN = 1 << 20  # KiB of memory left to a host, unless its cluster says more (own)
+OWN = 1 << 20  # KiB of memory left to a host
 
 
-def own(cluster):
-    """KiB of memory left to each host of the cluster."""
-    return cluster.account["own"] << 20 if cluster else OWN
+def own(_cluster=None):
+    return OWN
 
 
 def memory(xml):
@@ -30,19 +29,7 @@ def memory(xml):
 
 
 def read(hosts):
-    """({host: its memory}, {host: {uuid: memory of a VM that takes it}}), in KiB; None when a host does not answer. Those that are on take it, and those that are off
-    where the resource pool of the cluster counts all."""
-    from . import pool
-
-    found, cluster = running(hosts), Cluster.of(hosts[0]) if hosts else None
-    if found and cluster and cluster.account["mode"] == pool.ALL:
-        for pk, row in pool.load(hosts).items():
-            found[1][pk] = {uuid: size[0] for uuid, size in row["off"].items() if uuid not in found[1][pk]} | found[1][pk]
-    return found
-
-
-def running(hosts):
-    """The same of the VMs that are on."""
+    """({host: its memory}, {host: {uuid: memory of a VM that is on}}), in KiB; None when a host does not answer."""
     sizes, guests = {}, {}
     try:
         for host in hosts:
@@ -270,12 +257,11 @@ def promised(guests, reserved, uuid, now):
 
 
 @transaction.atomic
-def refuse(host, uuid, need, redundant=None, cpus=0, leaving=False):
+def refuse(host, uuid, need, redundant=None):
     """redundant: whether the VM is to be so: "yes" or the key of its group, "no"; None: as the panel has it, or as the group does with a new one. Refuses the VM on the host with that memory (KiB) when a host's VMs would then not fit on the others. One at a time in a cluster: what is let
     through counts for the next, though it does not run yet."""
     from . import focus, pool
 
-    pool.refuse(host, uuid, need, cpus, leaving)
     if not kept(host):
         return
     cluster = Cluster.objects.select_for_update().get(pk=Cluster.of(host).pk)
@@ -329,38 +315,24 @@ def takes(host, uuid, need):
     return not short(found[0], guests, rules)
 
 
-def strict(host):
-    """Whether the resource pool of its cluster refuses what it does not have."""
-    from .pool import TELL
-
-    cluster = Cluster.of(host)
-    return bool(cluster) and cluster.account["mode"] != TELL
-
-
 def refuse_start(host, dom):
     from . import apart
     from .models import ApartRule
 
     if ApartRule.objects.filter(kind__in=ApartRule.MUST).exists():
         apart.refuse(dom.UUIDString(), host)
-    if strict(host) or kept(host):
+    if kept(host):
         xml = dom.XMLDesc(VIR_DOMAIN_XML_INACTIVE)
-        refuse(host, dom.UUIDString(), memory(xml), cpus=int(etree.fromstring(xml).findtext("vcpu") or 0))
+        refuse(host, dom.UUIDString(), memory(xml))
 
 
-def refuse_new(host, mib, redundant=None, cpus=0, group=""):
+def refuse_new(host, mib, redundant=None):
     """Refuses a VM made on the host, as if it was started: one that could not start needs no disks."""
-    from . import pool
-
-    pool.refuse_share(Cluster.of(host), group, "", int(mib) << 10, int(cpus or 0))
-    refuse(host, "", int(mib) << 10, redundant, int(cpus or 0))
+    refuse(host, "", int(mib) << 10, redundant)
 
 
 def refuse_grow(instance, mib):
-    """Refuses more memory for a VM than the resource pool has, and for a redundant one than its group has room for; another is looked at when it starts."""
-    from . import pool
-
-    pool.refuse_more(instance, int(mib) << 10)
+    """Refuses more memory for a VM than the redundancy group leaves; one that is off and in no group is looked at when it starts."""
     if uuid := next((uuid for uuid in {instance.uuid} - resting([instance.compute])), None):
         refuse(instance.compute, uuid, int(mib) << 10)
 
@@ -369,20 +341,9 @@ def refuse_move(instance, target):
     from . import apart
 
     apart.refuse(instance.pk, target)
-    dom, leaving = instance.proxy.instance, bool(instance.compute.maintenance)
-    if instance.vm_group and Cluster.of(target) != Cluster.of(instance.compute):
-        from . import pool
-
-        pool.refuse_share(Cluster.of(target), instance.vm_group, instance.uuid, *pool.size_of(dom.XMLDesc(VIR_DOMAIN_XML_INACTIVE)))
+    dom = instance.proxy.instance
     if dom.isActive():
-        facts = dom.info()
-        refuse(target, instance.uuid, facts[1], cpus=facts[3] if len(facts) > 3 else 0, leaving=leaving)
-    elif strict(target) and not leaving:  # where those that are off count, it takes its part there too
-        from . import pool
-
-        if Cluster.of(target).account["mode"] == pool.ALL:
-            xml = dom.XMLDesc(VIR_DOMAIN_XML_INACTIVE)
-            pool.refuse(target, instance.uuid, *pool.size_of(xml))
+        refuse(target, instance.uuid, dom.info()[1])
 
 
 @contextmanager

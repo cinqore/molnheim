@@ -1,7 +1,7 @@
 {# what a redundancy group does, one line for each thing that can happen (computes.failover.BEHAVIOUR, computes.redundancy); wizard: only what is the group's own #}
 {% load i18n %}<div class="rg-policies">
 <div><div><b>{% trans "If a host crashes" %}</b></div>
-  <div class="rg-then">{% if wizard %}{% trans "its VMs start on another host of the group" %}{% else %}<label for="rg-lost-after">{% trans "its VMs start on another after" %}</label> <input class="form-control" type="number" id="rg-lost-after" name="lost_after" value="{{ of.lost_after }}" min="3" max="240" required title="{% trans 'Longer than your hosts take to restart. In several groups, the shortest time counts.' %}"> {% trans "minutes without an answer" %}{% endif %}</div></div>
+  <div class="rg-then">{% if wizard %}{% trans "Its VMs start on another host of the group" %}{% else %}<select class="form-select" name="lost_after" id="rg-lost-after" aria-label="{% trans 'If a host crashes' %}">{% for minutes, name in losses %}<option value="{{ minutes }}"{% if minutes == of.lost_after %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{% endif %}</div></div>
 <div data-when="several"><div><b>{% trans "If only one host of a side crashes" %}</b></div>
   <div class="rg-then"><select class="form-select" name="same" id="rg-same" aria-label="{% trans 'If only one host of a side crashes' %}"><option value="">{% trans "Start its VMs on the other side" %}</option><option value="on"{% if board.same %} selected{% endif %}>{% trans "Try the other hosts of its own side first" %}</option></select></div></div>
 <div data-when="third"><div><b>{% trans "If A and B both crash" %}</b><small>{% trans "C also starts what A or B has no room for" %}</small></div>
@@ -9,11 +9,7 @@
 {% if not wizard %}<div><div><b>{% trans "If the host comes back" %}</b></div>
   <div class="rg-then"><select class="form-select" name="failback" id="rg-failback" aria-label="{% trans 'If the host comes back' %}"><option value="">{% trans "Leave the VMs where they are until I move them" %}</option><option value="on"{% if of.failback %} selected{% endif %}>{% trans "Move the VMs back while they run" %}</option></select></div></div>
 <div><div><b>{% trans "If a VM crashes" %}</b></div>
-  <div class="rg-then"><label for="rg-on-crash">{% trans "start it again" %}</label> <select class="form-select" id="rg-on-crash" name="on_crash">{% for value, name in crashes %}<option value="{{ value }}"{% if value == of.on_crash %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div></div>
+  <div class="rg-then"><select class="form-select" id="rg-on-crash" name="on_crash" aria-label="{% trans 'If a VM crashes' %}">{% for value, name in crashes %}<option value="{{ value }}"{% if value == of.on_crash %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div></div>
 <div><div><b>{% trans "If a VM freezes" %}</b><small>{% trans "No answer and no use of disk or network for five minutes" %}</small></div>
   <div class="rg-then"><select class="form-select" id="rg-on-hang" name="on_hang" aria-label="{% trans 'If a VM freezes' %}">{% for value, name in hangs %}<option value="{{ value }}"{% if value == of.on_hang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div></div>
-<div><div><b>{% trans "If a VM outside the group crashes" %}</b></div>
-  <div class="rg-then"><select class="form-select" name="crash_others" id="rg-others" aria-label="{% trans 'If a VM outside the group crashes' %}"><option value="">{% trans "Leave it off" %}</option><option value="on"{% if of.crash_others %} selected{% endif %}>{% trans "Start it again on its own host" %}</option></select></div></div>{% endif %}
-<div><div><b>{% trans "If a new VM would take the room" %}</b><small>{% trans "That is needed when a host crashes" %}</small></div>
-  <div class="rg-then"><select class="form-select" name="room" id="rg-room" aria-label="{% trans 'If a new VM would take the room' %}"><option value="on"{% if board.room %} selected{% endif %}>{% trans "Refuse it, so that all always fit" %}</option><option value=""{% if not board.room %} selected{% endif %}>{% trans "Allow it: what does not fit then waits" %}</option></select></div></div>
-</div>
+{% endif %}</div>

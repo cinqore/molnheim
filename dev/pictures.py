@@ -106,11 +106,10 @@ class Camera:
             self.panel.locator(f"#id_{field}").fill(text)
 
     def network(self):
-        self.go("/computes/1/networks/")
-        self.page.click('[data-bs-target="#AddNetPool"]')
-        self.page.wait_for_timeout(500)
-        self.page.fill("#net_name", "lab-net")
-        self.page.fill("#net_subnet", "192.168.100.0/24")
+        self.go(f"/computes/networks/?{PRODUCTION}")
+        self.page.click('a[href*="?vlans"]')
+        self.panel.locator("#net_vlans").fill("130, 140-141")
+        self.page.wait_for_timeout(900)
 
     def hardware(self):
         self.go("/computes/1/diagnostics/", 3000)
@@ -119,6 +118,12 @@ class Camera:
     def availability(self):
         self.go(f"/computes/availability/?{PRODUCTION}")
         self.scroll("#redundancy", 90)
+
+    def order(self):
+        self.go(f"/computes/availability/?{PRODUCTION}")
+        self.page.locator(".rg-order a").last.evaluate("link => link.click()")
+        self.panel.locator("#start-order li").first.wait_for()
+        self.page.wait_for_timeout(900)
 
     def failure(self):
         self.go("/computes/?customer=Drakkar+Systems&site=Bergen&cluster=Staging", 3000)
@@ -130,11 +135,11 @@ PLACES = {
     "dashboard": "/", "organization": "/?customer=Drakkar+Systems", "site": "/?customer=Drakkar+Systems&site=Bergen", "cluster": f"/?{PRODUCTION}", "list": "/instances/", "rules": "/tuning/rules/",
     "forecast": "/tuning/forecast/storage/?customer=Drakkar+Systems", "services": "/tuning/services/", "usage": "/tuning/usage/", "import": "/instances/import/1/?source=iso/webshop-01.ova", "week": "/jobs/week/",
     "map": "/computes/network-map/?customer=Longship+Retail&site=Aarhus&cluster=Stores", "pool": f"/computes/resources/?{PRODUCTION}", "readiness": f"/computes/readiness/?{PRODUCTION}",
-    "plan": f"/computes/recovery-plan/?{PRODUCTION}", "protection": f"/computes/protection/?{PRODUCTION}", "order": f"/computes/start-order/?{PRODUCTION}"}
-SECTIONS = {"administration": ("settings", None), "power": ("power", None), "notifications": ("notify", None), "rocketchat": ("notify", 'a:has-text("Ops chat")'), "roles": ("users", '.admin-menu a:has-text("Roles")')}
+    "plan": f"/computes/recovery-plan/?{PRODUCTION}", "protection": f"/computes/protection/?{PRODUCTION}", "trends": "/computes/?customer=Drakkar+Systems", "logical": f"/instances/?{PRODUCTION}&logical=1"}
+SECTIONS = {"administration": ("settings", None), "notifications": ("notify", None), "rocketchat": ("notify", 'a:has-text("Ops chat")'), "roles": ("users", '.admin-menu a:has-text("Roles")')}
 # of a demo with 2,304 hosts more, which takes some minutes to fill
 LARGE = {"large": "/", "branches": "/computes/?customer=Fenrir+Energy&site=Halden"}
-OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "host", "network", "hardware", "availability", "failure")
+OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "host", "network", "hardware", "availability", "order", "failure")
 ALL = [*PLACES, *LARGE, *SECTIONS, "vm", "settings", *OWN]
 
 

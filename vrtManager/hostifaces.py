@@ -224,7 +224,8 @@ def parse(text):
                     for iname, ioftype in port["ifaces"]:
                         if iname == name or _is_tap(iname, dev.get(iname, {})):
                             continue    # the bridge's own interface; VM taps show as connected VMs
-                        members.append(member(iname, "%s, %s" % (base_type(iname, ioftype), vlans_of(port))))
+                        bond = ", bond " + port["name"] if len(port["ifaces"]) > 1 else ""  # one of Open vSwitch's own
+                        members.append(member(iname, "%s, %s%s" % (base_type(iname, ioftype), vlans_of(port), bond)))
             elif name in port_of and port_of[name][1]["tag"] is not None:
                 itype = "vlan"
                 vlan = (port_of[name][1]["tag"], member(port_of[name][0], "OVS bridge"))

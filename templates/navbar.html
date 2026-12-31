@@ -28,6 +28,7 @@
         {% in_backups request as backups %}{% if backups and not active_cluster %}{% firstof "" as here %}{% endif %}
         {% if active_cluster and request.resolver_match.view_name == 'vmbackups:index' %}{% view_active request 'vmbackups:index' as here %}{% endif %}
         {% view_active request 'storage_pools' as cluster_storage %}
+        {% if branches %}{% view_active request 'forecast' as place_forecast %}{% if place_forecast %}{% firstof place_forecast as here %}{% endif %}{% endif %}
         <li class="nav-item">
           <a class="nav-link {{ here }} {{ cluster_storage }}" href="{% url 'computes' %}?inventory=1"{% if here or cluster_storage %} aria-current="page"{% endif %}>{% bs_icon 'pc-display' %} <span>{% trans "Infrastructure" %}</span></a>
         </li>
@@ -52,7 +53,7 @@
         {% if request.user.is_superuser %}
         <li class="nav-item">
           {% with page=request.resolver_match.url_name %}
-          <a title="{% trans 'Health' %}" class="nav-link{% if page == 'attention' or page == 'tuning' or page == 'forecast' or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} active{% endif %}" href="{% url 'attention' %}"{% if page == 'attention' or page == 'tuning' or page == 'forecast' or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} aria-current="page"{% endif %}><i class="bi bi-heart-pulse" aria-hidden="true"></i> <span class="nav-label">{% trans "Health" %}</span>
+          <a title="{% trans 'Health' %}" class="nav-link{% if page == 'attention' or page == 'tuning' or page == 'forecast' and not branches or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} active{% endif %}" href="{% url 'attention' %}"{% if page == 'attention' or page == 'tuning' or page == 'forecast' and not branches or page == 'usage_report' or page == 'services' or page|slice:':11' == 'health_rule' %} aria-current="page"{% endif %}><i class="bi bi-heart-pulse" aria-hidden="true"></i> <span class="nav-label">{% trans "Health" %}</span>
             <span class="badge rounded-pill nav-count" data-count="alarms" title="{% trans 'New host alarms' %}" hidden><span aria-hidden="true"></span><span class="visually-hidden"></span></span></a>
           {% endwith %}
         </li>
@@ -73,9 +74,9 @@
           </a>
         </li>
         {% endif %}
-        <li class="nav-item">
+        {% if perms.accounts.use_api %}<li class="nav-item">
           <a class="nav-link {% view_active request 'api_docs' %}" href="{% url 'api_docs' %}" title="API" aria-label="API"><i class="bi bi-code-slash"></i> <span>API</span></a>
-        </li>
+        </li>{% endif %}
         {% class_active request '^/accounts' as here %}
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle {{ here }}" href="#" id="navbarUserDropdown" title="{% trans 'Profile' %}" aria-label="{% trans 'Profile' %}" role="button" data-bs-toggle="dropdown" aria-expanded="false">

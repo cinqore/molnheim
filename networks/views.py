@@ -1,21 +1,22 @@
+
 import ipaddress
-from concurrent.futures import ThreadPoolExecutor
 
 from admin.decorators import superuser_only
-from computes import inventory
+from computes import compare, inventory
 from computes.models import Cluster, Compute
 from instances.models import Instance
 from django.contrib import messages
-from django.http import HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from libvirt import libvirtError
-from logs.audit import audit, failed
-from vrtManager.network import network_differences, network_size, wvmNetwork, wvmNetworks
+from logs.audit import audit
+from vrtManager.network import wvmNetwork, wvmNetworks
 from vrtManager.util import OperationError, digest
 
-from networks.forms import AddNetPool
+from networks import cluster as side_by_side
+from networks.cluster import EXTERNAL
 
 
 # a network's mode (vrtManager.network.network_mode): its name, and what it does
@@ -28,16 +29,29 @@ MODES = {
     "macvtap": (_("Macvtap"), _("VMs share an interface of the host; the host cannot reach them through it.")),
     "hostdev": (_("SR-IOV"), _("VMs get a virtual function of the host's network card.")),
 }
-# the modes libvirt gives no addresses of its own: the outside network does
-EXTERNAL = ("bridge", "macvtap", "hostdev")
 
 
-def _host_networks(host):
+def _copy(request, name, reports):
+    """The network on every host that lacks it, as most of the others have it."""
+    have = {host: report[name] for host, report in reports.items() if report and name in report}
+    if not have:
+        raise Http404
+    common = side_by_side.usual(have.values())
+    source = next((host for host, net in have.items() if side_by_side.settings(net) == common), next(iter(have)))
+    made = []
     try:
-        conn = wvmNetworks(host.hostname, host.login, host.type)
-        return {net["name"]: net for net in conn.get_networks_info()}
-    except (libvirtError, ValueError):
-        return None
+        xml = wvmNetworks(source.hostname, source.login, source.type).network_copy(name)
+        for host, report in reports.items():
+            if report is not None and name not in report:
+                with audit(request, host, f"Network {name}", f"add, as on {source.name}"):
+                    wvmNetworks(host.hostname, host.login, host.type).add_network(xml)
+                made.append(host.name)
+    except libvirtError as error:
+        messages.error(request, error)
+    if made:
+        compare.soon(source)
+        messages.success(request, _("Created: %(names)s. Hosts: %(hosts)s.") % {"names": name, "hosts": ", ".join(made)})
+    return HttpResponseRedirect(request.get_full_path())
 
 
 @superuser_only
@@ -46,17 +60,20 @@ def cluster_networks(request):
     navigation = inventory.tree(request, fleet)
     cluster = get_object_or_404(Cluster, pk=navigation.get("active_cluster") or 0)
     hosts = [host for host in fleet if cluster.contains(host)]
-    with ThreadPoolExecutor(max_workers=6) as workers:
-        reports = list(workers.map(_host_networks, hosts))
+    reports = side_by_side.read_all(hosts)
+    for net in (net for report in reports if report for net in report.values()):
+        net["mode_label"] = MODES.get(net["mode"], (net["mode"], ""))[0]
+    if request.method == "POST":
+        return _copy(request, request.POST.get("copy", ""), dict(zip(hosts, reports)))
     rows = []
-    for name in sorted({name for report in reports if report for name in report}):
+    for name in sorted({name for report in reports if report for name in report}, key=side_by_side.natural):
         cells = [(host, report is not None, (report or {}).get(name)) for host, report in zip(hosts, reports)]
-        profiles = [net["profile"] for host, known, net in cells if net]
-        differences = network_differences(profiles)
+        differences = side_by_side.differences([net for host, known, net in cells if net])
         ready = sum(bool(net and net["status"]) for host, known, net in cells)
-        rows.append((name, cells, ready, differences))
+        rows.append((name, cells, ready, differences, [host.name for host, known, net in cells if known and not net]))
     return render(request, "cluster_networks.html", {
-        **navigation, "hosts": hosts, "rows": rows,
+        **navigation, "hosts": hosts, "rows": rows, "first": next((host for host, report in zip(hosts, reports) if report is not None), None),
+        "unlike": [name for name, _cells, _ready, differences, missing in rows if differences or missing],
         "offline": [host for host, report in zip(hosts, reports) if report is None],
     })
 
@@ -70,57 +87,18 @@ def networks(request, compute_id):
     """
 
     compute = get_object_or_404(Compute, pk=compute_id)
-    form = AddNetPool()
-    context = {
-        "compute": compute,
-        "form": form,
-        "networks": None,  # not read: the page shows no list
-        # the new network dialog's mode: the one sent back after a refusal
-        "net_mode": request.POST.get("forward", "nat"),
-    }
-
+    found = None  # not read: the page shows no list
     try:
-        conn = wvmNetworks(
-            compute.hostname,
-            compute.login,
-            compute.type,
-        )
-        networks = conn.get_networks_info()
-        for net in networks:
+        found = wvmNetworks(compute.hostname, compute.login, compute.type).get_networks_info()
+        found.sort(key=lambda net: side_by_side.natural(net["name"]))
+        for net in found:
             net["mode_label"] = MODES.get(net["mode"], (net["mode"], ""))[0]
             net["external"] = net["mode"] in EXTERNAL
-        # suggestions for a bridge or macvtap network: not the bridges libvirt made for its own networks
-        taken = {net["device"] for net in networks if not net["external"]}
-        host_ifaces = [iface for iface in conn.get_host_interfaces() if iface["name"] not in taken]
-
-        if request.method == "POST" and "create" in request.POST:
-            form = AddNetPool(request.POST, networks=networks)
-            if form.is_valid():
-                data = form.cleaned_data
-                gateway4 = netmask4 = dhcp4 = gateway6 = prefix6 = dhcp6 = ""
-                if data["subnet"]:
-                    gateway4, netmask4, dhcp4 = network_size(data["subnet"], data["dhcp4"])
-                if data["subnet6"]:
-                    gateway6, prefix6, dhcp6 = network_size(data["subnet6"], data["dhcp6"])
-                try:
-                    with audit(request, compute, f"Network {data['name']}", "add"):
-                        conn.create_network(
-                            data["name"], data["forward"],
-                            bool(data["subnet"]), gateway4, netmask4, dhcp4,
-                            bool(data["subnet6"]), gateway6, prefix6, dhcp6,
-                            data["bridge_name"], data["openvswitch"],
-                        )
-                except libvirtError as err:  # shown in the dialog, which opens again
-                    form.add_error(None, str(err))
-                else:
-                    return HttpResponseRedirect(reverse("network", args=[compute_id, data["name"]]))
-            elif form.has_error("name", "taken"):
-                failed(request, compute, f"Network {form.data['name'].strip()}", "add", "name already in use")
-        context.update({"form": form, "networks": networks, "host_ifaces": host_ifaces})
+            net["switched"] = net["profile"]["switch"] == "openvswitch"
     except libvirtError as lib_err:
         messages.error(request, lib_err)
-
-    return render(request, "networks.html", context)
+    return render(request, "networks.html", {"compute": compute, "networks": found, "switched": any(net["switched"] for net in found or ()),
+                                             "unlike": compare.of(compute), "cluster": Cluster.of(compute)})
 
 
 @superuser_only

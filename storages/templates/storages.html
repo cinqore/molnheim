@@ -35,13 +35,12 @@
                 <td data-label="{% trans "Volumes" %}" class="text-end">{% if pool.status %}{{ pool.volumes }}{% else %}–{% endif %}</td>
                 {# the space of what the pool stores in: its filesystem, volume group or cluster, which other pools may share #}
                 <td data-label="{% trans "Space" %}" class="pool-space"><div>{% if pool.status and pool.size %}{% include "computes/pool_bar.html" with hide_name=True %}{% else %}<span class="small text-body-secondary">{% if pool.status %}{% trans "No size" %}{% else %}{% trans "Space unavailable while stopped" %}{% endif %}</span>{% endif %}</div></td>
-                <td class="text-end stack-corner">{% if not compute.read_only and not pool.managed or not compute.read_only and not pool.status %}
+                <td class="text-end stack-corner">{% if not compute.read_only %}
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="{% blocktrans with pool=pool.name %}Actions for pool {{ pool }}{% endblocktrans %}">{% bs_icon 'three-dots' %}</button>
                     <form method="post" action="{% url 'storage' compute.id pool.name %}" class="dropdown-menu dropdown-menu-end shadow">{% csrf_token %}<input type="hidden" name="from_list" value="1">
                         {% if not pool.status %}
                         <button type="submit" class="dropdown-item" name="start">{% bs_icon 'play-fill' %} {% trans "Start" %}</button>
                         {% endif %}
-                        {% if not pool.managed %}
                         {% if pool.status %}
                         <button type="submit" class="dropdown-item" name="stop"
                                 data-confirm="{% blocktrans with name=pool.name %}Stop pool {{ name }}? Its files stay, but until it is started again its volumes cannot be managed and VMs with disks in it may not start.{% endblocktrans %}">{% bs_icon 'stop-fill' %} {% trans "Stop" %}</button>
@@ -52,10 +51,9 @@
                         {% else %}
                         <button type="submit" class="dropdown-item" name="set_autostart">{% bs_icon 'toggle-on' %} {% trans "Enable autostart" %}</button>
                         {% endif %}
-                        {% if not pool.status %}
+                        {% if not pool.status and not pool.managed %}
                         <button type="submit" class="dropdown-item text-danger" name="delete"
                                 data-confirm="{% blocktrans with name=pool.name %}Delete pool {{ name }}? Only its definition goes; its volumes and their files stay.{% endblocktrans %}">{% bs_icon 'trash' %} {% trans "Delete pool" %}</button>
-                        {% endif %}
                         {% endif %}
                     </form>{% endif %}
                 </td>

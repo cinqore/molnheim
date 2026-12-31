@@ -277,6 +277,9 @@ def user_list(request):
     users = list(users)
     for user in users:
         user.managed = manages(request.user, user)
+        held = {(p.content_type.app_label, p.codename) for permissions in (user.user_permissions, *(group.permissions for group in user.groups.all())) for p in permissions.all()}
+        if settings.ACCESS_NEEDS_ROLE and user.is_active and not user.is_superuser and ("accounts", "sign_in") not in held:
+            user.kept_out = _("API only") if ("accounts", "use_api") in held else _("No role to sign in")
     return render(
         request,
         "admin/user_list.html",

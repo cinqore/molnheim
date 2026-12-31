@@ -59,8 +59,9 @@ class RoleTests(TestCase):
                             ("Template editors", "Template editor"), ("Auditors", "Auditor"), ("Panel administrators", "Panel administrator")):
             with self.subTest(group):
                 group = Group.objects.get(name=group)
-                self.assertEqual([r.name for r in group.roles.all()], [role])
-                given = Role.objects.get(name=role).permissions.all()
+                ways = {"Panel sign-in", "API access"} if "administrators" in group.name else {"Panel sign-in"}
+                self.assertEqual({r.name for r in group.roles.all()}, {role} | ways)
+                given = Permission.objects.filter(role__in=group.roles.all())
                 if hasattr(group, "inventory"):  # its VM permissions count there alone
                     given = given.filter(content_type__app_label="accounts")
                 self.assertEqual(set(group.permissions.all()), set(given))
@@ -456,6 +457,6 @@ class RolesMigrationTests(TransactionTestCase):
     def test_the_migration_writes_the_codes_permissions(self):
         filled = import_module("accounts.migrations.0021_fill_roles").PERMISSIONS
         for app, rows in filled.items():
-            later = import_module("accounts.migrations.0024_new_vm_permissions").NEW if app == "instances" else {}
+            later = import_module("accounts.migrations.0024_new_vm_permissions").NEW if app == "instances" else import_module("accounts.migrations.0030_ways_in").NAMES
             self.assertEqual(rows | later, {codename: str(name) for codename, name in
                                             apps.get_model(app, "PermissionSet")._meta.permissions})

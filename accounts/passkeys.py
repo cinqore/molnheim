@@ -29,7 +29,7 @@ from admin.decorators import superuser_only
 from appsettings.settings import switched_on
 from logs.audit import audit
 
-from .gate import EXPIRED, barred
+from .gate import API_TEXT, EXPIRED, OUT, barred
 from .methods import BACKEND, closed
 from .models import Passkey
 
@@ -159,8 +159,10 @@ def sign_in(request):
     except (WebAuthnException, ValueError, KeyError, TypeError, Passkey.DoesNotExist) as err:
         logger.warning("passkey sign-in refused: %s: %.200s", type(err).__name__, err)
         return JsonResponse({"detail": _("The passkey was not accepted. Sign in with your password.")}, status=400)
-    if not key.user.is_active or closed(key.user) or barred(key.user) == EXPIRED:
-        return JsonResponse({"detail": _("Your access to the panel has ended.")}, status=403)
+    if not key.user.is_active or closed(key.user):
+        return JsonResponse({"detail": API_TEXT[EXPIRED]}, status=403)
+    if (why := barred(key.user)) in OUT:
+        return JsonResponse({"detail": API_TEXT[why]}, status=403)
     Passkey.objects.filter(pk=key.pk).update(sign_count=done.new_sign_count, last_used=timezone.now())
     login(request, key.user, backend=BACKEND)
     after = str(body.get("next") or "")

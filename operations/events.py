@@ -48,10 +48,7 @@ GROUPS = [
         "cluster.unready": Event(53, _("Cluster no longer ready to lose a host"), _("What was in order at the last readiness check and is not now. Checked every week."), WARNING, True),
         "host.rescue": Event(50, _("VMs of a lost host started elsewhere, or not"), _("What the panel did when a host was lost, and why it did nothing."), CRITICAL, True),
         "cluster.patched": Event(25, _("Patching a cluster's hosts ended or stopped"), _("A round of Rolling maintenance that goes by itself."), WARNING, True),
-        "ups.battery": Event(26, _("UPS runs on battery"), _("And when mains power is back."), CRITICAL, True),
-        "ups.shutdown": Event(27, _("Shutting down for a power cut"), _("The battery is running out: the VMs of a host are shut down."), CRITICAL, True),
-        "ups.lost": Event(28, _("UPS does not answer"), _("Its NUT server has not been read for ten minutes."), WARNING, True),
-        "host.started": Event(29, _("VMs started in order"), _("After their host restarted, or a power cut ended."), INFO, True),
+        "host.started": Event(29, _("VMs started in order"), _("After their host restarted."), INFO, True),
         "host.changed": Event(23, _("Host, storage or network changed"), _("Added, removed, put in maintenance or changed in the panel."), INFO),
     }),
     (_("Backups and snapshots"), {

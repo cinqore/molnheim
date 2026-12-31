@@ -9,7 +9,7 @@
 <div class="card table-responsive mb-3"><table class="table align-middle mb-0 table-stack">
 <thead><tr><th scope="col">{% trans "Service" %}</th><th scope="col">{% trans "Virtual machine" %}</th><th scope="col">{% trans "State" %}</th><th scope="col">{% trans "Details" %}</th></tr></thead>
 <tbody>{% for check in checks %}<tr>
-<th scope="row" class="text-break"><a href="{% url 'instances:services' check.instance_id %}" data-own-panel="{% trans 'Service checks' %}">{{ check.name }}</a><div class="small fw-normal text-body-secondary">{{ check.at }}</div></th>
+<th scope="row" class="text-break"><a href="{% url 'instances:services' check.instance_id %}" data-own-panel="{% trans 'Service checks' %}">{{ check.name }}</a><div class="small fw-normal text-body-secondary">{{ check.get_kind_display }} · {{ check.at }}</div></th>
 <td data-label="{% trans 'Virtual machine' %}"><a href="{% url 'instances:instance' check.instance_id %}">{{ check.instance.name }}</a> <div class="small text-body-secondary">{{ check.instance.compute.name }}</div></td>
 <td data-label="{% trans 'State' %}">{% include "instances/service_state.html" %}</td>
 <td class="small" data-label="{% trans 'Details' %}">{% include "instances/service_facts.html" %}{% include "instances/service_days.html" %}</td></tr>{% endfor %}</tbody></table></div>

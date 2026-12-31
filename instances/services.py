@@ -214,7 +214,6 @@ def shown(checks):
         row = sums.get(check.pk)
         check.answers = round(100 * row["good"] / row["all"], 2) if row and row["all"] else None
         check.text = words(check.said) if check.said else ""
-        check.at = check.url if check.kind == "http" else f"{check.host}:{check.port}"
     return checks
 
 

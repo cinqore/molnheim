@@ -26,6 +26,8 @@ The first release of Molnheim. This is what it can do.
 - Manage storage pools, volumes and ISO files, and download an image from an address.
 - Find out by itself which pools the hosts of a cluster share.
 - Manage networks, interfaces, filters and secrets.
+- Make a network in steps, on one host or on all of its cluster, and one for each VLAN of an Open vSwitch bridge at once.
+- See where the hosts of a cluster differ in networks or versions, and make a missing network on the others with one click.
 - See the networks, VLANs and ports of a cluster as a map.
 - Move a running VM to another host, with its disks when the hosts share no storage.
 - Empty a host for maintenance, bring its VMs back afterwards, and do a whole cluster host by host.
@@ -36,22 +38,21 @@ The first release of Molnheim. This is what it can do.
 
 - Back up running VMs, full or incremental, also those with a TPM.
 - Back up on a schedule, for single VMs, a VM group, a tag or a host.
+- Keep a number of successful backups of each VM, also weekly and monthly ones, and delete the older ones by itself.
 - Copy each VM's newest backup to a second place.
 - Restore a backup as a new VM, over the original, one disk of it, or single files.
 - Verify backups, and restore some every week as a test.
 - Limit how fast backups copy.
 - See for every VM what protects it and what is missing.
-- Back up the panel itself every day, test each backup, and copy it encrypted to a second place.
+- Back up the panel itself every day and test each backup.
 
 ### When something fails
 
-- Put hosts in redundancy groups, with failover policies that say what happens if a host or a VM crashes. A DR site takes over if both sides crash. The same hosts can be in several, each with its own VMs and rules, such as whether room is always kept. When a host is lost, the panel switches it off through its BMC and starts its redundant VMs on the others.
+- Put hosts in redundancy groups, with failover policies that say what happens if a host or a VM crashes. A DR site takes over if both sides crash. The same hosts can be in several, each with its own VMs. Run VMs on one side with the other as standby, or on both, and choose whether memory is reserved for them. When a host is lost, the panel switches it off through its BMC and starts its redundant VMs on the others.
 - Start VMs again when they crash or freeze.
-- Set the order in which VMs start.
-- Keep VMs together, apart, or on certain hosts with rules.
-- Shut VMs down in order when a UPS runs low, and start them when the power is back.
-- See a cluster as one pool of memory, processors and storage, and refuse what does not fit.
-- Give a VM group a share of that pool, and try out what would happen with more VMs or fewer hosts.
+- Set the order in which the VMs of a group start, on another host or when theirs is back.
+- See what the hosts of a cluster have together, and what is used, reserved and free.
+- Try out what would happen with more VMs or fewer hosts.
 - Check whether a cluster is ready to lose a host, and try a failover with one VM.
 - Print a recovery plan or get it by e-mail.
 
@@ -84,6 +85,7 @@ The first release of Molnheim. This is what it can do.
 - Map the groups of your directory or provider to groups of the panel.
 - See your own VMs, their last backup and what is left of your quota on the dashboard.
 - Read who changed what, when and from where.
+- Choose with roles who may sign in to the panel and who may use the API, also for scripts that have no sign-in.
 - Use the REST API with personal tokens, also to put VMs in redundancy groups.
 
 ### The panel

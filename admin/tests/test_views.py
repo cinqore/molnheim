@@ -162,7 +162,7 @@ class AdminTestCase(TestCase):
             {
                 "username": "test",
                 "password": "Molnheim-created-9",
-                "role": "user",
+                "groups": [Group.objects.get(name="Users").pk],
                 "max_instances": 1,
                 "max_cpus": 1,
                 "max_memory": 1,  # GiB

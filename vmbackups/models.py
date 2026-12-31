@@ -88,6 +88,8 @@ class BackupPolicy(models.Model):
     # also kept: the newest backup of each of the newest N weeks and months that have one (0: none)
     keep_weekly = models.PositiveSmallIntegerField(default=0)
     keep_monthly = models.PositiveSmallIntegerField(default=0)
+    # those taken by hand, of its VMs in its target, count as its own: they are deleted beyond the numbers above too
+    count_manual = models.BooleanField(default=False)
     full_every = models.PositiveSmallIntegerField(default=1)  # a full backup every N; the others incremental
     frozen = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
@@ -114,6 +116,13 @@ class BackupPolicy(models.Model):
             found = chosen.vms_of(self).order_by("name")
             return found if self.tag_id else found.exclude(uuid__in=test_copies())
         return self.instances.select_related("compute").order_by("name")
+
+    def manual(self):
+        """The backups by hand that count as its own (count_manual)."""
+        if not (self.count_manual and self.enabled):
+            return Backup.objects.none()
+        return Backup.objects.filter(policy=None, copy_policy=None, copy_of=None, target=self.target_id,
+                                     instance__in=self.vms().order_by().values("pk"))
 
 
 def next_try(job, attempts):

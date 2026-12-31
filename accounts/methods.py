@@ -89,11 +89,6 @@ def issuers_like(issuer):
     return Q(issuer__in=[issuer, issuer + "/"])
 
 
-def first_groups(user, conf):
-    """The groups a method gives the accounts it makes."""
-    user.groups.set(Group.objects.filter(pk__in=conf.get("new_groups") or []))
-
-
 def internal():
     return SignInMethod.objects.filter(kind="internal").first() or SignInMethod(kind="internal", name="Internal users")
 
@@ -118,7 +113,8 @@ def gives(conf, has):
 
 
 def let_in(conf, has):
-    """Whether the person may use the panel. A superuser need not be in the other group too."""
+    """Whether the person may use the panel, by the group that .env can name for it: a method of the panel has none, there a role says it.
+    A superuser need not be in the other group too."""
     return not conf.get("group_access") or has(conf["group_access"]) or SUPERUSER in gives(conf, has)[0]
 
 
@@ -214,6 +210,12 @@ def users_of(method):
     return User.objects.none() if issuers is None else User.objects.filter(identities__in=ExternalIdentity.objects.filter(issuers)).distinct()
 
 
+def users_kept(method):
+    """The identities of the method with a password that is kept for when its server is down."""
+    issuers = kinds()[method.kind].issuers(method)
+    return ExternalIdentity.objects.none() if issuers is None else ExternalIdentity.objects.filter(issuers).exclude(kept="")
+
+
 def closed(user):
     """Whether every way in that the user has was turned off here: then no token or passkey of theirs works either."""
     off = list(SignInMethod.objects.filter(enabled=False))
@@ -294,13 +296,12 @@ class ByPassword(Kind):
             return "@" in name or bool(method.config.get("create_users", True))
         if ExternalIdentity.objects.filter(self.issuers(method), user=user).exists():
             return True
-        return bool(method.config.get("link_existing")) and not (user.is_superuser and user.has_usable_password())
+        # an account without any way in of its own waits for its first sign-in: made by .env's LDAP, or by an administrator without a password
+        return not user.has_usable_password() and not user.is_superuser and not user.identities.exists()
 
     def welcome(self, method, user, subject, new):
         """Notes that the user has signed in with the method, for the first time or again."""
         if new:
-            if not method.config.get("mirror_groups"):
-                first_groups(user, method.config)
             write("-", "-", "-", f"User {user.username}: add: first sign-in with {method}", True)
         ExternalIdentity.objects.update_or_create(user=user, issuer=self.issuer(method), defaults={"subject": subject})
         return user
@@ -309,7 +310,7 @@ class ByPassword(Kind):
         """The rows of try_out about the panel's own side of a user."""
         user = named(name)
         if user and not self.may_know(method, user, name):
-            return [(None, gettext("The panel has a user of that name already, with a password of its own. To sign in with this one too, they choose Connect on their profile once it is added."))]
+            return [(False, gettext("They cannot sign in with it yet: the panel has a user of that name already, with a password of its own. That user signs in with that password, opens their profile and chooses Connect under Other ways to sign in."))]
         if user is None and not method.config.get("create_users", True):
             return [(False, gettext("But the panel has no account for them, and makes none."))]
         return []

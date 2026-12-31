@@ -410,7 +410,7 @@ def browse_pool(hosts, row, query):
     binned = {path: row.name for row in BinnedVM.objects.filter(ready=True).only("files", "name") for path in row.files}
     term = query.get("q", "").strip()[:200]
     category = query.get("show", "")
-    labels = {"used": _("In use"), "review": _("Possible orphan"), "backup": _("Backup"), "bin": _("Wastebasket"),
+    labels = {"used": _("In use"), "review": _("Not used by any VM"), "backup": _("Backup"), "bin": _("Wastebasket"),
               "iso": _("ISO"), "unknown": _("Unknown"), "other": _("Other")}
     items = []
     review_count = review_bytes = 0

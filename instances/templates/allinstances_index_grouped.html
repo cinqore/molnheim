@@ -33,30 +33,20 @@
                                 <span class="host-chevron bi bi-chevron-up" aria-hidden="true"></span>
                             </button>
                         </td>
-                        <td colspan="{% if app_settings.VM_DRBD_STATUS == 'True' %}3{% else %}2{% endif %}">
-                            <div class="d-flex flex-wrap align-items-center gap-2 host-line">
-                                <a class="fw-semibold" href="{% url 'overview' compute.id %}">{{ compute.name }}</a> {% if request.user.is_superuser and not active_cluster %}<small class="text-body-secondary text-break">{{ compute.placement }}</small>{% endif %}
+                        {# one cell over all columns: what is told of a host is not what the columns tell of a VM #}
+                        <td colspan="{% if app_settings.VM_DRBD_STATUS == 'True' %}13{% else %}12{% endif %}">
+                            <div class="host-band">
+                                <span class="host-band-name"><i class="bi bi-hdd-rack" aria-hidden="true"></i> <a class="fw-semibold" href="{% url 'overview' compute.id %}">{{ compute.name }}</a>{% if request.user.is_superuser and not active_cluster %} <small class="host-band-place text-body-secondary">{{ compute.placement }}</small>{% endif %}</span>
                                 {% include "computes/state_badge.html" %}
-                                <span class="small text-body-secondary">{% blocktrans count counter=compute.instance_set.count %}{{ counter }} VM{% plural %}{{ counter }} VMs{% endblocktrans %}</span>
-                                <span class="host-collapsed-badge badge text-bg-secondary d-none">{% trans "collapsed" %}</span>
+                                <span class="host-band-facts">
+                                    <span>{% blocktrans count counter=compute.instance_set.count %}{{ counter }} VM{% plural %}{{ counter }} VMs{% endblocktrans %}</span>
+                                    {% if compute.status is True and compute.ram_usage is not None %}
+                                    {% if compute.cpu_count %}<span class="host-band-more">{% blocktrans count counter=compute.cpu_count %}{{ counter }} CPU{% plural %}{{ counter }} CPUs{% endblocktrans %}</span>{% endif %}
+                                    <span class="host-band-more host-band-memory">{% trans "Memory" %} <span class="vm-meter-bar" role="progressbar" aria-label="{% trans "Host memory in use" %}" aria-valuenow="{{ compute.ram_usage }}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{ compute.ram_usage|stringformat:"d" }}%"></span></span> <strong>{{ compute.ram_usage|percent }}</strong> {% blocktrans with size=compute.ram_size|binary_size %}of {{ size }}{% endblocktrans %}</span>
+                                    {% endif %}
+                                </span>
                             </div>
                         </td>
-                        {% if compute.status is True and compute.ram_usage is not None %}
-                        <td class="d-none d-sm-table-cell text-body-secondary small">{% if compute.cpu_count %}{% blocktrans count counter=compute.cpu_count %}{{ counter }} CPU{% plural %}{{ counter }} CPUs{% endblocktrans %}{% endif %}</td>
-                        <td class="d-none d-sm-table-cell vm-meter">
-                            <div class="vm-meter-text">{{ compute.ram_usage|percent }} <small>{{ compute.ram_size|binary_size }}</small></div>
-                            <div class="vm-meter-bar" role="progressbar" aria-label="{% trans "Host memory in use" %}" aria-valuenow="{{ compute.ram_usage }}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{ compute.ram_usage|stringformat:"d" }}%"></span></div>
-                        </td>
-                        <td class="d-none d-xl-table-cell"></td>
-                        <td class="d-none d-md-table-cell"></td>{% if request.user.is_superuser %}<td class="d-none d-md-table-cell"></td>{% endif %}<td class="d-none d-md-table-cell"></td><td class="d-none d-md-table-cell"></td><td class="d-none d-md-table-cell"></td>
-                        <td></td>
-                        {% else %}
-                        <td class="d-none d-sm-table-cell"></td>
-                        <td class="d-none d-sm-table-cell"></td>
-                        <td class="d-none d-xl-table-cell"></td>
-                        <td class="d-none d-md-table-cell"></td>{% if request.user.is_superuser %}<td class="d-none d-md-table-cell"></td>{% endif %}<td class="d-none d-md-table-cell"></td><td class="d-none d-md-table-cell"></td><td class="d-none d-md-table-cell"></td>
-                        <td></td>
-                        {% endif %}
                     </tr>
                     {% for instance in compute.instance_set.all %}
                         {% vm_may instance as may %}{# searched for its name, title and owners, not its buttons #}

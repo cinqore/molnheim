@@ -17,23 +17,56 @@ if (window.top === window && document.querySelector("body[data-panel] > .panel-p
     location.replace(address.href);
 }
 
+// The charts drawn already take the colours of the theme that has come.
+function recolorCharts() {
+    if (!window.Chart) return;
+    const style = getComputedStyle(document.body), text = style.color, line = style.getPropertyValue("--bs-border-color").trim();
+    Chart.defaults.color = text;
+    Chart.defaults.borderColor = line;
+    for (const chart of Object.values(Chart.instances)) {
+        chart.options.color = text;
+        for (const scale of Object.values(chart.options.scales || {})) {
+            if (scale.ticks) scale.ticks.color = text;
+            if (scale.grid) scale.grid.color = line;
+        }
+        chart.update("none");
+    }
+}
+
 // Draw the page in a bundled theme, without saving it. What else tells dark from light changes once its
 // stylesheet has come, so that the two are never mixed.
+// A page in a panel (vm_panel.js) takes the one beneath along, which goes back to its own when the panel closes without a change.
+let ownTheme;
 function applyTheme(name, dark) {
     if (!/^[a-z0-9_-]+$/i.test(name)) return;
+    if (document.body.hasAttribute("data-panel") && window.parent !== window) window.parent.applyTheme?.(name, dark);
     const link = document.getElementById("molnheim_css"), root = document.documentElement;
     const other = document.getElementById("molnheim_css_dark");  // a theme that follows the computer has two
     const href = new URL(name + ".min.css", link.href).href;
+    ownTheme ??= {href: link.href, media: link.media, theme: root.dataset.panelTheme, dark: root.dataset.bsTheme};
     const settle = () => {
         if (link.href !== href) return;  // another was chosen meanwhile
         root.dataset.panelTheme = name;
         if (dark) root.dataset.bsTheme = "dark"; else delete root.dataset.bsTheme;
         if (other) other.disabled = true;
+        setTimeout(recolorCharts, 50);
     };
     if (link.href === href && !link.media) return settle();
     link.addEventListener("load", settle, {once: true});
     link.media = "";
     link.href = href;
+}
+
+function restoreTheme() {
+    if (!ownTheme) return;
+    const link = document.getElementById("molnheim_css"), other = document.getElementById("molnheim_css_dark"), root = document.documentElement, own = ownTheme;
+    ownTheme = undefined;
+    link.addEventListener("load", () => setTimeout(recolorCharts, 50), {once: true});
+    link.media = own.media;
+    link.href = own.href;
+    if (other) other.disabled = false;
+    root.dataset.panelTheme = own.theme;
+    if (own.dark) root.dataset.bsTheme = own.dark; else delete root.dataset.bsTheme;
 }
 
 // The panel's default theme (Settings) is shown as it is chosen, and saved by its button.
@@ -80,11 +113,7 @@ document.querySelectorAll("table[data-grid]").forEach(table => {
         function apply() {
             for (const row of table.rows) {
                 if (!row.hasAttribute("data-group-header")) row.cells[i]?.classList.toggle("grid-hidden", !box.checked);
-                else {
-                    const span = headings.length - row.cells.length + 1;
-                    if (i > span) row.cells[i - span + 1]?.classList.toggle("grid-hidden", !box.checked);
-                    else row.cells[1].colSpan = headings.slice(1, span + 1).filter(cell => !cell.classList.contains("grid-hidden")).length;
-                }
+                else row.cells[1].colSpan = Math.max(1, headings.slice(1).filter(cell => !cell.classList.contains("grid-hidden")).length);  // a host's, over all of them
             }
         }
         apply();

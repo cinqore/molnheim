@@ -25,6 +25,8 @@ The panel shows a user only what they may do: tabs, buttons and Administration p
 | Delete virtual machines (`delete_instances`) | delete the VM, with its disks when chosen |
 | Edit templates (`edit_templates`) | edit and delete templates, not only clone them |
 
+**Ways in:** sign in to the panel (`sign_in`), use the API (`use_api`), see [below](#signing-in-and-the-api).
+
 **Monitoring and account:** change their own password, see host health, read events, download diagnostics.
 
 **Molnheim administration:** change the panel's settings, manage users, read the audit log, manage tags, manage panel backups, see system health.
@@ -37,13 +39,26 @@ A new installation has these. An update adds those whose name is not taken, with
 
 | Group | Role | Inventory |
 |---|---|---|
-| Users (ticked for a new user) | User: change their password, consoles without a password | the VMs given to each member |
+| Users | User: change their password, consoles without a password | the VMs given to each member |
 | Virtual machine administrators | Virtual machine administrator: every VM permission | full |
 | Auditors | Auditor: VM details, host health, events, audit log | full |
 | Template editors | Template editor | the VMs given to each member |
 | Panel administrators | Panel administrator: all of Molnheim administration | none |
 
-*Virtual machine operator* and *Console user* are roles without a group, to use in your own.
+Each group also has the role **Panel sign-in**, and the two administrator groups **API access**. *Virtual machine operator* and *Console user* are roles without a group, to use in your own.
+
+A new user needs at least one group, which you choose on the form; none is chosen for you. Only a superuser needs none.
+
+## Signing in and the API
+
+Both are permissions of their own, so a group's roles decide them:
+
+- **Sign in to the panel** (role *Panel sign-in*): the pages in a browser. Without it a user is turned away at sign-in, with any sign-in method, and signed out if they lose it.
+- **Use the API** (role *API access*): API tokens, paired apps and `/metrics`. Without it a user can make no tokens, and those they have do not work.
+
+For a script, make a group with *API access* and the roles for what it does, without *Panel sign-in*, and a user in it. The user cannot sign in: a superuser makes its token on the user's page. Two-factor sign-in and a password to change do not hold such a user back, as it has no page to do them on.
+
+Superusers have both. An update gives both to every group, and to users without a group, so that nobody is locked out: take away what is not needed.
 
 A group's **inventory** is where its VM permissions count, and the VMs its members see:
 

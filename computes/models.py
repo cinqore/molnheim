@@ -88,10 +88,10 @@ class Cluster(Model):
     # behaviour: {field of computes.failover.BEHAVIOUR: value}, sides: [{hosts: [key]}, …]}] (computes.redundancy)
     redundancy = JSONField(default=list, editable=False)
     failover = JSONField(default=dict, editable=False)  # {group of hosts: [the groups its VMs start again in]}; one without an entry: any host (computes.failover)
-    lost_after = PositiveIntegerField(default=15, editable=False)  # minutes without an answer until a host's VMs are started elsewhere (computes.rescue)
-    HERE_FIRST, HERE, AWAY = "first", "here", "away"  # what is done with a VM that crashes
-    CRASHES = ((HERE_FIRST, _("On its host first, then on another")), (HERE, _("On its host only")),
-               (AWAY, _("On another host at once")))
+    lost_after = PositiveIntegerField(default=15, editable=False)  # minutes without an answer until a host's VMs are started elsewhere (computes.rescue); 0: never
+    HERE_FIRST, HERE, AWAY, LEAVE = "first", "here", "away", "leave"  # what is done with a VM that crashes
+    CRASHES = ((HERE_FIRST, _("Start it on its host, and if it crashes again on another")), (HERE, _("Start it on its host only")),
+               (AWAY, _("Start it on another host at once")), (LEAVE, _("Do nothing")))
     on_crash = CharField(max_length=5, choices=CRASHES, default=HERE_FIRST, editable=False)
     crash_others = BooleanField(default=False, editable=False)  # the VMs without remote restart are started again too, on their own host
     TELL, RESTART = "tell", "restart"  # what is done with a VM whose guest is frozen
@@ -101,9 +101,6 @@ class Cluster(Model):
     reserved = JSONField(default=dict, editable=False)  # {uuid: {host, need, until}}: room promised to VMs about to start (computes.spare)
     # {at, running: [uuid], down: [uuid, of those being started again], crashes: {uuid: [when it was started again]}} (computes.rescue)
     restarts = JSONField(default=dict, editable=False)
-    pool = JSONField(default=dict, editable=False)  # {mode, own: GiB left to each host, cpu: vCPUs a processor may have, 0 any, disk: percent of a storage pool that
-    # its disks may grow to, 0 any}: account
-    shares = JSONField(default=dict, editable=False)  # {path of a VM group: {memory: GiB, cpus}}, 0 or none: any (computes.pool.shares)
     pool_seen = JSONField(default=dict, editable=False)  # {at, storage: [{name, where, capacity, used, promised}], wrong: messages} (computes.pool.look)
     plan_mail = JSONField(default=dict, editable=False)  # {to: [address], seen, seen_at, sent, sent_at, error} (computes.plan_mail)
     compared = JSONField(default=dict, editable=False)  # {at, needs: [[host, source, messages]], storage: [[host, what, which]]} (computes.compare)
@@ -118,11 +115,6 @@ class Cluster(Model):
     class Meta:
         ordering = ["datacenter", "customer", "name"]
         constraints = [UniqueConstraint(fields=["datacenter", "customer", "name"], name="unique_cluster_placement")]
-
-    @property
-    def account(self):
-        """What its resource pool counts, and what it does when that is not enough (computes.pool)."""
-        return {"mode": "tell", "own": 1, "cpu": 4, "disk": 0, **self.pool}
 
     @classmethod
     def default(cls):

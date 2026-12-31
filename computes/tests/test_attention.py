@@ -69,6 +69,23 @@ class Findings(TestCase):
         self.assertIn("Storage that a host cannot use", text)
         self.assertContains(page, "Show all 7")
 
+    def test_it_is_asked_again_by_hand(self):
+        found = [(self.b, "Storage pool", "iso")]
+        self.look({"a": ({}, {}), "b": ({}, {})}, found)
+        url = reverse("check_finding", args=["storage", self.b.pk])
+        self.assertContains(self.client.get(reverse("attention")), url)
+        with patch.object(Compute, "status", True), patch("computes.compare.inspect_cluster", side_effect=lambda _members: found), patch.object(Compute, "proxy", SimpleNamespace(migration_needs=lambda _busy: {"uses": None, "has": {"networks": None, "filters": None, "secrets": None}})):
+            self.assertContains(self.client.post(url, follow=True), "It was checked now, and still holds.")
+            found.clear()
+            self.assertContains(self.client.post(url, follow=True), "It was checked now, and is fixed.")
+        self.assertEqual(compare.unusable(), [])
+        with patch.object(Compute, "status", False), patch("computes.compare.look") as look:
+            self.assertContains(self.client.post(url, follow=True), "does not answer now")
+            look.assert_not_called()
+        compare.soon(self.b)
+        self.assertEqual(Cluster.objects.get(pk=self.cluster.pk).compared["at"], 0)
+        self.assertEqual(self.client.post(reverse("check_finding", args=["jobs", self.b.pk])).status_code, 404)
+
     def test_the_worker_asks_clusters_that_are_due(self):
         with patch("computes.compare._running", None), patch("computes.compare._next", 0), patch("computes.compare.look") as look, \
                 patch("computes.compare.threading.Thread") as thread, patch("computes.compare.close_old_connections"):

@@ -1161,6 +1161,11 @@ class ServiceCheck(models.Model):
     class Meta:
         ordering = ["name", "pk"]
 
+    @property
+    def at(self):
+        """Where it is tried"""
+        return self.url if self.kind == "http" else f"{self.host}:{self.port}"
+
 
 class ServiceDay(models.Model):
     """How often a service answered on a day."""

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load i18n static common_tags %}
 {% block title %}{% trans "Resource forecast" %} · {% trans "Virtual machines" %}{% endblock %}
-{% block page_heading %}{% trans "Health" %}{% endblock %}
+{% block page_heading %}{% if branches %}{{ scope_title }}{% else %}{% trans "Health" %}{% endif %}{% endblock %}
 {% block content %}
-{% include "tuning_tabs.html" %}
+{% if branches %}{% include "fleet_context.html" %}{% else %}{% include "tuning_tabs.html" %}{% endif %}
 {% include "forecast_top.html" %}
 {% if large %}<p class="text-body-secondary">{% blocktrans with count=large.count|floatformat:"0g" %}{{ count }} VMs are here. The forecast of each is shown further down: choose a part.{% endblocktrans %}</p>
 <div class="card table-responsive mb-4"><table class="table align-middle mb-0">

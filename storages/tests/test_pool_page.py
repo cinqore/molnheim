@@ -48,7 +48,7 @@ class PoolPageTests(TestCase):
         used.side_effect = libvirtError("offline")
         page = self.client.get(url)
         self.assertEqual(page.context["review_count"], 0)
-        self.assertContains(page, "Usage check incomplete")
+        self.assertContains(page, "files that no VM uses cannot be told")
 
     def test_existing_share_as_iso_pool(self):
         self.conn.get_size.return_value = (10, 4)

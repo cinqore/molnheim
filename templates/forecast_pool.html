@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load i18n static common_tags %}
 {% block title %}{% trans "Resource forecast" %} · {{ pool.name }}{% endblock %}
-{% block page_heading %}{% trans "Health" %}{% endblock %}
+{% block page_heading %}{% if branches %}{{ scope_title }}{% else %}{% trans "Health" %}{% endif %}{% endblock %}
 {% block content %}
-{% include "tuning_tabs.html" %}
+{% if branches %}{% include "fleet_context.html" %}{% else %}{% include "tuning_tabs.html" %}{% endif %}
 {% include "forecast_top.html" %}
 <div class="forecast-facts mb-3">
     <div><span>{% trans "Now" %}</span><strong>{{ pool.used|binary_size }}</strong><small>{% blocktrans with size=pool.capacity|binary_size %}of {{ size }}{% endblocktrans %} · {{ pool.percent }}%</small></div>

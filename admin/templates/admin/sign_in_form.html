@@ -11,10 +11,11 @@
 <form method="post" id="sign-in-method" autocomplete="off">{% csrf_token %}
     {% bootstrap_form_errors form type="non_fields" %}
     {% bootstrap_field form.name %}
-    {% for title, text, fields in form.shown %}
+    {% for title, text, fields, mapping in form.shown %}
     <fieldset class="border-top pt-3 mt-3"><legend class="h6">{{ title }}</legend>
         {% if text %}<p class="small text-body-secondary">{{ text }}</p>{% endif %}
-        {% for field in fields %}{% bootstrap_field field %}{% if field.name == "group_access" %}{% include "admin/sign_in_mapping.html" %}{% endif %}{% endfor %}
+        {% for field in fields %}{% bootstrap_field field %}{% endfor %}
+        {% if mapping %}{% include "admin/sign_in_mapping.html" %}{% endif %}
     </fieldset>
     {% endfor %}
     <fieldset class="border-top pt-3 mt-3"><legend class="h6">{% trans "Test" %}</legend>

@@ -40,7 +40,7 @@ LOOKS = 600  # seconds between two looks for a cluster that is due
 _running, _next = None, 0
 GOOD, LOOK, BAD = "good", "look", "bad"
 PARTS = (("hosts", _("Hosts")), ("bmc", _("Switching a lost host off")), ("reach", _("Hosts that check on each other")), ("clock", _("Clocks")), ("room", _("Redundancy and room")),
-         ("elsewhere", _("Shared disks and networks")), ("tried", _("Failover tried for real")), ("power", _("Power cuts")), ("backup", _("Backups")), ("told", _("Being told")))
+         ("elsewhere", _("Shared disks and networks")), ("tried", _("Failover tried for real")), ("power", _("Start order")), ("backup", _("Backups")), ("told", _("Being told")))
 
 
 def _as_root(name, *commands):
@@ -158,29 +158,18 @@ def _tried(members):
             yield "tried", state, host.name, told, reverse("host_failure", args=[host.pk]) + "#try"
 
 
-def _power(members):
-    from power.models import StartOrder, Ups
+def _power(cluster, members):
+    from power.models import StartOrder
+    from power.views import address
 
-    here = reverse("power:index")
-    units = list(Ups.objects.filter(hosts__in=members).distinct().prefetch_related("hosts"))
-    fed = {host.pk for ups in units if ups.enabled for host in ups.hosts.all()}
-    for ups in units:
-        if not ups.enabled:
-            yield "power", LOOK, ups.name, say(gettext_noop("It is not watched.")), here
-        elif ups.error or not ups.read_at:
-            yield "power", BAD, ups.name, ups.error or say(gettext_noop("It was never read.")), here
-        elif "RB" in ups.status.split():
-            yield "power", BAD, ups.name, say(gettext_noop("Its battery must be replaced.")), here
-        else:
-            yield "power", GOOD, ups.name, say(gettext_noop("Answers")), ""
-    if without := sorted(host.name for host in members if host.pk not in fed):
-        yield "power", LOOK, ", ".join(without), say(gettext_noop("No UPS is set: in a power cut the VMs just stop")), here
-    if not StartOrder.objects.filter(instance__compute__in=members).exists():
-        yield "power", LOOK, "", say(gettext_noop("No VM has a start number: after a power cut only those with autostart start, all at once.")), ""
+    if StartOrder.objects.filter(instance__compute__in=members).exists():
+        yield "power", GOOD, "", say(gettext_noop("The VMs start in the order you chose.")), ""
+    else:
+        yield "power", LOOK, "", say(gettext_noop("No redundancy group has a start order: after a failure or a power cut its VMs start all at once.")), address(cluster)
 
 
 def _backups(cluster, members):
-    from appsettings.panel_backup import second_place, trouble
+    from appsettings.panel_backup import trouble
     from instances.chosen import named_few
     from instances.models import Instance
 
@@ -194,8 +183,6 @@ def _backups(cluster, members):
     elif vms:
         yield "backup", GOOD, "", say(gettext_noop("Every VM has a new enough backup.")), ""
     why = trouble()
-    if not why and not second_place():
-        yield "backup", LOOK, "Molnheim", say(gettext_noop("The panel's own backup lies only beside the panel. Choose a second place, unless you copy it in another way.")), reverse("vmbackups:panel")
     yield ("backup", BAD, "Molnheim", why, reverse("vmbackups:panel")) if why else ("backup", GOOD, "Molnheim", say(gettext_noop("The panel's own backup would do.")), "")
 
 
@@ -285,7 +272,7 @@ def check(cluster, step=lambda done, total: None):
     except libvirtError as error:
         logger.warning("the disks of cluster %s could not be looked for: %s", cluster.pk, error)
     there = reverse("availability") + "?" + scope(cluster)
-    rows = [list(row) for part in (_hosts(members, answers), _reach(members, answers), _vms(cluster, members, there), _tried(members), _power(members), _backups(cluster, members), _told()) for row in part]
+    rows = [list(row) for part in (_hosts(members, answers), _reach(members, answers), _vms(cluster, members, there), _tried(members), _power(cluster, members), _backups(cluster, members), _told()) for row in part]
     cluster.readiness = {"at": timezone.now().timestamp(), "rows": rows}
     Cluster.objects.filter(pk=cluster.pk).update(readiness=cluster.readiness)
     return cluster.readiness

@@ -7,6 +7,8 @@ from django.db.models import Avg
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from computes.inventory import group_members
+
 from .levels import KEYS
 from .models import Instance, VMSample
 
@@ -45,6 +47,23 @@ def _busiest(vms):
         row["most"] = row["memory"] if row["memory"] is not None else row["held"]
     chosen = {row["instance"]: row for key in ("cpu", "most", "disk", "wait") for row in sorted(rows, key=lambda row: -(row[key] or 0))[:COUNTS[-1]]}
     return {"total": vms.count(), "read": len(rows), "counts": COUNTS, "steps": STEPS, "busiest": True, "groups": [("", _ordered(_cell(vm, chosen[vm.pk]) for vm in vms.filter(pk__in=list(chosen))))]}
+
+
+def of_group(hosts, group):
+    """The VMs of a VM group ("" for all of the hosts), by the group they are in."""
+    from .trends import subgroup
+
+    vms = Instance.objects.filter(is_template=False, compute__in=hosts).select_related("compute")
+    vms = list(group_members(vms, group) if group else vms)
+    use = {row["instance"]: row for row in _samples().filter(instance__in=vms).order_by().values("instance").annotate(**USE)}
+    cells, groups = [_cell(vm, use.get(vm.pk, {})) for vm in vms], {}
+    for vm, cell in zip(vms, cells):
+        groups.setdefault(subgroup(vm, group), []).append(cell)
+    if len(cells) < 4 * len(groups):  # so small that a row for each would be mostly empty
+        groups = {"": cells}
+    parted = set(groups) - {""}
+    return {"total": len(cells), "read": sum(cell["cpu"] is not None or cell["memory"] is not None for cell in cells), "counts": COUNTS, "steps": STEPS, "busiest": False,
+            "groups": [(name or (_("No group") if parted and not group else ""), _ordered(groups[name])) for name in sorted(groups, key=lambda name: (not name, name.casefold()))]}
 
 
 def build(user, names, hosts):

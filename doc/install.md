@@ -3,24 +3,29 @@
 
 Molnheim supports container deployments only. The panel runs in a Linux container and connects to KVM hosts through libvirt.
 
-## Air-gapped Linux
-
-Use the [offline deployment kit](../deploy/offline/README.md) from the same commit as the image. Verify the signed bundle before unpacking it. Use Docker Compose v2 or Podman. On Synology DSM use Container Manager and substitute `/volume1/docker/molnheim` for `/opt/molnheim`.
-
-```sh
-sh install.sh -d /opt/molnheim
-cd /opt/molnheim
-# Check .env before starting
-sh update.sh
-```
-
-Open `https://HOST:8443`. The installer prints a generated password once. For interactive setup, clear the administrator password variable before the first start. Repeat the two commands with the next verified bundle to update. The kit supports new Molnheim installations and their updates.
-
 ## Docker
 
-Follow the [Docker quick start](../README.md#deploy-with-docker-compose). The standalone Compose file pulls the published image. A source checkout builds it locally. Each defaults to `127.0.0.1:8080` with SQLite. No Python installation is needed on the Docker host.
+Follow [Get started](../README.md#get-started) in the readme. It builds the image from the source, answers on `127.0.0.1:8080` and uses SQLite. No Python is needed on the Docker host.
 
-For a guided installation, run `./install.sh` in the checkout. It checks Docker, asks for the hostname and port, offers bind mounts, and waits for a healthy container. It preserves an existing `.env`.
+For a guided installation, run `./install.sh` in the checkout. It checks Docker, asks for the host name and port, offers folders instead of volumes, and waits until the panel answers. It keeps an existing `.env`.
+
+## Without internet access
+
+The [readme](../README.md#without-internet-access) has the steps. They work with Docker Compose and with Podman; use the same one for as long as the installation lives. On Synology DSM, install Container Manager and use `/volume1/docker/molnheim` in place of `/opt/molnheim`.
+
+The settings are in `/opt/molnheim/.env`, as plain `KEY=value` lines without quotes. Run `sh /opt/molnheim/update.sh` after a change.
+
+| To | Do this |
+| --- | --- |
+| Open the panel by another name | Add it to `MOLNHEIM_ALLOWED_HOSTS`, and with `https://` and the port to `MOLNHEIM_CSRF_TRUSTED_ORIGINS` |
+| Use another port | Set `MOLNHEIM_HTTPS_PORT`, and the same port in `MOLNHEIM_CSRF_TRUSTED_ORIGINS` |
+| Use your own certificate | Put `molnheim.crt` and `molnheim.key` in `config/tls/` |
+| Trust your own CA | Put its certificate in `config/ca/`, one `.crt` file for each |
+| Choose Docker or Podman | Set `MOLNHEIM_ENGINE` to `docker` or `podman`, where both are installed |
+
+After your first sign-in, change the password, clear `MOLNHEIM_ADMIN_PASSWORD` in `.env` and run `update.sh` again. Protect `.env`, its copies and the `backups` folder like passwords.
+
+If an update does not start, `update.sh` goes back to the version before where the database allows it. Otherwise [go back by hand](upgrading.md#going-back-without-internet-access). [All settings of the kit](configuration.md#air-gapped-installations).
 
 ## Diagnostics
 

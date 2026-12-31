@@ -29,7 +29,7 @@ class FocusTests(TestCase):
         return host
 
     def make(self, name, *hosts, mode="", **more):
-        return self.client.post(self.new, {"name": name, "place": self.place, "hosts": [host.pk for host in hosts], "placement_rule": "balanced", "mode": mode, "vms": "all",
+        return self.client.post(self.new, {"name": name, "place": self.place, "hosts": [host.pk for host in hosts], "placement_rule": "balanced", "mode": mode, "vms": "all", "dedicated": "on",
                                            "group_name": "Main", **({f"at-{host.pk}": "a" for host in hosts} if mode == "pool" else {}), **more})
 
     def test_the_wizard(self):
@@ -44,7 +44,7 @@ class FocusTests(TestCase):
         self.make("sides", self.small, self.twin, mode="standby", **sides)
         self.assertEqual(Compute.objects.get(pk=self.twin.pk).host_group, "Main: B")
         group = Cluster.objects.get(name="sides").redundancy[0]
-        self.assertEqual((group["sides"][0], group["everyone"], group["room"]), ({"hosts": [self.small.pk]}, True, False))
+        self.assertEqual((group["sides"][0], group["everyone"], group["room"]), ({"hosts": [self.small.pk]}, True, True))
         self.make("back", self.small)  # it leaves the group, which ends
         self.assertEqual(Cluster.objects.get(name="sides").redundancy, [])
         self.assertEqual(focus.members(Cluster.objects.get(name="back")), [self.small])
@@ -59,31 +59,8 @@ class FocusTests(TestCase):
         self.make("mine")
         self.assertFalse(Cluster.objects.filter(name="mine").exists())
 
-    def test_room_needs_an_equal_for_each_host(self):
-        def make(*hosts):
-            return self.make("ha", *hosts, mode="pool", room="on")
-        self.assertContains(make(self.small, self.large), "These have none: kvm00 (2048 GiB, 64 CPUs), kvm02 (4096 GiB, 64 CPUs)")
-        self.assertContains(make(self.small, self.twin, self.large), "These have none: kvm02 (4096 GiB, 64 CPUs)")
-        slower = self.host("slower", 4096, cpus=32)
-        self.assertContains(make(self.large, slower), "kvm02 (4096 GiB, 64 CPUs), slower (4096 GiB, 32 CPUs)")
-        self.assertContains(make(self.small, self.twin, self.host("unread", None)), "the room cannot be checked: unread")
-        self.assertFalse(Cluster.objects.filter(name="ha").exists())
-        self.make("mixed", self.large, slower, mode="pool")  # as far as there is room: they may differ
-        self.assertTrue(Cluster.objects.filter(name="mixed").exists())
-        make(self.small, self.twin, self.large, self.larger)
-        self.assertEqual(len(focus.members(Cluster.objects.get(name="ha"))), 4)
-
-    def test_health_tells_when_an_equal_is_gone(self):
-        self.make("ha", self.small, self.twin, self.large, self.larger, mode="pool", room="on")
-        self.assertEqual(focus.unequal(), [])
-        HostSample.objects.create(compute=self.larger, online=True, cores=64, ram=1024 * GIB)  # memory taken out
-        self.assertEqual([row["host"].name for row in focus.unequal()], ["kvm02", "kvm03"])
-        self.assertContains(self.client.get(reverse("attention")), "has no other host like this one (4096 GiB, 64 CPUs)")
-        ha = Cluster.objects.get(name="ha")
-        url = reverse("placement") + f"?manage={ha.pk}&dialog=edit"  # renamed all the same
-        self.client.post(url, {"datacenter": "Default", "customer": "", "cluster": "was-ha", "placement_rule": "cpu", "revision": self.client.get(url).context["revision"]})
-        ha.refresh_from_db()
-        self.assertEqual((ha.name, len(ha.redundancy)), ("was-ha", 1))
-        ha.redundancy[0]["room"] = False
-        ha.save()
-        self.assertEqual(focus.unequal(), [])
+    def test_hosts_of_a_group_may_differ(self):
+        page = self.client.post(self.new, {"name": "ha", "place": self.place, "hosts": [self.small.pk, self.large.pk], "placement_rule": "balanced", "mode": "pool", "vms": "all", "dedicated": "on",
+                                           "group_name": "Main", f"at-{self.small.pk}": "a", f"at-{self.large.pk}": "a"})
+        self.assertEqual(page.status_code, 302)
+        self.assertTrue(Cluster.objects.get(name="ha").redundancy[0]["room"])

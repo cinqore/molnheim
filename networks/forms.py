@@ -23,10 +23,30 @@ def checked_subnet(subnet, version):
     return subnet
 
 
+VLANS = 64  # that one form makes at most
+
+
+def vlan_ids(text):
+    """The VLANs of "100, 110-115 120", in order"""
+    found = set()
+    for part in re.split(r"[\s,;]+", re.sub(r"\s*-\s*", "-", text.strip())):
+        if not part:
+            continue
+        ends = re.fullmatch(r"(\d{1,4})(?:-(\d{1,4}))?", part)
+        first, last = (int(ends[1]), int(ends[2] or ends[1])) if ends else (0, 0)
+        if not 1 <= first <= last <= 4094:
+            raise forms.ValidationError(_("%(part)s is not a VLAN number from 1 to 4094, nor a range as 110-115") % {"part": part})
+        found.update(range(first, last + 1))
+    if len(found) > VLANS:
+        raise forms.ValidationError(_("At most %(most)s VLANs at a time") % {"most": VLANS})
+    return sorted(found)
+
+
 class AddNetPool(forms.Form):
-    """A new network of the host. networks: the host's networks
-    (get_networks_info), whose names it may not take nor overlap their
-    subnets. NAT and routed networks need an IPv4 subnet; an isolated one
+    """A new network, or one for each of vlans, whose number then ends its
+    name. networks: those of each host it is made on (get_networks_info); a
+    host that has the name keeps its own, and no subnet may overlap another
+    network's. NAT and routed networks need an IPv4 subnet; an isolated one
     may have none; a bridge or macvtap network takes its addresses from the
     outside network, and needs the host's bridge or interface."""
 
@@ -44,6 +64,7 @@ class AddNetPool(forms.Form):
     dhcp6 = forms.BooleanField(label=_("Give the VMs IPv6 addresses"), required=False)
     bridge_name = forms.CharField(label=_("Bridge or interface"), max_length=20, required=False)
     openvswitch = forms.BooleanField(label=_("It is an Open vSwitch bridge"), required=False)
+    vlans = forms.CharField(label=_("VLANs"), max_length=300, required=False)
 
     def __init__(self, *args, networks=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -57,9 +78,15 @@ class AddNetPool(forms.Form):
             )
         if not name.strip("."):  # "." and ".." would be no page address of their own
             raise forms.ValidationError(_("The name must have a character other than '.'"))
-        if any(net["name"] == name for net in self.networks):
-            raise forms.ValidationError(_("This host has a network of that name"), code="taken")
         return name
+
+    def clean_vlans(self):
+        return vlan_ids(self.cleaned_data["vlans"])
+
+    def asked(self):
+        """[(name, VLAN or None)]"""
+        name, vlans = self.cleaned_data["name"], self.cleaned_data["vlans"]
+        return [(f"{name}{vlan}", vlan) for vlan in vlans] or [(name, None)]
 
     def clean_subnet(self):
         return checked_subnet(self.cleaned_data["subnet"], 4)
@@ -92,11 +119,19 @@ class AddNetPool(forms.Form):
             elif not data.get("subnet6") and "subnet6" not in self.errors:
                 self.add_error("subnet6", _("This field is required."))
         if mode != "bridge":
-            data["openvswitch"] = False
+            data.update(openvswitch=False, vlans=[])
+        elif data.get("vlans") and not data.get("openvswitch"):
+            self.add_error("vlans", _("VLANs need an Open vSwitch bridge. For a Linux bridge, make a bridge for each VLAN on the host and choose it here."))
+        if "name" not in self.errors and "vlans" not in self.errors:
+            names = {name for name, _vlan in self.asked()}
+            if self.networks and all(names <= {net["name"] for net in nets} for nets in self.networks):
+                self.add_error("name", forms.ValidationError(_("The chosen hosts have a network of that name") if len(names) == 1 else _("The chosen hosts have these networks already"), code="taken"))
+        else:
+            names = set()
         for field in ("subnet", "subnet6"):
             if data.get(field) and field not in self.errors:
                 subnet = ipaddress.ip_network(data[field], strict=False)
-                for net in self.networks:
+                for net in (net for nets in self.networks for net in nets if net["name"] not in names):
                     taken = next((ip["subnet"] for ip in net["ips"]
                                   if ip["subnet"] and ip["subnet"].version == subnet.version and ip["subnet"].overlaps(subnet)), None)
                     if taken:

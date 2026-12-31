@@ -1,8 +1,9 @@
 """Which VMs are redundant: started on another host when they crash or their host is lost (computes.rescue). A redundancy group says so for the VMs on its
 hosts (computes.redundancy): for all, or for those added to it. A host may be in several groups, each with rules of its own: a VM is in one of them, or in none. A crash stops the VMs of the host: they are started again, not kept running. A group
-that keeps room (computes.spare) wants an equal for every host, another of the group with as many CPUs and as much memory."""
+keeps room for its VMs (computes.spare)."""
 from typing import NamedTuple
 
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Max
 from django.utils.translation import gettext as _
@@ -14,7 +15,6 @@ from . import spare
 from .failover import behaviour, does, everyone, group_of, groups_of, hosts_in, key
 from .models import Cluster, Compute
 
-SPREAD = 0.02  # of the memory, that two equal hosts may differ by
 
 
 def options(data):
@@ -25,16 +25,21 @@ def options(data):
             raise ValidationError(_("Choose what is done when a VM crashes."))
         found["on_crash"] = data["on_crash"]
     if "lost_after" in data:
-        if not data["lost_after"].isdecimal() or not 3 <= int(data["lost_after"][:9]) <= 240:
+        if not data["lost_after"].isdecimal() or int(data["lost_after"][:9]) and not 3 <= int(data["lost_after"][:9]) <= 240:
             raise ValidationError(_("A host is lost after 3 to 240 minutes."))
         found["lost_after"] = int(data["lost_after"])
-        # a form that has the number has these too, and a switch that is off is not sent
-        found.update({name: data.get(name) == "on" for name in ("crash_others", "failback")})
+        # a form that has the number has this too, and a switch that is off is not sent
+        found["failback"] = data.get("failback") == "on"
     if "on_hang" in data:
         if data["on_hang"] not in dict(Cluster.HANGS):
             raise ValidationError(_("Choose what is done with a frozen VM."))
         found["on_hang"] = data["on_hang"]
     return found
+
+
+def losses(now):
+    """[(minutes, what is done)] to choose from when a host crashes; now: the ones that are set, kept as a choice."""
+    return [(0, _("Do nothing, only tell me")), *((minutes, _("Start its VMs on another host after %(minutes)s minutes") % {"minutes": minutes}) for minutes in sorted({5, 10, 15, 30, 60, now} - {0}))]
 
 
 def measured(hosts):
@@ -57,53 +62,18 @@ def sizes(hosts):
     return found
 
 
-def equal(one, other):
-    """Of two sizes. Firmware takes its part of the memory: the same modules show some MiB more or less."""
-    return one[1] == other[1] and abs(one[0] - other[0]) <= max(one[0], other[0]) * SPREAD
-
-
-def alone(hosts, found):
-    """Those of the hosts, of which the size is known, that no other equals."""
-    return [host for host in hosts if host.pk in found and not any(
-        other.pk != host.pk and other.pk in found and equal(found[host.pk], found[other.pk]) for other in hosts)]
-
-
-def check(cluster, hosts):
-    """Refuses the hosts of a redundancy group that is to keep room, when it cannot, with what the other groups on these hosts keep."""
-    found = sizes(hosts)
-    if unknown := [host.name for host in hosts if host.pk not in found]:
-        raise ValidationError(_("The memory and CPUs of these hosts are not known, so the room cannot be checked: %(hosts)s") % {"hosts": ", ".join(unknown)})
-    if single := alone(hosts, found):
-        raise ValidationError(_("To keep room, each host needs another in the group with the same memory and CPUs. These have none: %(hosts)s") % {
-            "hosts": ", ".join(f"{host.name} ({size(found[host.pk])})" for host in single)})
-    lacking = spare.lacking(next(team for team in spare.rooms(cluster, members(cluster)) if hosts[0] in team))
-    if lacking is None:
-        raise ValidationError(_("To keep room, all hosts of the group must answer, so that it can be checked."))
-    if lacking:
-        raise ValidationError(_("There is no room for the VMs of these hosts on the others if one is lost: %(hosts)s. Add fewer VMs to the group, or choose “As far as there is room”.") % {
-            "hosts": ", ".join(host.name for host in lacking)}, code="room")
-
-
 def size(measure):
     return _("%(memory)s GiB, %(cpus)s CPUs") % {"memory": round(measure[0] / 2**30), "cpus": measure[1]}
 
 
+def without_room(cluster, hosts):
+    """The names of the hosts whose redundant VMs do not all fit on the others of the group now; [] also when that cannot be told."""
+    team = next((team for team in spare.rooms(cluster, members(cluster)) if hosts and hosts[0] in team), None)
+    return [host.name for host in (spare.lacking(team) or ())] if team else []
+
+
 def members(cluster):
     return [host for host in Compute.objects.filter(cluster=cluster.name).order_by("name") if cluster.contains(host)]
-
-
-def unequal():
-    """[{host, size}] for the Health page: hosts of a group that keeps room which no other of it equals, as when one was changed."""
-    rows = []
-    for cluster in Cluster.objects.exclude(redundancy=[]):
-        fleet, single = members(cluster), {}
-        for group in cluster.redundancy if any(group.get("room") for group in cluster.redundancy) else ():
-            hosts = [host for host in fleet if group.get("room") and host.pk in hosts_in(group)]
-            found = measured(hosts)
-            if len(found) == len(hosts):  # one not read yet may be the equal
-                single |= {host.pk: {"host": host, "size": size(found[host.pk])} for host in alone(hosts, found)}
-        rows += single.values()
-    return rows
 
 
 def ask_again(cluster):
@@ -119,7 +89,7 @@ SAID = {"on_crash": "after a crash", "crash_others": "start other crashed VMs on
 
 def told(name, value):
     """A field of options as the audit log has it."""
-    return f"lost after {value} minutes" if name == "lost_after" else f"{SAID[name]}: {value if isinstance(value, str) else 'on' if value else 'off'}"
+    return (f"lost after {value} minutes" if value else "only tell of a lost host") if name == "lost_after" else f"{SAID[name]}: {value if isinstance(value, str) else 'on' if value else 'off'}"
 
 
 def beside(host):
@@ -180,7 +150,8 @@ def answers(hosts, cluster=None):
         said_so = bool(crash)
         crash = crash or acts.on_crash
         if not on:  # it is not to go anywhere
-            crash = Cluster.HERE if said_so or acts.crash_others else ""
+            crash = Cluster.HERE if said_so and crash != Cluster.LEAVE or not said_so and acts.crash_others else ""
+        crash = "" if crash == Cluster.LEAVE else crash
         found[pk] = Answer(on, stays, crash, said.name if said else "", outside, key(group) if on else "", acts.on_hang)
     return found
 
@@ -327,7 +298,7 @@ def pin(request, vms, pinned):
 
 def set_restart(request, vms, wanted, group="", **more):
     """Whether these VMs are started on another host, a value of CHOICES, and in which redundancy group: its key, else that of their host; more: their
-    failover_host_id, on_crash and pinned. How many it changed. Raises ValidationError when a group that keeps room has none for them."""
+    failover_host_id, on_crash and pinned. How many it changed. Tells when there is no room for them; raises ValidationError when a host is not in the group."""
     homes_, open_, here = {}, {}, {}
     for host in {vm.compute for vm in vms}:
         cluster, groups = Cluster.of(host), groups_of(Cluster.of(host), host.pk)
@@ -355,7 +326,7 @@ def set_restart(request, vms, wanted, group="", **more):
         if "failover_host_id" in more:
             rules.own |= {vm.uuid: more["failover_host_id"] or vm.compute_id for vm in mine}
         if spare.short(*found, rules):
-            raise ValidationError(_("The redundancy group keeps room for its VMs, and has none on the other hosts for: %(vms)s") % {"vms": ", ".join(sorted(vm.name for vm in mine))})
+            messages.warning(request, _("The other hosts of the redundancy group do not have room for all of its VMs now, with: %(vms)s. If a host crashes, those that do not fit stay off, and you are told.") % {"vms": ", ".join(sorted(vm.name for vm in mine))})
     for vm in changed:
         said = AUDITED[wanted] + (f", in {named(values[vm.pk]['redundancy_group'])[1]['name']}" if wanted and values[vm.pk]["redundancy_group"] and named(values[vm.pk]["redundancy_group"])[1] else "")
         if more.get("failover_host_id"):

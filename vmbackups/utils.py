@@ -1,4 +1,4 @@
-from django.db.models import Q, prefetch_related_objects
+from django.db.models import prefetch_related_objects
 from django.utils.translation import gettext, gettext_noop
 from libvirt import libvirtError
 from lxml import etree
@@ -108,8 +108,7 @@ def vm_tab(instance, user):
     if not targets:
         problem = (gettext("You cannot back up this VM yourself. Ask an administrator to open a backup target for it.") if owner
                    else gettext("No backup target has a storage pool on this VM's host."))
-    schedules = [] if owner else BackupPolicy.objects.filter(
-        Q(instances=instance) | Q(compute=instance.compute_id) | Q(tag__instances=instance)).distinct().order_by("name")
+    schedules = [] if owner else [policy for policy in BackupPolicy.objects.order_by("name") if policy.vms().filter(pk=instance.pk).exists()]
     return {"rows": rows, "targets": targets, "problem": problem, "schedules": schedules,
             "pending_deletes": pending_deletes(), "by_others": last_backups([instance.uuid]).get(instance.uuid) if owner and not rows else None}
 

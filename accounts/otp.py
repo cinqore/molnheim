@@ -34,6 +34,7 @@ from accounts.forms import BoundedUsernameMixin, LoginForm
 from accounts.models import RecoveryCode
 from appsettings.settings import switched_on
 
+from .gate import API_TEXT, OUT, barred
 from .lockout import lockout_response
 from .setup import SetupLoginView
 
@@ -154,6 +155,9 @@ class SignIn(SetupLoginView):
 
     def form_valid(self, form):
         user = form.get_user()
+        if (why := barred(user)) in OUT:
+            form.refused = API_TEXT[why]
+            return self.render_to_response(self.get_context_data(form=form))
         if not switched_on("TWO_FACTOR") or not confirmed_devices(user).exists():
             return super().form_valid(form)
         self.request.session.cycle_key()  # not a key someone gave this browser before

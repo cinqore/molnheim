@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.contrib.messages import get_messages
 from django.template.loader import render_to_string
 from django.test import TestCase
 from django.urls import reverse
@@ -195,28 +195,24 @@ class SpareTests(Fixture):
         self.guests |= {self.b.pk: {"db": 1, "in": 13}, self.c.pk: {"x": 8}}
         spare.refuse_move(vm, self.c)  # it was not kept before either: within the cluster it may go
 
-    def test_a_group_is_refused_without_room(self):
+    def test_a_group_without_room_is_told(self):
         for host in (self.a, self.b, self.c):
             HostSample.objects.create(compute=host, online=True, cores=8, ram=self.size << 30)
         hosts = [self.a, self.b, self.c]
-        focus.check(Cluster.of(self.a), hosts)
+        self.assertEqual(focus.without_room(Cluster.of(self.a), hosts), [])
         self.guests = {self.a.pk: {"web": 12}, self.b.pk: {"db": 12}, self.c.pk: {"x": 12}}
         Instance.objects.filter(name="db").update(compute=self.b)
-        with self.assertRaisesMessage(ValidationError, "on the others if one is lost: kvm1, kvm2, kvm3."):
-            focus.check(Cluster.of(self.a), hosts)
+        self.assertEqual(focus.without_room(Cluster.of(self.a), hosts), ["kvm1", "kvm2", "kvm3"])
         self.down.add(self.c.pk)
-        with self.assertRaisesMessage(ValidationError, "all hosts of the group must answer"):
-            focus.check(Cluster.of(self.a), hosts)
+        self.assertEqual(focus.without_room(Cluster.of(self.a), hosts), [])  # it cannot be told
 
-    def test_a_vm_that_stays_may_only_follow_again_where_there_is_room(self):
+    def test_a_vm_that_stays_may_follow_again_and_is_told_of_no_room(self):
         Instance.objects.filter(name="web").update(remote_restart=False)
         Instance.objects.filter(name="db").delete()
         self.guests = {self.a.pk: {"web": 12}, self.b.pk: {"b": 4}, self.c.pk: {"c": 4}}
         url = reverse("instances:set_remote_restart", args=[self.vms["web"].pk])
-        self.client.post(url, {"remote_restart": "policy"})
-        self.assertIs(Instance.objects.get(name="web").remote_restart, False)
-        self.guests[self.b.pk] = {}
-        self.client.post(url, {"remote_restart": "policy"})
+        told = " ".join(map(str, get_messages(self.client.post(url, {"remote_restart": "policy"}).wsgi_request)))
+        self.assertIn("do not have room for all of its VMs now, with: web", told)
         self.assertIsNone(Instance.objects.get(name="web").remote_restart)
 
 
@@ -228,7 +224,7 @@ class RuleFixture(Fixture):
             redundancy.tidy()
         sent = {f"at-{host.pk}": side for host, side in zip((self.a, self.b, self.c), sides)}
         return self.client.post(reverse("cluster_redundancy", args=[self.cluster.pk]) + (f"?group={was}" if was else ""),
-                                {"group_name": name, "mode": mode, "on_crash": "first", "on_hang": "tell", "lost_after": "15", "vms": "all", "room": "on", **sent, **more})
+                                {"group_name": name, "mode": mode, "on_crash": "first", "on_hang": "tell", "lost_after": "15", "vms": "all", "dedicated": "on", **sent, **more})
 
     def saved(self):
         return Cluster.objects.get(pk=self.cluster.pk)
@@ -247,8 +243,9 @@ class RuleTests(RuleFixture):
 
     def test_groups(self):
         self.guests = {self.a.pk: {"web": 7, "db": 7}, self.c.pk: {"x": 9}}
-        self.groups("a", "a", "b")
-        self.assertEqual(self.saved().redundancy, [])  # the VMs of kvm1 do not fit on kvm3
+        told = " ".join(map(str, get_messages(self.groups("a", "a", "b").wsgi_request)))
+        self.assertIn("do not have room for all of its VMs: kvm1, kvm2", told)  # those of kvm1 do not fit on kvm3
+        self.groups(was="Main", delete="1")
         self.guests[self.c.pk] = {}
         for wrong in ({"name": " "}, {"mode": "other"}):
             self.groups("a", "a", "b", **wrong)
@@ -282,25 +279,40 @@ class RuleTests(RuleFixture):
         self.groups(was="New", delete="1")
         self.assertEqual((self.saved().failover, self.cluster.apart_rules.count(), Compute.objects.get(pk=self.b.pk).host_group), ({}, 0, ""))
 
+    def test_a_group_may_do_nothing(self):
+        web = self.vms["web"]
+        self.groups("a", "b", "", on_crash="leave", lost_after="0")
+        self.assertEqual((behaviour(self.saved(), self.a.pk).lost_after, focus.answers([self.a])[web.pk].crash, focus.answers([self.a])[web.pk].on), (0, "", True))
+        self.assertNotIn(web.name, [vm.name for vm, _how in focus.crashing(self.saved(), [self.a])])
+        Instance.objects.filter(pk=web.pk).update(on_crash="here")  # its own word goes first
+        self.assertEqual(focus.answers([self.a])[web.pk].crash, "here")
+        with patch("computes.rescue.lost.lost_since", side_effect=lambda host: timezone.now() - timedelta(minutes=30) if host.pk == self.a.pk else None), patch("computes.rescue.follow") as follow:
+            rescue.hosts_of(self.saved(), list(Compute.objects.order_by("name")), [web], timezone.now())
+            follow.assert_not_called()
+        page = self.client.get(reverse("cluster_redundancy", args=[self.cluster.pk]) + "?group=Main")
+        self.assertContains(page, '<option value="0" selected>Do nothing, only tell me</option>', html=True)
+        self.assertContains(page, '<option value="leave" selected>Do nothing</option>', html=True)
+        self.assertNotContains(page, "outside the group")
+
     def test_what_a_group_does(self):
         Instance.objects.update(remote_restart=None)
         Cluster.objects.update(on_crash="here", lost_after=20)
         url = reverse("cluster_redundancy", args=[self.cluster.pk])
-        self.assertContains(self.client.get(url), 'value="20"')  # begins as the cluster does
+        self.assertContains(self.client.get(url), 'value="20" selected')  # begins as the cluster does
         self.pool(room=False, everyone=False)
         self.assertFalse(focus.restarted([self.a]))
         self.groups("a", "b", "", on_crash="away", on_hang="restart", lost_after="7", failback="on")
         does = behaviour(self.saved(), self.a.pk)
-        self.assertEqual((group_of(self.saved(), self.a.pk)["everyone"], does.on_crash, does.on_hang, does.lost_after, does.failback, does.crash_others), (True, "away", "restart", 7, True, False))
+        self.assertEqual((group_of(self.saved(), self.a.pk)["everyone"], does.on_crash, does.on_hang, does.lost_after, does.failback, does.crash_others), (True, "away", "tell", 7, True, False))
         self.assertEqual({vm.name for vm in focus.restarted([self.a])}, {"web", "db"})
         self.assertEqual(focus.answers([self.a])[self.vms["web"].pk].crash, "away")
         web = self.vms["web"]
         Instance.objects.filter(pk=web.pk).update(remote_restart=False)  # its own word goes first
-        self.assertEqual(focus.answers([self.a])[web.pk], focus.Answer(False, False, "", hang="restart"))  # left out, and moved as any other
+        self.assertEqual(focus.answers([self.a])[web.pk], focus.Answer(False, False, "", hang="tell"))  # left out: the group says nothing of it
         Instance.objects.filter(pk=web.pk).update(pinned=True)
         self.assertTrue(focus.answers([self.a])[web.pk].stays)
         self.assertEqual(behaviour(self.saved(), self.c.pk).lost_after, 20)  # in no group: the cluster's
-        self.assertContains(self.client.get(url + "?group=Main"), 'value="7"')
+        self.assertContains(self.client.get(url + "?group=Main"), 'value="7" selected')
         # a refused form shows what was sent
         page = self.groups("a", "b", "", was="Main", lost_after="999")
         self.assertContains(page, "3 to 240 minutes")
@@ -394,8 +406,10 @@ class RuleTests(RuleFixture):
         self.guests = {self.a.pk: {"web": 7, "db": 7}, self.b.pk: {"x": 9}}
         self.assertEqual(self.lacking(), [])
         url = reverse("instances:set_remote_restart", args=[self.vms["web"].pk])
-        self.client.post(url, {"remote_restart": "policy", "failover_host": str(self.b.pk), "on_crash": "away"})
-        self.assertIsNone(Instance.objects.get(name="web").failover_host)  # it has no room there
+        told = " ".join(map(str, get_messages(self.client.post(url, {"remote_restart": "policy", "failover_host": str(self.b.pk), "on_crash": "away"}).wsgi_request)))
+        self.assertIn("do not have room for all of its VMs now, with: web", told)  # it has no room there
+        self.assertEqual(Instance.objects.get(name="web").failover_host, self.b)
+        Instance.objects.filter(name="web").update(failover_host=None)
         self.client.post(url, {"remote_restart": "policy", "failover_host": str(self.c.pk), "on_crash": "away"})
         web = Instance.objects.get(name="web")
         self.assertEqual((web.failover_host, web.on_crash), (self.c, "away"))
@@ -516,7 +530,7 @@ class RuleTests(RuleFixture):
         Instance.objects.filter(pk=web.pk).update(remote_restart=False, on_crash="away")  # its own word
         self.assertEqual(focus.answers(hosts)[web.pk], focus.Answer(False, False, "here", "", hang="tell"))
         Cluster.objects.update(crash_others=True)
-        self.assertEqual({vm.name: answer for vm, answer in focus.crashing(Cluster.of(self.a), hosts)}, {"db": Cluster.HERE, "web": Cluster.HERE})
+        self.assertEqual({vm.name: answer for vm, answer in focus.crashing(Cluster.of(self.a), hosts)}, {"web": Cluster.HERE})  # db is in no group: this one says nothing of it
         self.client.post(url, {"delete": self.cluster.restart_rules.get().pk})
         self.assertFalse(self.cluster.restart_rules.exists())
 
@@ -537,7 +551,7 @@ class RuleTests(RuleFixture):
         BMC = [host.bmc_address for host in (self.a, self.b, self.c)]
         self.assertEqual(len(set(BMC)), 3)
         members = [self.a, self.b, self.c]
-        self.assertEqual(availability.summary(Cluster.of(self.a), members), {"overbooked": False, "free": None, "all": 2, "ready": 2, "look": 0, "on": 2, "none": 0, "short": False})
+        self.assertEqual(availability.summary(Cluster.of(self.a), members), {"all": 2, "ready": 2, "look": 0, "on": 2, "none": 0, "short": False})
         Instance.objects.filter(name="web").update(elsewhere={"hosts": {str(self.b.pk): [{"text": "no"}]}})
         Instance.objects.filter(name="db").update(remote_restart=False, pinned=True)
         vms = list(Instance.objects.select_related("compute").order_by("name"))
@@ -813,7 +827,7 @@ class LostHostTests(Fixture):
             HostSample.objects.filter(pk=self.sample.pk).update(at=timezone.now() - timedelta(minutes=ago))
             self.assertEqual((self.queued(), self.told), ({}, []))
         HostSample.objects.filter(pk=self.sample.pk).update(at=timezone.now() - timedelta(minutes=5))
-        HostPower.objects.update(phase=HostPower.STOPPING)  # a power cut
+        HostPower.objects.update(phase=HostPower.STARTING)  # another host is back
         self.assertEqual((self.queued(), self.told), ({}, []))
 
     def test_the_history(self):
@@ -1252,6 +1266,8 @@ class SeveralGroupsTests(RuleFixture):
         self.guests = {self.a.pk: {"web": 4, "db": 4, "low": 4}}
         self.groups("a", "b", "", name="Must", vms="chosen", vm=[self.vms["web"].pk])
         self.groups("b", "a", "", name="May", mode="standby", vms="chosen", vm=[self.vms["low"].pk], room="", on_crash="here", on_hang="restart", lost_after="5", failback="on")
+        cluster = self.saved()  # one that keeps none, as the planning still knows it
+        Cluster.objects.filter(pk=cluster.pk).update(redundancy=[{**group, "room": group["name"] == "Must"} for group in cluster.redundancy])
         self.must, self.may = (group["id"] for group in self.saved().redundancy)
 
     def in_(self, name):
@@ -1374,9 +1390,9 @@ class SeveralGroupsTests(RuleFixture):
         self.assertEqual(self.in_("db"), self.may)
         self.assertContains(go("redundancy_join", "db", "gone"), "no longer there")
         self.guests = {self.a.pk: {"web": 4, "low": 4, "db": 7}, self.b.pk: {"other": 3}}
-        self.assertContains(go("redundancy_join", "db", self.must), "has none on the other hosts for: db")
-        self.assertEqual(self.in_("db"), self.may)
-        self.assertContains(go("redundancy_leave", "db"), "db is no longer in May.")
+        self.assertContains(go("redundancy_join", "db", self.must), "do not have room for all of its VMs now, with: db")
+        self.assertEqual(self.in_("db"), self.must)
+        self.assertContains(go("redundancy_leave", "db"), "db is no longer in Must.")
         # one that a rule puts in is left out by its own word
         from computes.models import RestartRule
 
@@ -1386,22 +1402,10 @@ class SeveralGroupsTests(RuleFixture):
         go("redundancy_leave", "db")
         self.assertEqual(self.in_("db"), "")
 
-    def test_no_room_offers_the_other_choice(self):
-        self.guests[self.a.pk]["db"] = 14
-        url = reverse("cluster_redundancy", args=[self.cluster.pk]) + "?group=Must&only=vms"
-        self.assertContains(self.client.get(reverse("cluster_redundancy", args=[self.cluster.pk])), "If A and B both crash")
-        hidden = '<div hidden><h2 class="rg-heading">Failover policies</h2>'
-        with patch("computes.views.read_hosts"):
-            self.assertContains(self.client.get(url), hidden)
-            page = self.client.post(url, {"group_name": "Must", "mode": "spread", f"at-{self.a.pk}": "a", f"at-{self.b.pk}": "b", "vms": "chosen", "vm": [self.vms["web"].pk, self.vms["db"].pk], "room": "on",
-                                          "on_crash": "first", "on_hang": "tell", "lost_after": "15"})
-        self.assertContains(page, "There is no room for the VMs")
-        self.assertNotContains(page, hidden)
-
     def test_the_api(self):
         rows = self.client.get("/api/v1/redundancy/").json()
-        self.assertEqual([(row["name"], row["keeps_room"], row["lost_after"], [vm["name"] for vm in row["vms"]], [[host["name"] for host in side["hosts"]] for side in row["sides"]]) for row in rows],
-                         [("Must", True, 15, ["web"], [["kvm1"], ["kvm2"]]), ("May", False, 5, ["low"], [["kvm2"], ["kvm1"]])])
+        self.assertEqual([(row["name"], row["lost_after"], [vm["name"] for vm in row["vms"]], [[host["name"] for host in side["hosts"]] for side in row["sides"]]) for row in rows],
+                         [("Must", 15, ["web"], [["kvm1"], ["kvm2"]]), ("May", 5, ["low"], [["kvm2"], ["kvm1"]])])
 
         def change(what, *vms):
             return self.client.post(f"/api/v1/redundancy/{self.may}/{what}/", {"instances": [getattr(vm, "pk", vm) for vm in vms]}, content_type="application/json")

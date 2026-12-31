@@ -32,7 +32,14 @@
     <p class="text-body-secondary mb-3">{% if instances|length < found_count %}{% blocktrans with shown=instances|length %}The first {{ shown }} of {{ found_count }} VMs that match. Type more to find the others.{% endblocktrans %}{% else %}{% blocktrans count counter=found_count %}{{ counter }} VM matches.{% plural %}{{ counter }} VMs match.{% endblocktrans %}{% endif %} <a href="{% url 'instances:index' %}{% if scope_query %}?{{ scope_query }}{% endif %}">{% trans "Clear" %}</a></p>{% endif %}
 
     {% if not scope_group or group_overview %}
-    <div id="fleet-summary"{% if not group_overview %} data-line{% endif %}>{% if group_overview %}{% include "instances/overview.html" %}{% else %}{% include "instances/fleet_line.html" %}{% endif %}</div>
+    <div id="fleet-summary"{% if not group_overview or user.is_superuser %} data-line{% endif %}>{% if group_overview and not user.is_superuser %}{% include "instances/overview.html" %}{% else %}{% include "instances/fleet_line.html" %}{% endif %}</div>
+    {% endif %}
+    {% if group_overview and instances and user.is_superuser %}{% trans "Loading…" as reading %}
+    <section class="mb-4" aria-labelledby="trends-title"><h2 class="h6 mb-2" id="trends-title">{% trans "In use, of what the running VMs were given" %}</h2>
+        <div data-trends="{{ trends }}"><div class="level-use mb-3">{% for _tile in "1234" %}<div class="fleet-tile"><div class="tile-trend is-waiting is-tall" aria-hidden="true"></div></div>{% endfor %}</div></div></section>
+    <section class="mb-4" aria-labelledby="pies-title"><h2 class="h6 mb-2" id="pies-title">{% trans "At a glance" %}</h2><div data-pies="{{ pies }}">{% include "common/skeleton.html" with text=reading %}</div></section>
+    <div data-trends="{{ trends_heat }}">{% include "common/skeleton.html" with text=reading %}</div>
+    <section aria-labelledby="vms-title"><h2 class="h6 mb-2 mt-4" id="vms-title">{% trans "Virtual machines" %} <span class="fw-normal text-body-secondary small">{% trans "their last 30 days, those short of something first" %}</span></h2><div data-trends="{{ trends_vms }}">{% include "common/skeleton.html" with text=reading %}</div></section>
     {% endif %}
     {% if not group_overview %}
     {% if show_hosts %}
@@ -119,6 +126,7 @@
     {% if group_overview %}
     <script src="{% static 'js/poll.js' %}"></script>
     {% include "instances/vm_states_poll.html" %}
+    <script src="{% static 'js/chart.umd.min.js' %}"></script><script src="{% static 'js/charts.js' %}"></script><script src="{% static 'js/level_table.js' %}"></script><script src="{% static 'js/heatmap.js' %}"></script><script src="{% static 'js/pies.js' %}"></script><script src="{% static 'js/trends.js' %}"></script>
     {% else %}
     {% include 'instances/vm_list_scripts.html' %}
     {% endif %}

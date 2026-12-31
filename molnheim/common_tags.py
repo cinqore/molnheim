@@ -47,7 +47,6 @@ def inventory_branches(context):
 ADMINISTRATION = [
     (pgettext_lazy("a group of the Administration pages", "System"), [
         ("settings", "manage_settings", "appsettings", "gear", gettext_lazy("Settings")),
-        ("power", None, "power:index", "battery-charging", gettext_lazy("Power cuts")),
         ("panel", "manage_panel_backup", "vmbackups:panel", "archive", gettext_lazy("Molnheim backup")),
         ("health", "view_health", "admin:health", "activity", gettext_lazy("System health")),
     ]),
@@ -80,7 +79,8 @@ BACKUP_PAGES = {
 PANELS = [
     (gettext_lazy("Restore"), {"vmbackups:restore", "vmbackups:restore_over", "vmbackups:restore_disk", "vmbackups:browse"}),
     (gettext_lazy("Job"), {"operations:job"}),
-    (gettext_lazy("Cluster"), {"cluster_new", "placement", "cluster_redundancy", "redundancy_others", "restart_rule", "keep_apart", "auto_balance", "cover_add", "resource_settings", "resource_share", "resource_what_if", "resource_vms", "plan_mail"}),
+    (gettext_lazy("Cluster"), {"cluster_new", "placement", "cluster_redundancy", "redundancy_others", "restart_rule", "keep_apart", "power:order", "auto_balance", "cover_add", "resource_what_if", "resource_vms", "plan_mail"}),
+    (gettext_lazy("Network"), {"network_new"}),
     (gettext_lazy("Service checks"), {"instances:services"}),
     (gettext_lazy("Host"), {"compute_diagnostics", "compute_live", "compute_sensor", "host_failure", "host_power", "bulk_migrate", "compute_delete"}),
     (gettext_lazy("Profile"), {f"accounts:{name}" for name in (
@@ -144,8 +144,6 @@ def section_of(match):
         return "tags"
     if match.view_name.startswith("notify:"):
         return "notify"
-    if match.view_name.startswith("power:"):
-        return "power"
     if match.view_name.startswith("instances:cloud_template"):
         return "cloud"
     return next((section for _group, pages in ADMINISTRATION for section, _codename, url, _icon, _title in pages if url == match.view_name), "")
@@ -319,15 +317,6 @@ def setup_choice(context, compute, template=None, groups=False):
     group, tags = (sent.get("vm_group") or request.GET.get("group", ""))[:80] if not template else kept.get("vm_group", ""), sent.getlist("vm-tags") or kept.get("tags", [])
     return {**setup.backups(compute, group, tags, sent.get("backup_policy", kept.get("backup_policy"))), "tags_form": TagsForm(initial={"tags": tags}, prefix="vm"),
             "paths": setup.paths(compute) if template or groups else [], "group_chosen": group, "more": setup.more(kept), "redundant": sent.get("redundant", kept.get("redundant", ""))}
-
-
-@register.inclusion_tag("share_left.html")
-def share_left(instance, part):
-    """What its VM group's share leaves to a VM that is given more; part: "memory" or "cpus"."""
-    from computes.pool import left_for
-
-    rows = left_for(instance.compute, instance.vm_group)
-    return {"shares": [(group, memory if part == "memory" else None, cpus if part == "cpus" else None) for group, memory, cpus in rows if (memory if part == "memory" else cpus) is not None]}
 
 
 @register.inclusion_tag("redundancy_choice.html")

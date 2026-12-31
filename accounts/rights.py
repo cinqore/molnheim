@@ -76,6 +76,12 @@ CATALOG = [
         ("instances", "edit_templates", _("Edit templates"),
          _("Without it, templates can be cloned but not edited or deleted")),
     ]),
+    (_("Ways in"), [
+        ("accounts", "sign_in", _("Sign in to the panel"),
+         _("Use its pages in a browser. Without it a user is turned away at sign-in, whatever else they may do")),
+        ("accounts", "use_api", _("Use the API"),
+         _("Make API tokens and pair apps, for scripts and monitoring. Without it their tokens do not work")),
+    ]),
     (_("Monitoring and account"), [
         ("accounts", "change_password", _("Change their own password"), _("On their profile page")),
         ("accounts", "monitor_hosts", _("See host health"),

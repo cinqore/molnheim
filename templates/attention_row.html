@@ -17,6 +17,9 @@
     {% elif item.kind == "unmovable" %}
         <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
         <div class="small">{% blocktrans with host=row.source.name %}VMs of {{ host }} could not migrate here:{% endblocktrans %} {% for one in row.what %}{{ one|words }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>
+    {% elif item.kind == "unlike" %}
+        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
+        <div class="small">{{ item.name }}: {% for one in row.what %}{{ one|words }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>
     {% elif item.kind == "waiting" %}
         <a class="fw-semibold" href="{% url 'operations:jobs' %}?state=queued">{{ item.name }}</a>
         <div class="small">{% blocktrans count counter=row.count %}{{ counter }} job queued for over an hour{% plural %}{{ counter }} jobs queued for over an hour{% endblocktrans %}</div>
@@ -60,15 +63,9 @@
     {% elif item.kind == "panel" %}
         <a class="fw-semibold" href="{% url 'vmbackups:panel' %}">{% trans "Molnheim backup" %}</a>
         <div class="small">{{ row.why|words }}</div>
-    {% elif item.kind == "share" %}
-        <a class="fw-semibold" href="{{ row.url }}">{{ row.group }}</a>
-        <div class="small">{% blocktrans with percent=row.percent cluster=row.cluster.name %}It has {{ percent }}% of its share of {{ cluster }}. Beyond it, no VM is made in the group or given more.{% endblocktrans %}</div>
     {% elif item.kind == "pool" %}
         <a class="fw-semibold" href="{{ row.url }}">{{ row.cluster.name }}</a>
         {% for one in row.wrong %}<div class="small">{{ one|words }}</div>{% endfor %}
-    {% elif item.kind == "unequal" %}
-        <a class="fw-semibold" href="{% url 'overview' row.host.pk %}">{{ row.host.name }}</a>
-        <div class="small">{% blocktrans with size=row.size cluster=row.host.cluster %}Its redundancy group in {{ cluster }} keeps room, but has no other host like this one ({{ size }}).{% endblocktrans %}</div>
     {% elif item.kind == "together" %}
         <strong>{{ row.rule.name }}</strong> <span class="health-place">{{ row.host.name }}</span>
         <div class="small">{% if row.rule.kind == "together" %}{% blocktrans with host=row.host.name %}Not with the others of its rule, on {{ host }}:{% endblocktrans %}{% elif row.rule.kind == "only" or row.rule.kind == "never" %}{% blocktrans with host=row.host.name %}Not to run on {{ host }}:{% endblocktrans %}{% elif row.rule.kind == "groups" and row.host.host_group %}{% blocktrans with group=row.host.host_group %}Together on one side, {{ group }}:{% endblocktrans %}{% else %}{% blocktrans with host=row.host.name %}Together on {{ host }}:{% endblocktrans %}{% endif %} {% for vm in row.vms %}<a href="{% url 'instances:instance' vm.pk %}#migrate">{{ vm.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>
@@ -104,26 +101,32 @@
         <form method="post" action="{% url 'acknowledge_unwritten' row.host.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
     {% elif item.kind == "loss" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'host_failure' row.host.pk %}" data-own-panel="{% trans 'Host' %}">{% trans "See why" %}</a>
+        {% include "attention_check.html" with host=row.host %}
         <form method="post" action="{% url 'acknowledge_many' 'loss' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ row.host.pk }}"><button class="btn btn-sm btn-outline-secondary">{% trans "Acknowledge" %}</button></form>
     {% elif item.kind == "storage" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'storages' row.host.pk %}">{% trans "Storage" %}</a>
+        {% include "attention_check.html" with host=row.host %}
+    {% elif item.kind == "unlike" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'cluster_networks' %}?site={{ row.host.site_name|urlencode }}&amp;customer={{ row.host.customer|urlencode }}&amp;cluster={{ row.host.cluster|urlencode }}">{% trans "Networks" %}</a>
+        {% include "attention_check.html" with host=row.host %}
     {% elif item.kind == "waiting" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'operations:jobs' %}?state=queued">{% trans "Jobs" %}</a>
     {% elif item.kind == "backups" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:index' %}?state={{ row.what }}">{% trans "Backups" %}</a>
     {% elif item.kind == "missed" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:policy' row.policy.pk %}?tab=runs" data-own-panel="{% trans 'Backups' %}">{% trans "Runs" %}</a>
-    {% elif item.kind == "tools" or item.kind == "unmovable" %}
+    {% elif item.kind == "tools" %}
+    {% elif item.kind == "unmovable" %}
+        {% include "attention_check.html" with host=row.host %}
     {% elif item.kind == "norestart" or item.kind == "outside" %}
         <a class="btn btn-sm btn-outline-primary" data-vm-panel="{{ row.name }}" href="{% url 'instances:instance' row.pk %}#options">{% trans "Settings" %}</a>
     {% elif item.kind == "bmc" %}
         <a class="btn btn-sm btn-outline-primary" data-own-panel="{% trans 'Host' %}" href="{% url 'compute_update' row.pk %}">{% trans "Edit connection" %}</a>
+        {% include "attention_check.html" with host=row %}
     {% elif item.kind == "panel" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:panel' %}">{% trans "Open" context "verb" %}</a>
-    {% elif item.kind == "pool" or item.kind == "share" %}
+    {% elif item.kind == "pool" %}
         <a class="btn btn-sm btn-outline-primary" href="{{ row.url }}">{% trans "Capacity" %}</a>
-    {% elif item.kind == "unequal" %}
-        <a class="btn btn-sm btn-outline-primary" href="{% url 'availability' %}?site={{ row.host.site_name|urlencode }}&amp;customer={{ row.host.customer|urlencode }}&amp;cluster={{ row.host.cluster|urlencode }}#redundancy">{% trans "Redundancy groups" %}</a>
     {% elif item.kind == "together" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'availability' %}?site={{ row.rule.cluster.datacenter|urlencode }}&amp;customer={{ row.rule.cluster.customer|urlencode }}&amp;cluster={{ row.rule.cluster.name|urlencode }}#apart">{% trans "Placement rules" %}</a>
     {% elif item.kind == "unprotected" %}

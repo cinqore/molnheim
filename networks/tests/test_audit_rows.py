@@ -91,10 +91,10 @@ class NetworkRowTests(TestCase):
         self.assertEqual(rows(), [(f"Network lab: delete: {error}", False)])
 
     def test_network_create(self):
-        url = reverse("networks", args=[self.compute.id])
-        self.client.post(url, {"create": "", "name": "audit-net", "forward": "nat", "subnet": "198.51.100.0/24",
+        url = reverse("network_new", args=[self.compute.id])
+        self.client.post(url, {"hosts": self.compute.pk, "name": "audit-net", "forward": "nat", "subnet": "198.51.100.0/24",
                                "dhcp4": "on"})
-        self.client.post(url, {"create": "", "name": "bad name!", "forward": "nat"})  # invalid form
-        response = self.client.post(url, {"create": "", "name": "lab", "forward": "nat", "subnet": "203.0.113.0/24"})
-        self.assertContains(response, "This host has a network of that name")  # in the dialog, open again
-        self.assertEqual(rows(), [("Network audit-net: add", True), ("Network lab: add: name already in use", False)])
+        self.client.post(url, {"hosts": self.compute.pk, "name": "bad name!", "forward": "nat"})  # invalid form
+        response = self.client.post(url, {"hosts": self.compute.pk, "name": "lab", "forward": "nat", "subnet": "203.0.113.0/24"})
+        self.assertContains(response, "The chosen hosts have a network of that name")
+        self.assertEqual(rows(), [("Network audit-net: add", True)])

@@ -34,7 +34,11 @@ page_start('install.php', 'Install Molnheim', 'Install Molnheim with Docker Comp
   <p>Under Administration, Notifications you add the places that hear about crashes, full hosts and failed backups: Rocket.Chat, a webhook, e-mail, syslog or SNMP. The <a href="<?= e($doc) ?>doc/monitoring.md#notifications">notification guide</a> has the details.</p>
 
   <h2>Without internet access</h2>
-  <p>The <a href="<?= e($doc) ?>deploy/offline/README.md">air-gapped kit</a> packs the image and its files into one bundle. Build it on a connected machine, carry it over, and install it with Docker or Podman.</p>
+  <p>On a machine with internet access, pack Molnheim into one file:</p>
+  <?= command("sh deploy/offline/bundle.sh") ?>
+  <p>Copy <code>molnheim-offline.tar</code> over, and install it there with Docker or Podman:</p>
+  <?= command("tar -xf molnheim-offline.tar\nsh molnheim-offline/install.sh -d /opt/molnheim\nsh /opt/molnheim/update.sh") ?>
+  <p>The <a href="<?= e($doc) ?>doc/install.md#without-internet-access">installation guide</a> covers certificates and settings.</p>
 
   <h2>Update</h2>
   <p>Molnheim backs up its own database every night. An update keeps your data and migrates the database when the new container starts. The <a href="<?= e($doc) ?>doc/upgrading.md">upgrade guide</a> has the steps for each kind of installation.</p>

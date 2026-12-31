@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 
 from admin.decorators import superuser_only
 
-from . import focus, pool, spare
+from . import focus, spare
 from .failover import groups_of, key
 from .models import Cluster, Compute
 
@@ -42,11 +42,6 @@ def left(host):
             if (usual := focus.picked(cluster, other.pk, "yes")) in row["inside"]:
                 row["inside"]["yes"] = row["inside"][usual]
             row["kept"] = free - row["no"]
-        account = cluster.account if cluster else {"mode": pool.TELL, "cpu": 0}
-        row["strict"], row["cpus"] = account["mode"] != pool.TELL, None
-        if account["cpu"] and (load := pool.load([other]).get(other.pk)):
-            limit = int(load["cpus"] * account["cpu"])
-            row["cpus"], row["cpu_limit"] = max(0, limit - pool._taken(load, account["mode"], at=1)), limit
         rows.append(row)
     return rows
 
@@ -56,8 +51,5 @@ def left(host):
 @require_GET
 def room(request, compute_id):
     host = get_object_or_404(Compute, pk=compute_id)
-    rows, cluster = left(host), Cluster.of(host)
-    shares = pool.shares(cluster) if cluster else {}
-    return JsonResponse({"here": next((row for row in rows if row["host"] == host.pk), None), "others": [row for row in rows if row["host"] != host.pk],
-                         "shares": [{"group": path, "memory": max(0, share["most"] - share["memory"]) if share["most"] else None, "cpus": max(0, share["most_cpus"] - share["cpus"]) if share["most_cpus"] else None}
-                                    for path, share in shares.items()]})
+    rows = left(host)
+    return JsonResponse({"here": next((row for row in rows if row["host"] == host.pk), None), "others": [row for row in rows if row["host"] != host.pk]})

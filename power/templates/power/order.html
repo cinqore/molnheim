@@ -1,22 +1,25 @@
-{# the start order of a cluster, on its Availability page (computes.availability); start_order.js moves the VMs and counts #}
-{% load i18n %}<section class="mb-4" id="order" aria-labelledby="order-title"><h2 class="h5 mb-1" id="order-title">{% trans "Start order" %}</h2>
-<p class="text-body-secondary mb-1">{% trans "When a host has restarted, or its VMs are started on another, the panel starts those of these VMs that ran before, number 1 first. VMs with the same number start together." %}</p>
-<details class="small text-body-secondary mb-3"><summary>{% trans "How it works" %}</summary>{% trans "The order is the cluster's: a VM keeps its number on whichever host it runs. Hosts that start at the same time wait for each other's lower numbers, at most ten minutes. A host in maintenance is left alone. The panel must run on another machine than these hosts." %}</details>
-<form method="post" action="{% url 'power:order' %}" id="start-order" data-moved="{% trans '%(vm)s is number %(number)s' %}">{% csrf_token %}<input type="hidden" name="cluster" value="{{ cluster.pk }}">
+{% extends "base.html" %}
+{# the start order of a redundancy group (power.views.group); start_order.js moves the VMs and counts #}
+{% load i18n static %}
+{% block title %}{% trans "Start order" %}{% endblock %}
+{% block panel_title %}{% trans "Start order" %} · {{ group.name }}{% endblock %}
+{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{% trans "Start order" %} · {{ group.name }}</span>{% endblock %}
+{% block content %}
+<p class="text-body-secondary">{% trans "When a host fails, its VMs start on the other side in this order, and in the same order when a host has restarted. Drag them, the first starts first." %}</p>
+{% if by_host %}<div class="alert alert-info py-2">{% blocktrans with names=by_host|join:", " %}Autostart is on for {{ names }}: their host would start them out of order. Saving the order turns it off, and the panel starts them instead.{% endblocktrans %}</div>{% endif %}
+<form method="post" class="host-form" id="start-order" data-moved="{% trans '%(vm)s is number %(number)s' %}">{% csrf_token %}
 <p class="visually-hidden" aria-live="polite" data-said></p>
-{% if order %}<div class="card so-card"><ol class="so-list" data-order>{% for row in order %}<li data-vm="{{ row.instance.name }}">
+{% if vms %}<div class="card so-card"><ol class="so-list" data-order>{% for vm in vms %}<li data-vm="{{ vm.name }}">
 <i class="bi bi-grip-vertical so-grip" aria-hidden="true"></i>
-<span class="so-place"><input class="form-control form-control-sm order-number" type="number" name="place-{{ row.pk }}" value="{{ row.place }}" min="1" max="999" required aria-label="{% trans "Number" %}: {{ row.instance.name }}"><b data-number hidden>{{ row.place }}</b></span>
-<div class="so-name"><a class="fw-semibold" href="{% url 'instances:instance' row.instance.pk %}" draggable="false">{{ row.instance.name }}</a><div class="small text-body-secondary">{{ row.instance.compute.name }}</div>{% if row.by_host %}<div class="small text-warning-emphasis">{% trans "Autostart is on: its host starts it at once, out of order. Saving the order turns it off." %}</div>{% endif %}</div>
-<span class="so-steps" hidden><button type="button" class="btn btn-sm btn-outline-secondary" data-step="-1" aria-label="{% trans "Move up" %}: {{ row.instance.name }}"><i class="bi bi-chevron-up" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" data-step="1" aria-label="{% trans "Move down" %}: {{ row.instance.name }}"><i class="bi bi-chevron-down" aria-hidden="true"></i></button></span>
-<details class="so-more"><summary>{% trans "Settings" %}<span class="visually-hidden">: {{ row.instance.name }}</span></summary><div>
-<label class="form-check" data-together-row hidden><input class="form-check-input" type="checkbox" data-together{% if row.together %} checked{% endif %}> {% trans "Starts together with the one above" %}</label>
-<label class="d-flex flex-wrap align-items-center gap-2"><input class="form-control form-control-sm order-number" type="number" name="wait-{{ row.pk }}" value="{{ row.wait }}" min="0" max="3600" required> {% trans "seconds before the next number" %}</label>
-<label class="form-check"><input class="form-check-input" type="checkbox" name="agent-{{ row.pk }}"{% if row.agent %} checked{% endif %}> {% trans "Wait for its guest agent, at most ten minutes" %}</label>
-<label class="form-check"><input class="form-check-input" type="checkbox" name="remove-{{ row.pk }}" data-remove> {% trans "Take it out of the order" %}</label>
-<label class="form-check" data-back><input class="form-check-input" type="checkbox" name="back-{{ row.pk }}"{% if row.autostart %} checked{% endif %}> {% trans "And turn autostart on, so that its host starts it" %}</label></div></details>
-</li>{% endfor %}</ol></div>{% else %}<p class="card card-body text-body-secondary">{% trans "No VM has a number yet." %}</p>{% endif %}
-<label class="form-label" for="add-vms">{% trans "Add VMs" %}</label>
-<select class="form-select" aria-describedby="add-vms-help" id="add-vms" name="vm" multiple data-searchable="1">{% for vm in addable %}<option value="{{ vm.pk }}">{{ vm.name }} ({{ vm.compute.name }})</option>{% endfor %}</select>
-<div class="form-text" id="add-vms-help">{% trans "Autostart is turned off for them: the panel starts them instead." %}</div>
-<div class="save-bar"><button class="btn btn-primary">{% trans "Save the order" %}</button></div></form></section>
+<span class="so-place"><input class="form-control form-control-sm order-number" type="number" name="place-{{ vm.pk }}" value="{% firstof vm.row.place forloop.counter %}" min="1" max="999" required aria-label="{% trans "Number" %}: {{ vm.name }}"><b data-number hidden>{% firstof vm.row.place forloop.counter %}</b></span>
+<div class="so-name"><a class="fw-semibold" href="{% url 'instances:instance' vm.pk %}" target="_top" draggable="false">{{ vm.name }}</a><div class="small text-body-secondary">{{ vm.compute.name }}</div></div>
+<span class="so-steps" hidden><button type="button" class="btn btn-sm btn-outline-secondary" data-step="-1" aria-label="{% trans "Move up" %}: {{ vm.name }}"><i class="bi bi-chevron-up" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" data-step="1" aria-label="{% trans "Move down" %}: {{ vm.name }}"><i class="bi bi-chevron-down" aria-hidden="true"></i></button></span>
+<details class="so-more"><summary>{% trans "Settings" %}<span class="visually-hidden">: {{ vm.name }}</span></summary><div>
+<label class="form-check" data-together-row hidden><input class="form-check-input" type="checkbox" data-together{% if vm.together and vm.row %} checked{% endif %}> {% trans "Starts together with the one above" %}</label>
+<label class="d-flex flex-wrap align-items-center gap-2"><input class="form-control form-control-sm order-number" type="number" name="wait-{{ vm.pk }}" value="{% if vm.row %}{{ vm.row.wait }}{% else %}30{% endif %}" min="0" max="3600" required> {% trans "seconds before the next number" %}</label>
+<label class="form-check"><input class="form-check-input" type="checkbox" name="agent-{{ vm.pk }}"{% if vm.row.agent %} checked{% endif %}> {% trans "Wait for its guest agent, at most ten minutes" %}</label></div></details>
+</li>{% endfor %}</ol></div>{% else %}<p class="card card-body text-body-secondary">{% trans "No VM is in the group yet." %}</p>{% endif %}
+<div class="host-form-foot">{% if ordered %}<button class="btn btn-outline-danger me-auto" name="clear" value="1" formnovalidate data-confirm="{% trans 'Remove the order? All VMs of the group then start at once.' %}">{% trans "Remove the order" %}</button>{% endif %}
+<a class="btn btn-outline-secondary" href="{% url 'computes' %}" data-panel-cancel>{% trans "Cancel" %}</a>{% if vms %}<button class="btn btn-primary">{% trans "Save the order" %}</button>{% endif %}</div></form>
+{% endblock %}
+{% block script %}<script src="{% static 'js/start_order.js' %}"></script>{% endblock %}

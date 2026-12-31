@@ -30,8 +30,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from logs.audit import audit, write
 
-from .gate import EXPIRED, barred
-from .methods import BACKEND, EDITOR, SUPERUSER, Kind, first_groups, follow, issuers_like, let_in, methods_that_open
+from .gate import API_TEXT, OUT, barred
+from .methods import BACKEND, EDITOR, SUPERUSER, Kind, follow, issuers_like, let_in, methods_that_open
 from .models import ExternalIdentity, SignInMethod
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,6 @@ def _user(conf, claims):
                     user.save()
                 except (ValidationError, IntegrityError):
                     raise Refused(_("The panel could not make an account for you. Ask an administrator.")) from None
-                first_groups(user, conf)
                 write("-", "-", "-", f"User {user.username}: add: first single sign-on", True)
             ExternalIdentity.objects.create(user=user, issuer=issuer, subject=subject)
         if not user.has_usable_password():  # an account with a password is the panel's to manage
@@ -260,8 +259,10 @@ def callback(request):
         if kept["link"]:
             return _join(request, kept, claims)
         user = _user(conf, claims)
-        if not user.is_active or barred(user) == EXPIRED:
+        if not user.is_active:
             raise Refused(_("Your access to the panel has ended."))
+        if (why := barred(user)) in OUT:
+            raise Refused(API_TEXT[why])
     except Refused as refusal:
         messages.error(request, str(refusal))
         return redirect(back)

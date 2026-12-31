@@ -62,7 +62,7 @@ class CheckReadiness(Kind):
         def step(done, total):
             ctx.note(done=done, total=total)
 
-        ctx.set_phase(gettext_noop("Asking the hosts, BMCs and UPSes"))
+        ctx.set_phase(gettext_noop("Asking the hosts and BMCs"))
         found = ready.check(Cluster.objects.get(pk=op.params["cluster"]), step)
         return {"open": reverse("readiness") + "?" + ready.scope(Cluster.objects.get(pk=op.params["cluster"])), "wrong": sum(row[1] == ready.BAD for row in found["rows"])}
 

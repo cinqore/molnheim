@@ -152,10 +152,9 @@ class ProcessTestCase(TransactionTestCase):
             nxt.join(15)
         return Operation.objects.get(pk=op.pk)
 
-    def test_killed_before_intent_the_job_fails(self):
+    def test_killed_before_intent_the_job_is_done_anew(self):
         op = self.kill_at("before_intent")
-        self.assertEqual(op.state, Operation.FAILED)
-        self.assertFalse(self.exists("effect"))
+        self.assertEqual((op.state, op.children.count()), (Operation.CANCELLED, 1))
 
     def test_killed_after_the_effect_the_job_is_recovered_as_succeeded(self):
         op = self.kill_at("after_effect")

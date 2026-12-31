@@ -3,6 +3,7 @@ import hashlib
 from datetime import timedelta
 from uuid import UUID
 
+from django.contrib import messages
 from django.core.cache import cache
 from django.db.models import F, Q
 from django.http import Http404, HttpResponse
@@ -36,8 +37,8 @@ from .models import HostAlarm, Instance, PoolSample, PowerSchedule
 SNAPSHOT_OLD = timedelta(days=30)
 KEPT = 120  # seconds
 WAITS = timedelta(hours=1)  # a job queued for longer is told of
-OF_PANEL = ("pool", "share", "panel", "backups", "missed", "waiting")  # the kinds that are of no single host
-OF_HOST = ("unwritten", "loss", "tools", "unequal", "storage")  # those that a host has once
+OF_PANEL = ("pool", "panel", "backups", "missed", "waiting")  # the kinds that are of no single host
+OF_HOST = ("unwritten", "loss", "tools", "storage", "unlike")  # those that a host has once
 JOBS = 100  # the newest failed ones the page lists
 LEVELS = ("emergency", "critical", "warning", "notice", "information")  # the list's order
 # the kinds of finding, in the order of the list within a level: its name, and its level where that is the same for all
@@ -50,15 +51,14 @@ KINDS = {
     "tools": (_("No tool to read the BMC"), "notice"),
     "loss": (_("VMs that fit on no other host"), "warning"),
     "pool": (_("More given to VMs than there is"), "warning"),
-    "share": (_("VM group that has nearly all of its share"), "notice"),
     "panel": (_("Backup of the panel"), "warning"),
     "norestart": (_("VMs that could not start on another host"), "warning"),
     "outside": (_("VM outside its redundancy group"), "warning"),
     "bmc": (_("BMC that does not answer"), "warning"),
-    "unequal": (_("Host without an equal"), "warning"),
     "together": (_("Placement rule not kept"), "warning"),
     "storage": (_("Storage that a host cannot use"), "warning"),
     "unmovable": (_("VMs that could not migrate"), "warning"),
+    "unlike": (_("Host set up differently from its cluster"), "warning"),
     "waiting": (_("Jobs that wait"), "warning"),
     "unprotected": (_("Missing or overdue backup"), None),
     "backups": (_("Backups that cannot be used"), "warning"),
@@ -166,8 +166,6 @@ def _about(item):
         return row["rule"].name
     if kind == "panel":
         return "Molnheim"
-    if kind == "share":
-        return row["group"]
     if kind == "pool":
         return row["cluster"].name
     if kind in (*OF_HOST, "unmovable"):
@@ -198,8 +196,6 @@ def key_of(kind, row):
         return f"{row['rule'].pk}:{row['host'].pk}"
     if kind == "panel":
         return "panel"
-    if kind == "share":
-        return f"{row['cluster'].pk}:{row['group']}"
     if kind == "pool":
         return str(row["cluster"].pk)
     if kind == "unmovable":
@@ -220,7 +216,7 @@ def grouped(items, most=None):
     for item in items:
         cause, title = _cause(item)
         item["about"], item["key"] = _about(item), key_of(item["kind"], item["row"])
-        item["id"] = "" if item["kind"] == "panel" else item["row"]["cluster"].pk if item["kind"] in ("pool", "share") else item["row"]["host"].pk if item["kind"] in OF_HOST else getattr(item["row"], "pk", "")
+        item["id"] = "" if item["kind"] == "panel" else item["row"]["cluster"].pk if item["kind"] == "pool" else item["row"]["host"].pk if item["kind"] in OF_HOST else getattr(item["row"], "pk", "")
         causes.setdefault((item["level"], item["kind"], cause), (title, []))[1].append(item)
     entries = []
     for (level, kind, cause), (title, same) in causes.items():  # in the order of each one's first
@@ -313,6 +309,7 @@ def found():
         "together": broken(),
         "storage": compare.unusable(),
         "unmovable": compare.unmovable(),
+        "unlike": compare.unlike(),
         "waiting": _waiting(),
         "backups": _broken_backups(),
         "missed": _missed(),
@@ -322,12 +319,10 @@ def found():
         "services": services.failing(),
         "loss": lost.unsafe(),
         "pool": pool.failing(),
-        "share": pool.nearly(),
         "panel": [{"why": why}] if (why := panel_trouble()) else [],
         "norestart": elsewhere.failing(),
         "outside": focus.outside(),
         "bmc": bmc.failing(),
-        "unequal": focus.unequal(),
         "snapshots": _vms(oldest_snapshot__lt=timezone.now() - SNAPSHOT_OLD).filter(
             Q(snapshots_acknowledged=None) | ~Q(snapshots_acknowledged=F("oldest_snapshot"))).select_related("compute"),
         "unprotected": _unprotected(),
@@ -461,6 +456,28 @@ def acknowledge_snapshots(request, pk):
     vm = get_object_or_404(Instance, pk=pk, is_template=False)
     with audit_vm(request, vm, "acknowledge old snapshots"):
         Instance.objects.filter(pk=pk).update(snapshots_acknowledged=vm.oldest_snapshot)
+    return redirect("attention")
+
+
+@superuser_only
+@require_POST
+def check(request, kind, pk):
+    """Asks now whether a finding of a host still holds, and tells: the worker asks some only once an hour."""
+    asks = {"storage": (compare.check, compare.unusable), "unmovable": (compare.check, compare.unmovable), "unlike": (compare.check, compare.unlike), "bmc": (bmc.look, bmc.failing), "loss": (lost.ask_now, lost.unsafe)}
+    if kind not in asks:
+        raise Http404
+    host, (ask, found) = get_object_or_404(Compute, pk=pk), asks[kind]
+    if kind != "bmc" and not host.status:
+        messages.warning(request, gettext("%(host)s does not answer now, so this could not be checked.") % {"host": host.name})
+        return redirect("attention")
+    ask(host)
+    cache.delete("attention")
+    still = any((row["host"].pk if isinstance(row, dict) else row.pk) == host.pk for row in found())
+    name = KINDS[kind][0]
+    if still:
+        messages.warning(request, gettext("%(host)s: %(finding)s. It was checked now, and still holds.") % {"host": host.name, "finding": name})
+    else:
+        messages.success(request, gettext("%(host)s: %(finding)s. It was checked now, and is fixed.") % {"host": host.name, "finding": name})
     return redirect("attention")
 
 

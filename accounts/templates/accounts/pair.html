@@ -6,7 +6,7 @@
 <div class="card card-body mx-auto" style="max-width:34rem">
 {% if error %}<p class="alert alert-warning">{{ error }}</p>{% endif %}
 {% if result %}<p>{{ result }}</p><a href="{% url 'accounts:profile' %}#apitokens">{% trans "Manage access" %}</a>
-{% else %}
+{% elif not closed %}
 <form method="post">{% csrf_token %}
 {% if grant %}
   <h2 class="h5 text-break">{{ grant.name }}</h2>

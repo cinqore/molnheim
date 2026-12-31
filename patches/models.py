@@ -14,6 +14,7 @@ class PatchServer(models.Model):
     username = models.CharField(max_length=64)
     password = SealedField(max_length=255)  # never shown again, nor logged
     ca = models.TextField(blank=True, default="")  # PEM: what its certificate is checked with, empty: as the system does
+    unchecked = models.BooleanField(default=False)  # any certificate is taken
     enabled = models.BooleanField(default=True)
     installs = models.BooleanField(default=False)  # the panel may have it install patches (patches.install)
     asked = models.BooleanField(default=False)  # to be read at the worker's next pass

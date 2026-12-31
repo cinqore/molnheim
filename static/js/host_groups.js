@@ -6,7 +6,6 @@ function set_host_collapsed(tbody, collapsed) {
     $(tbody).toggleClass('host-collapsed', collapsed);
     $(tbody).find('[aria-controls]').attr('aria-expanded', !collapsed);
     $(tbody).find('.host-chevron').toggleClass('bi-chevron-down', collapsed).toggleClass('bi-chevron-up', !collapsed);
-    $(tbody).find('.host-collapsed-badge').toggleClass('d-none', !collapsed);
     // expanded while any host is, as the next click collapses them all
     $('#hide-all-instances').attr('aria-expanded', $('tbody.searchable').not('.host-collapsed').length > 0);
 }

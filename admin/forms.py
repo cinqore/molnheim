@@ -20,9 +20,6 @@ from instances.models import Instance
 
 from .models import Permission
 
-# the group a new user starts in, unless unticked (accounts.0021 makes it, with the role User)
-DEFAULT_GROUP = "Users"
-
 
 class PermissionsField(forms.ModelMultipleChoiceField):
     """The fixed permissions (accounts.rights.CATALOG), a switch each."""
@@ -109,6 +106,8 @@ class GroupForm(forms.ModelForm):
             self.paths[cluster.pk] = sorted({" / ".join(parts[:n]) for parts in (name.split(" / ") for name in names if name)
                                              for n in range(1, len(parts) + 1)}, key=lambda path: path.split(" / "))
         self.fields["vm_groups"].choices = [(json.dumps((pk, path)), path) for pk, paths in self.paths.items() for path in paths]
+        if not self.instance.pk:  # most groups are of people: to be seen and unticked for others
+            self.fields["roles"].initial = Role.objects.filter(name="Panel sign-in")
         if self.instance.pk:
             self.fields["users"].initial = self.instance.user_set.all()
             self.fields["roles"].initial = self.instance.roles.all()
@@ -273,14 +272,11 @@ class UserForm(UniqueEmailMixin, forms.ModelForm):
 class UserCreateForm(UserForm):
     password = forms.CharField(label=_("Password"), widget=forms.PasswordInput)
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # may change their own password and open their VMs' consoles without one
-        self.fields["groups"].initial = Group.objects.filter(name=DEFAULT_GROUP)
-
     def clean(self):
-        # the VMs a new user owns, by name: a name may repeat across hosts
         cleaned = super().clean()
+        if not cleaned.get("is_superuser") and not cleaned.get("groups") and "groups" not in self.errors:
+            self.add_error("groups", _("Choose at least one group: it says what the user may do, and whether they may sign in or use the API."))
+        # the VMs a new user owns, by name: a name may repeat across hosts
         self.default_instances = []
         for name in settings.NEW_USER_DEFAULT_INSTANCES:
             found = list(Instance.objects.filter(name=name)[:2])

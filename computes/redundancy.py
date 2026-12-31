@@ -182,7 +182,7 @@ def _measure(members):
     for vm in Instance.objects.filter(compute__in=members, is_template=False).only("pk", "name", "uuid", "compute", "remote_restart", "redundancy_group").order_by("name"):
         there[vm.compute_id].append(vm)
     for host in members:
-        found, host.guests = spare.running([host]), there[host.pk]
+        found, host.guests = spare.read([host]), there[host.pk]
         host.known, running = found is not None, found[1][host.pk] if found else {}
         for vm in host.guests:
             vm.off, vm.group = vm.uuid not in running, said[vm.pk].group if vm.pk in said else ""
@@ -302,8 +302,8 @@ def picture(cluster, members):
         hosts = [host for side in board["sides"] for host in side]
         rests = {host.pk for side in board["sides"][1 if group["mode"] == STANDBY else 2:] for host in side}
         # a host is off for all its groups once it is lost for one
-        sooner = min((other for host in hosts for other in groups_of(cluster, host.pk)), key=lambda other: does(cluster, other).lost_after, default=group)
-        groups.append({**board, "pool": pools.get(mine), "does": does(cluster, group), "sooner": (sooner["name"], does(cluster, sooner).lost_after) if does(cluster, sooner).lost_after < does(cluster, group).lost_after else None, "away": sum(host.follow if host.pk not in waiting else host.vms for host in hosts if host.pk in rests),
+        sooner = min((other for host in hosts for other in groups_of(cluster, host.pk)), key=lambda other: does(cluster, other).lost_after or 9999, default=group)
+        groups.append({**board, "pool": pools.get(mine), "does": does(cluster, group), "sooner": (sooner["name"], does(cluster, sooner).lost_after) if 0 < does(cluster, sooner).lost_after < does(cluster, group).lost_after else None, "away": sum(host.follow if host.pk not in waiting else host.vms for host in hosts if host.pk in rests),
                        "vms": sum(host.vms for host in hosts), "follow": sum(host.follow for host in hosts),
                        "inside": [(host, inside) for host in hosts if (inside := [vm for vm in host.guests if vm.group == mine])], **_left(cluster, board, by_pk, waiting), "open": len(cluster.redundancy) == 1})
     taken, outsiders = set().union(*map(hosts_in, cluster.redundancy)), []
@@ -321,7 +321,7 @@ def picture(cluster, members):
 def _read(data, hosts):
     """The group that a form sent, for these hosts; raises ValidationError."""
     group = _whole({"name": data.get("group_name", "").strip()[:40], "mode": data.get("mode"), "sides": sides(data, hosts),
-                    **{name: data.get(name) == "on" for name in ("same", "both", "room")}, "everyone": data.get("vms") == "all", "behaviour": focus.options(data)})
+                    **{name: data.get(name) == "on" for name in ("same", "both")}, "room": data.get("dedicated") == "on", "everyone": data.get("vms") == "all", "behaviour": focus.options(data)})
     if group["mode"] not in (POOL, STANDBY, SPREAD):
         raise ValidationError(_("Choose which hosts take over for others."))
     if not group["name"]:
@@ -362,7 +362,7 @@ def made(data, hosts):
 def _sent(group, data, hosts):
     """The group as a form that was refused has it."""
     return _whole({**group, "name": data.get("group_name", "")[:40], "mode": data.get("mode", ""), "sides": sides(data, hosts), "everyone": data.get("vms") == "all",
-                   **{name: data.get(name) == "on" for name in ("same", "both", "room")}})
+                   "room": data.get("dedicated") == "on", **{name: data.get(name) == "on" for name in ("same", "both")}})
 
 
 def asked(data, hosts):
@@ -378,8 +378,8 @@ def _back(cluster):
 
 
 def _keep(request, cluster, groups, said, group=None, renamed=None, vms=None, left=()):
-    """Saves the groups of the cluster. group: the one that is new or changed; vms: the keys of its VMs when not all are in it; left: the hosts taken out of it. Raises ValidationError, and
-    changes nothing, when it is to keep room and cannot."""
+    """Saves the groups of the cluster. group: the one that is new or changed; vms: the keys of its VMs when not all are in it; left: the hosts taken out of it. Tells when
+    there is no room for its VMs."""
     from instances.models import Instance
 
     with transaction.atomic():
@@ -394,11 +394,11 @@ def _keep(request, cluster, groups, said, group=None, renamed=None, vms=None, le
             there = Instance.objects.filter(compute__in=hosts, is_template=False)
             there.filter(redundancy_group=mine).exclude(pk__in=vms).update(remote_restart=None, redundancy_group="")
             there.filter(pk__in=vms).update(remote_restart=True, redundancy_group=mine)
-        if group and group["room"]:
-            focus.check(cluster, hosts)
         focus.ask_again(cluster)
         with audit(request, None, f"Cluster {cluster}", said[:900]):
             pass
+    if group and (names := focus.without_room(cluster, hosts)):
+        messages.warning(request, _("If one of these hosts crashes, the others do not have room for all of its VMs: %(hosts)s. Those that do not fit stay off, and you are told.") % {"hosts": ", ".join(names)})
 
 
 def begin(request, cluster, group):
@@ -416,7 +416,7 @@ def edit(request, pk):
     if was and before is None or before is None and len(cluster.redundancy) >= MOST:
         messages.error(request, _("The redundancy group is no longer there.") if was else _("The cluster has as many redundancy groups as it can."))
         return _back(cluster)
-    free, wrong, full, picked = focus.members(cluster), "", False, None
+    free, wrong, picked = focus.members(cluster), "", None
     group = {**blank(cluster), **(before or {"id": ""})}
     if not before and (first := next(iter(cluster.redundancy), None)):  # another one is mostly for the same hosts, with other rules
         group |= {name: first[name] for name in ("mode", "sides", "same", "both") if name in first}
@@ -444,7 +444,7 @@ def edit(request, pk):
             said = f'redundancy group "{new["name"]}": ' + " | ".join(
                 f"{called} {', '.join(by_pk[key] for key in side['hosts'])}" for called, side in zip(SIDES, new["sides"]))
             said += "".join(f", {name.replace('_', ' ')}: {({True: 'yes', False: 'no'}[value] if isinstance(value, bool) else value)}" for name, value in [
-                ("mode", new["mode"]), ("VMs", "all" if new["everyone"] else len(picked)), ("keep room", bool(new["room"])),
+                ("mode", new["mode"]), ("VMs", "all" if new["everyone"] else len(picked)),
                 *((name, value) for name, value in new["behaviour"].items() if had.get(name) != value)])
             renamed = {label(before, side): label(new, side) for side in range(min(len(before["sides"]), len(new["sides"])))} if before else None
             if before:
@@ -453,7 +453,7 @@ def edit(request, pk):
             _keep(request, cluster, [new if other is before else other for other in cluster.redundancy] if before else [*others, new], said, new, renamed,
                   None if new["everyone"] else picked, was_there - {pk for side in new["sides"] for pk in side["hosts"]})
         except ValidationError as error:
-            wrong, full = " ".join(error.messages), getattr(error, "code", "") == "room"
+            wrong = " ".join(error.messages)
         else:
             messages.success(request, _("Saved."))
             return _back(cluster)
@@ -466,7 +466,8 @@ def edit(request, pk):
     board = _board(cluster, group, {host.pk: host for host in free})
     placed = {host.pk for side in board["sides"] for host in side}
     return render(request, "computes/redundancy_edit.html", {
-        "cluster": cluster, "board": board, "loose": [host for host in free if host.pk not in placed], "is_new": before is None, "wrong": wrong, "full": full, "two": len(free) == 2 and group["mode"] != "pool", "only": bool(before) and request.GET.get("only") == "vms",
+        "several": len(focus.members(cluster)) > 2,
+        "cluster": cluster, "board": board, "loose": [host for host in free if host.pk not in placed], "is_new": before is None, "wrong": wrong, "losses": focus.losses(board["behaviour"]["lost_after"]), "two": len(free) == 2 and group["mode"] != "pool", "only": bool(before) and request.GET.get("only") == "vms",
         "free": free, "crashes": Cluster.CRASHES, "hangs": Cluster.HANGS})
 
 

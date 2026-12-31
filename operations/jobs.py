@@ -156,6 +156,11 @@ class Kind:
         """When what failed is tried again by itself, for the notice of its failure; None when it is not."""
         return None
 
+    def done_anew(self, op):
+        """Whether the job is done once more when a restart of the panel cut it short. After it had begun only where
+        what it made is removed by then (reconcile)."""
+        return not op.effects_started
+
     def reconcile(self, op):
         raise NotImplementedError
 

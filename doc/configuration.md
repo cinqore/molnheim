@@ -280,7 +280,7 @@ Download diagnostics saves a JSON snapshot of software versions, database type, 
 
 ## Air-gapped installations
 
-The [deployment kit](../deploy/offline/README.md) uses plain `KEY=value` lines. Set `MOLNHEIM_ENGINE` to `auto`, `docker` or `podman`. The default chooses Docker Compose when present. The configured local `MOLNHEIM_IMAGE` must already be loaded or included in the bundle. The update script never pulls it.
+An installation [without internet access](install.md#without-internet-access) uses plain `KEY=value` lines. Set `MOLNHEIM_ENGINE` to `auto`, `docker` or `podman`. The default chooses Docker Compose when present. The configured local `MOLNHEIM_IMAGE` must already be loaded or included in the bundle. The update script never pulls it.
 
 - `MOLNHEIM_DATA_DIR` defaults to `./data` for SQLite. `MOLNHEIM_CONFIG_DIR` defaults to `./config` for settings, identity, SSH, PKI, CA and TLS. `MOLNHEIM_LOGS_DIR` defaults to `./logs`.
 - Daily backups go under `panel/` inside the backup directory.

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -81,11 +81,9 @@ class ChangePasswordPermissionTestCase(TestCase):
         self.assertEqual(self.client.get(reverse("accounts:change_password")).status_code, 403)
         self.assertNotContains(self.client.get(reverse("accounts:profile")), reverse("accounts:change_password"))
 
-    def test_create_form_ticks_it_and_the_admin_choice_wins(self):
-        admin = get_user_model()(is_superuser=True)
-        (group,) = UserCreateForm(manager=admin).fields["groups"].initial  # ticked: its role has the permission
-        self.assertIn(permission(), group.permissions.all())
-        form = UserCreateForm(data={"username": "unticked", "password": "Kq7-panel-pass", "is_active": True}, manager=admin)
+    def test_the_admin_choice_on_the_form_wins(self):
+        admin, group = get_user_model()(is_superuser=True), Group.objects.create(name="without it")
+        form = UserCreateForm(data={"username": "unticked", "password": "Kq7-panel-pass", "is_active": True, "groups": [group.pk]}, manager=admin)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertFalse(can_change(form.save()))
 

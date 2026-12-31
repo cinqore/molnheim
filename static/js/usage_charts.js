@@ -10,7 +10,8 @@
     function dataset(name, i, points, column, gap) {
         const data = [];
         for (const point of points) {
-            // a gap where nothing was read: the VM was off, or the worker
+            // one reading that has no such figure, as the first after the panel started anew, is no gap; a while without any is: the VM was off, or the worker
+            if (point[column] === null) continue;
             if (data.length && point[0] - data.at(-1).x > gap) data.push({x: data.at(-1).x + 1, y: null});
             data.push({x: point[0], y: point[column]});
         }
@@ -38,7 +39,7 @@
         box.querySelector('[data-usage-empty]').hidden = !empty;
         const now = Date.now(), start = now - hours * 3600000;
         // averaged to about 400 points; an older one stands for an hour or a day
-        const gap = hours > 1440 ? 2.5 * day : Math.max(hours > 168 ? 3 * 3600000 : 1200000, hours * 3600000 / 130);
+        const gap = hours > 1440 ? 2.5 * day : Math.max(hours > 168 ? 3 * 3600000 : 1800000, hours * 3600000 / 130);
         const style = getComputedStyle(box);
         const grid = {color: style.getPropertyValue('--bs-border-color')};
         const tick = x => {

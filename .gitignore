@@ -43,6 +43,7 @@ data/
 /local_settings.py
 
 # Offline bundles and local installations
+/molnheim-offline.tar*
 /deploy/offline/images/
 /deploy/offline/molnheim/
 /deploy/offline/.env

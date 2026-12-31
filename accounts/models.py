@@ -121,6 +121,8 @@ class PermissionSet(models.Model):
     class Meta:
         default_permissions = ()
         permissions = (
+            ("sign_in", "Can sign in to the panel"),
+            ("use_api", "Can use the API"),
             ("change_password", _("Can change password")),
             ("monitor_hosts", "Read host health and hardware history"),
             ("view_events", "Read system events"),
@@ -172,6 +174,10 @@ class ExternalIdentity(models.Model):
     issuer = models.CharField(max_length=255)
     subject = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
+    # for a server that is down, where the method keeps them (accounts.directory): a hash of the password that was right the last time, an address of the user there, and when
+    kept = models.CharField(max_length=128, blank=True, default="")
+    kept_as = models.CharField(max_length=254, blank=True, default="")
+    kept_at = models.DateTimeField(null=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["issuer", "subject"], name="one_user_per_identity"),

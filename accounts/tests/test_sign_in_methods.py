@@ -1,3 +1,4 @@
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest import skipUnless
 from unittest.mock import MagicMock, patch
@@ -7,6 +8,7 @@ from django.contrib.auth.models import Group, User
 from django.contrib.sessions.models import Session
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts import methods
 from accounts.gate import needs_otp
@@ -46,8 +48,8 @@ class MethodsTests(TestCase):
         self.boss = User.objects.create_superuser("boss", password="pw")
         self.group = Group.objects.create(name="ops")
         self.method = SignInMethod.objects.create(kind="ldap", name="Work", secret="s", config={
-            "uri": "ldaps://dc.example.com", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "new_groups": [self.group.pk]})
-        self.directory = Directory(self, anna=[], ben=[], boss=[])
+            "uri": "ldaps://dc.example.com", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "mapping": [{"from": "CN=ops,DC=example,DC=com", "to": str(self.group.pk)}]})
+        self.directory = Directory(self, anna=["ops"], ben=[], boss=[])
 
     def sign_in(self, name, password="right"):
         self.client.logout()
@@ -68,9 +70,10 @@ class MethodsTests(TestCase):
         self.assertFalse(anna.has_usable_password())
         self.assertEqual(list(anna.groups.all()), [self.group])
         self.assertEqual(anna.identities.get().issuer, f"ldap:{self.method.pk}")
-        anna.groups.clear()
-        self.assertTrue(self.sign_in("ANNA"))  # the same one, and what an administrator changed stays
-        self.assertFalse(anna.groups.exists())
+        hand = Group.objects.create(name="by hand")
+        anna.groups.add(hand)
+        self.assertTrue(self.sign_in("ANNA"))  # the same one, and what an administrator added stays
+        self.assertEqual(set(anna.groups.all()), {self.group, hand})
         self.assertEqual(User.objects.count(), 2)
         Role.objects.create(name="r", require_otp=True).groups.add(self.group)
         anna.groups.add(self.group)
@@ -108,10 +111,47 @@ class MethodsTests(TestCase):
         ben = User.objects.create_user("ben", password="pw")
         self.assertIsNone(self.sign_in("ben"))
         self.assertEqual(self.asked, 0)
-        SignInMethod.objects.update(config={**self.method.config, "link_existing": True})
+        ben.set_unusable_password()  # one that waits for its first sign-in
+        ben.save()
         self.assertEqual(self.sign_in("ben"), str(ben.pk))
-        self.assertIsNone(self.sign_in("boss"))  # never an administrator with a password
-        self.assertEqual(self.asked, 0)
+        anna = User(username="anna", is_superuser=True)
+        anna.set_unusable_password()
+        anna.save()
+        self.assertIsNone(self.sign_in("anna"))  # never an administrator
+
+    def test_a_server_that_is_down(self):
+        import ldap
+        from django_auth_ldap.backend import _LDAPUser
+
+        def down(error):
+            return patch.object(_LDAPUser, "_authenticate_user_dn", side_effect=error)
+        self.assertTrue(self.sign_in("anna@example.com"))
+        with down(ldap.SERVER_DOWN()):
+            self.assertIsNone(self.sign_in("anna"))  # not unless it is chosen
+        SignInMethod.objects.update(config={**self.method.config, "keep_days": 7})
+        self.assertTrue(self.sign_in("anna@example.com"))
+        anna = User.objects.get(username="anna")
+        kept = anna.identities.get()
+        self.assertNotIn("right", kept.kept)
+        User.objects.filter(pk=anna.pk).update(email="")  # the panel knows the name alone, and what was written the last time
+        with down(ldap.SERVER_DOWN()):
+            self.assertEqual([self.sign_in(name) for name in ("anna", "anna@example.com")], [str(anna.pk)] * 2)
+            self.assertIsNone(self.sign_in("anna", "wrong"))
+            self.assertIsNone(self.sign_in("ben"))
+            anna.identities.update(kept_at=timezone.now() - timedelta(days=8))
+            self.assertIsNone(self.sign_in("anna"))
+            anna.identities.update(kept_at=timezone.now())
+            User.objects.filter(pk=anna.pk).update(is_active=False)
+            self.assertIsNone(self.sign_in("anna"))
+            User.objects.filter(pk=anna.pk).update(is_active=True)
+        for said in (_LDAPUser.AuthenticationFailed("no"), ldap.INSUFFICIENT_ACCESS()):  # it answers, and says no
+            with down(said):
+                self.assertIsNone(self.sign_in("anna"))
+        data = {"name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "create_users": "on"}
+        self.change("sign_in_change", [self.method.pk], **data, keep_days="7")
+        self.assertTrue(anna.identities.get().kept)
+        self.change("sign_in_change", [self.method.pk], **data, keep_days="0")
+        self.assertEqual(anna.identities.get().kept, "")
 
     def test_no_accounts_made(self):
         SignInMethod.objects.update(config={**self.method.config, "create_users": False})
@@ -181,7 +221,7 @@ class MethodsTests(TestCase):
         page = self.change("sign_in_change", [self.method.pk], **data)
         self.assertEqual(page.redirect_chain[-1][0], reverse("admin:sign_in_list"))
         self.method.refresh_from_db()
-        self.assertEqual((self.method.secret, self.method.config["new_groups"]), ("s", []))
+        self.assertEqual(self.method.secret, "s")
         page = self.change("sign_in_change", [self.method.pk], **{**data, "uri": "ldaps://evil.example.com"})
         self.assertContains(page, "Write it again for another server.")
         with patch("accounts.directory.Ldap._server") as server:
@@ -195,25 +235,35 @@ class MethodsTests(TestCase):
             server.assert_not_called()
         self.assertNotContains(self.client.get(reverse("admin:sign_in_change", args=[self.method.pk])), 'value="s"')
 
+    def test_a_place_that_does_not_exist_is_told_with_those_beside_it(self):
+        import ldap
+
+        def search(base, *_args, **_more):
+            if base.startswith("OU=goups"):
+                raise ldap.NO_SUCH_OBJECT()
+            return [("OU=users,OU=site,DC=x", {}), ("OU=groups,OU=site,DC=x", {}), (None, [])]
+        data = {"name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "group_base": "OU=goups,OU=site,DC=x", "bind_dn": "cn=svc,dc=example,dc=com", "groups": "1"}
+        with patch("accounts.directory.Ldap._server") as server:
+            server.return_value.search_s.side_effect = server.return_value.search_ext_s.side_effect = search
+            told = self.change("sign_in_try", [self.method.pk], **data).json()
+        self.assertEqual((told["rows"][-1], told["groups"]), ([False, "There is nothing at OU=goups,OU=site,DC=x. In OU=site,DC=x there are: OU=groups, OU=users."], []))
+
     def test_groups_there_give_roles(self):
         other, hand = Group.objects.create(name="auditors"), Group.objects.create(name="by hand")
         Role.objects.create(name="Operator").groups.add(self.group)
         name = "CN={},DC=example,DC=com".format
         page = self.change("sign_in_change", [self.method.pk], **{
             "name": "Work", "uri": "ldaps://dc.example.com", "schema": "ad", "user_base": BASE, "bind_dn": "cn=svc,dc=example,dc=com", "create_users": "on",
-            "group_access": name("staff"), "map_from": [name("ops"), name("audit"), name("ADMINS"), ""], "map_to": [str(self.group.pk), str(other.pk), "superuser", ""]})
+            "map_from": [name("ops"), name("audit"), name("ADMINS"), ""], "map_to": [str(self.group.pk), str(other.pk), "superuser", ""]})
         self.assertEqual(page.redirect_chain[-1][0], reverse("admin:sign_in_list"))
         self.assertContains(self.client.get(reverse("admin:sign_in_change", args=[self.method.pk])), "Directory groups and internal groups")
         self.assertContains(self.client.get(reverse("admin:group_update", args=[self.group.pk])), "Members of CN=ops,DC=example,DC=com at Work")
 
-        self.assertIsNone(self.sign_in("anna"))  # not in the group that may use the panel
-        self.assertFalse(User.objects.filter(username="anna").exists())
-        self.directory.people["anna"] = ["staff", "ops"]
         self.assertTrue(self.sign_in("anna"))
         anna = User.objects.get(username="anna")
         anna.groups.add(hand)
         self.assertEqual((set(anna.groups.all()), anna.is_superuser), ({self.group, hand}, False))
-        self.directory.people["anna"] = ["Audit", "admins"]  # an administrator needs no other group
+        self.directory.people["anna"] = ["Audit", "admins"]
         self.assertTrue(self.sign_in("anna"))
         anna.refresh_from_db()
         self.assertEqual((set(anna.groups.all()), anna.is_superuser, anna.is_staff), ({other, hand}, True, True))
@@ -246,10 +296,8 @@ class MethodsTests(TestCase):
         self.assertTrue(self.boss.is_superuser)  # the directory's groups change nothing for an account with a password
         self.client.post(leave)
         self.assertIsNone(self.sign_in("boss"))
-        SignInMethod.objects.update(config={**self.method.config, "group_access": "CN=staff,DC=example,DC=com"})
         self.client.force_login(self.boss)
-        self.client.post(join, {"password": "right"})
-        self.assertFalse(self.boss.identities.exists())
+        self.assertContains(self.client.get(reverse("admin:sign_in_list")), "is not connected to Work")
 
     def test_wrong_passwords_lock_the_joining_too(self):
         self.client.force_login(self.boss)
@@ -324,6 +372,6 @@ class DirectoryTests(TestCase):
         good = {"name": "Work", "uri": "ldaps://a ldaps://b", "schema": "ad", "user_base": "DC=example,DC=com", "tls_verify": "on"}
         self.assertTrue(form(good).is_valid())
         for wrong in ({"uri": "http://a"}, {"user_base": "people"}, {"user_filter": "(uid=x)"}, {"user_filter": "(uid=%(user)s"}, {"user_filter": "(uid=%s)"},
-                      {"group_access": "admins"}, {"start_tls": "on"}, {"bind_dn": "CN=x,DC=y"}):
+                      {"group_base": "admins"}, {"start_tls": "on"}, {"bind_dn": "CN=x,DC=y"}):
             with self.subTest(wrong=wrong):
                 self.assertFalse(form({**good, **wrong}).is_valid())

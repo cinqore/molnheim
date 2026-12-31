@@ -19,7 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from admin.decorators import superuser_only
-from computes import focus
+from computes import focus, inventory
 from computes.models import Compute
 from . import days as daily
 from .levels import KEYS, scope, within
@@ -272,14 +272,16 @@ def sizes(hosts):
     return {vm: _sizes[key] for vm, key in kept.items() if _sizes.get(key)}
 
 
-def top(field, hosts, known):
-    """The VMs that used the most in the last week: each with used, in cores, bytes or Mbit/s, percent of its own, and peak."""
+def top(field, hosts, known, among=None):
+    """The VMs that used the most in the last week, of those among if given: each with used, in cores, bytes or Mbit/s, percent of its own, and peak."""
     if daily.serve(hosts):
         rows = VMDay.objects.filter(instance__is_template=False, day__gte=timezone.localdate() - timedelta(days=7), **{f"{field}__isnull": False}, **_among("instance__compute", hosts))
         most = f"{field}_most"
     else:
         rows = VMSample.objects.filter(instance__is_template=False, instance__compute__in=hosts, at__gte=timezone.now() - timedelta(days=7), **{f"{field}__isnull": False})
         most = field
+    if among is not None:
+        rows = rows.filter(instance__in=among)
     found = []
     for pk, mean, peak in rows.order_by().values_list("instance").annotate(Avg(field), Max(most)):
         size = known.get(pk)
@@ -339,10 +341,12 @@ def vm_hours(vm, field):
 
 
 def vm_rows(hosts, days, group=None):
-    """(the VMs of the hosts, or of a VM group, with what each figure leads to, those short of something first; their figures by day)."""
+    """(the VMs of the hosts, or of a VM group and those below it, with what each figure leads to, those short of something first; their figures by day)."""
     chosen = {"instance__compute__in": hosts, "instance__is_template": False}
-    if group is not None:
-        chosen["instance__vm_group"] = group
+    if group:
+        chosen["instance__in"] = inventory.group_members(Instance.objects.all(), group)
+    elif group is not None:
+        chosen["instance__vm_group"] = ""
     if daily.serve(hosts):
         found = _by_day(VMDay.objects.filter(day__gte=timezone.localdate() - timedelta(days=days), **chosen).order_by("day").values(
             "instance", "day", "cpu", "held", "network", own=F("memory"), disk=F("disk_bytes")))
@@ -452,6 +456,15 @@ def _loaded(resource, hosts, days, found, field, size):
     return seen, chart
 
 
+def stored(rows, members):
+    """(what the space of those pools leads to that the members have, its chart, their capacity)"""
+    own = {host.pk for host in members}
+    points, capacity, used = space_days([row for row in rows if own & {host.pk for host in row["hosts"]}])
+    seen, chart = look(points, capacity or None, capacity / 10**5, None, 0)
+    seen["now"] = used if capacity else None
+    return seen, chart, capacity
+
+
 def report(resource, hosts, names, chosen, days):
     """What the page shows of the hosts: the forecast, its numbers, its parts and its largest VMs."""
     level = {"resource": resource, "hosts": hosts, "unit": "%"}
@@ -484,10 +497,8 @@ def report(resource, hosts, names, chosen, days):
         level["percent"] = round(100 * used / capacity) if capacity else None
         parts = []
         for name, members in parts_of(hosts, names) if chosen is None else []:
-            own = {host.pk for host in members}
-            part_points, part_capacity, part_used = space_days([row for row in rows if own & {host.pk for host in row["hosts"]}])
-            seen = look(part_points, part_capacity or None, part_capacity / 10**5, None, 0)[0]
-            seen.update(now=part_used if part_capacity else None, size=part_capacity, percent=round(100 * part_used / part_capacity) if part_capacity else None)
+            seen, _chart, part_capacity = stored(rows, members)
+            seen.update(size=part_capacity, percent=round(100 * seen["now"] / part_capacity) if part_capacity else None)
             parts.append((name, members, seen))
     else:
         found = vm_traffic(hosts, days)
@@ -557,6 +568,22 @@ def _place_asked(request):
     return hosts, names, chosen
 
 
+def _frame(request, names, host=None, group=None, logical=False, vm=None):
+    """The inventory beside the forecast of a place, and its tabs: it is a page of the place. Nothing for the forecast of everything, a page of Health."""
+    if not names:
+        return {}
+    if vm:
+        return {**inventory.detail(request, host, vm), "scope_title": vm.name, "active_cluster": None, "cluster_place": []}
+    place = {key: name for (key, _of), name in zip(KEYS, names)}
+    if host:
+        place["node"] = str(host.pk)
+    elif group:
+        place["group"] = group
+    elif logical and len(names) == len(KEYS):
+        place["logical"] = "1"
+    return {**inventory.tree(request, list(Compute.objects.order_by("name")), selected=place), "place_tabs": host is None and len(names) < len(KEYS)}
+
+
 def _trail(resource, names, days):
     return [{"name": _("Everything"), "url": _links(resource, (), days)}] + [
         {"name": name or _("Default"), "url": _links(resource, names[:index + 1], days)} for index, name in enumerate(names)]
@@ -589,7 +616,7 @@ def forecast(request, resource="processors"):
     if chosen:
         trail.append({"name": chosen.name, "url": ""})
     return render(request, "forecast.html", {
-        **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen)), "level": level, "trail": trail, "chosen": chosen,
+        **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen)), **_frame(request, names, chosen), "level": level, "trail": trail, "chosen": chosen,
         "few": daily.FEW if resource != "storage" and daily.serve(hosts) else None,
         "export": reverse("export_usage") + "?" + urlencode({**{key: name for (key, _of), name in zip(KEYS, names)}, "days": days}),
         "part_title": LEVELS[len(names)], "last_level": len(names) == len(KEYS), "here": trail[-1]["name"],
@@ -603,7 +630,7 @@ def _pool(request, host, names, days):
         raise Http404
     trail = [*_trail("storage", names, days), {"name": host.name, "url": _links("storage", (), days, host)}, {"name": row["name"], "url": ""}]
     page = _page("storage", days, lambda slug, number: _links(slug, (), number, host, pool=row["name"] if slug == "storage" else None))
-    return render(request, "forecast_pool.html", {**page, "trail": trail, "pool": row, **_pool_look(row)})
+    return render(request, "forecast_pool.html", {**page, **_frame(request, names, host), "trail": trail, "pool": row, **_pool_look(row)})
 
 
 def _logical(request, resource, days):
@@ -615,6 +642,12 @@ def _logical(request, resource, days):
         return _go_down(request, resource, days, hosts, names, count)
     vms, found = vm_rows(hosts, days, group)
     trail, members = _trail(resource, names, days), {}
+    if group:
+        from .trends import subgroup
+
+        for vm in vms:
+            if name := subgroup(vm, group):
+                members.setdefault(f"{group} / {name}", []).append(vm)
     if chosen or group is not None:
         trail.append({"name": chosen.name if chosen else group or _("No group"), "url": ""})
     else:  # below a cluster come its VM groups: its hosts are the physical side
@@ -626,7 +659,7 @@ def _logical(request, resource, days):
     for vm in vms:
         vm.url = _links(resource, (), days, vm=vm.pk)
     return render(request, "forecast_logical.html", {
-        **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen, group=group if slug in LOGICAL else None)),
+        **_page(resource, days, lambda slug, number: _links(slug, () if chosen else names, number, chosen, group=group if slug in LOGICAL else None)), **_frame(request, names, chosen, group, True),
         "level": {"vms": vms[:LISTED], "count": len(vms), "parts": parts} if resource == "vms" else vm_report(resource, vms, found, parts, daily.serve(hosts)), "trail": trail, "chosen": chosen,
         "few": daily.FEW if daily.serve(hosts) else None,
         "part_title": _("VM group") if last else LEVELS[len(names)], "here": trail[-1]["name"]})
@@ -640,7 +673,7 @@ def _go_down(request, resource, days, hosts, names, count):
         counts[of[host]] += vms
     trail = _trail(resource, names, days)
     return render(request, "forecast_logical.html", {
-        **_page(resource, days, lambda slug, number: _links(slug, names, number)), "trail": trail, "here": trail[-1]["name"], "part_title": LEVELS[len(names)],
+        **_page(resource, days, lambda slug, number: _links(slug, names, number)), **_frame(request, names, logical=True), "trail": trail, "here": trail[-1]["name"], "part_title": LEVELS[len(names)],
         "large": {"count": count, "parts": [{"name": name or _("Default"), "count": vms, "url": _links(resource, (*names, name), days)} for name, vms in sorted(counts.items(), key=lambda item: item[0].casefold())]}})
 
 
@@ -662,7 +695,7 @@ def _vm(request, resource, days):
         facts = _vm_facts(vm, figure, figures[0])
     trail = [*_trail(resource, names, days), {"name": vm.vm_group or _("No group"), "url": _links(resource, names, days, group=vm.vm_group)}, {"name": vm.name, "url": ""}]
     return render(request, "forecast_vm.html", {
-        **_page(resource, days, lambda slug, number: _links(slug, (), number, vm=vm.pk) if slug in LOGICAL else _links(slug, (), number, host)),
+        **_page(resource, days, lambda slug, number: _links(slug, (), number, vm=vm.pk) if slug in LOGICAL else _links(slug, (), number, host)), **_frame(request, names, host, vm=vm),
         "vm": vm, "figures": figures, "facts": facts, "trail": trail, "cores": vm.size and vm.size[0], "memory": vm.size and vm.size[1] * 1024,
         "file_systems": vm.guest_file_systems if figure in (None, "disk") else (), "figure": figure})
 

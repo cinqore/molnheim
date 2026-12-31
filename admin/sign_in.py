@@ -48,6 +48,7 @@ def sign_in_list(request):
     known = methods.kinds()
     rows = [_row(method, known) for method in [methods.internal(), *SignInMethod.objects.exclude(kind="internal")] if method.kind in known]
     return render(request, "admin/sign_in_list.html", {
+        "unjoined": [way for way in methods.connections(request.user) if way["by_password"] and not way["joined"]],
         "rows": rows, "configured": methods.of_environment(),
         "kinds": [kind for kind in known.values() if kind.many]})
 
@@ -63,6 +64,7 @@ def sign_in_form(request, kind=None, pk=None):
     form = FORMS[method.kind](request.POST or None, instance=method)
     if form.is_valid():
         with audit(request, None, _subject(method), "change" if pk else "add"):
+            was = dict(method.config)
             saved, made = form.method(), []
             with transaction.atomic():
                 for row in saved.config["mapping"]:
@@ -71,6 +73,8 @@ def sign_in_form(request, kind=None, pk=None):
                         row["to"] = str(group.pk)
                         made += [group.name] if new else []
                 saved.save()
+                if pk and (not saved.config.get("keep_days") or was.get("uri") != saved.config.get("uri")):  # the kept passwords are of the server that was
+                    methods.users_kept(saved).update(kept="", kept_as="", kept_at=None)
             for name in made:
                 write_group(request, name)
         if made:

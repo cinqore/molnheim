@@ -8,6 +8,7 @@ from unittest.mock import patch
 from accounts.models import ApiToken, ExternalIdentity, Passkey, UserAttributes
 from computes.utils import users_lock
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
@@ -259,7 +260,7 @@ class SavedAsCheckedTests(TestCase):
 
         with self.meanwhile(take):
             response = self.client.post(reverse("admin:user_create"), {
-                "username": "sc-bob", "email": "bob@example.com", "password": "Molnheim-bob-pass-9", "role": "user",
+                "username": "sc-bob", "email": "bob@example.com", "password": "Molnheim-bob-pass-9", "groups": [Group.objects.get(name="Users").pk],
                 "max_instances": 1, "max_cpus": 1, "max_memory": 1, "max_disk_size": 1, "max_backup_size": 0})
         self.assertEqual(response.status_code, 200)
         self.assertFalse(get_user_model().objects.filter(username="sc-bob").exists())
@@ -281,7 +282,7 @@ class SavedAsCheckedTests(TestCase):
 
         with patch("admin.views.users_lock", side_effect=claims.Busy("users")):
             response = self.client.post(reverse("admin:user_create"), {
-                "username": "sc-carl", "password": "Molnheim-carl-pass-9", "role": "user",
+                "username": "sc-carl", "password": "Molnheim-carl-pass-9", "groups": [Group.objects.get(name="Users").pk],
                 "max_instances": 1, "max_cpus": 1, "max_memory": 1, "max_disk_size": 1, "max_backup_size": 0})
         self.assertContains(response, "short operation")
         self.assertFalse(get_user_model().objects.filter(username="sc-carl").exists())

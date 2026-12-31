@@ -135,8 +135,8 @@ MIDDLEWARE = [
     # before those that ask for a setting
     "appsettings.middleware.AppSettingsMiddleware",
     "molnheim.middleware.LoginRequiredMiddleware",
-    "accounts.middleware.ForcePasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "accounts.middleware.ForcePasswordChangeMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "molnheim.middleware.ContentSecurityPolicyMiddleware",
     "molnheim.middleware.OwnPanelMiddleware",
@@ -228,6 +228,14 @@ CSRF_FAILURE_VIEW = "molnheim.middleware.csrf_failure"
 # Tests create users by the thousand: a fast hash for them (manage.py test only)
 if sys.argv[1:2] == ["test"]:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Signing in and the API each need a permission, which a role gives (accounts.gate). Never off outside the
+# tests, whose users have no groups; accounts/tests/test_ways_in.py has it on
+ACCESS_NEEDS_ROLE = sys.argv[1:2] != ["test"]
+
+# Placement and redundancy rules (computes.apart, computes.focus) are not offered in this version: there are none, and their pages are closed.
+# The tests keep them working for a later one
+CLUSTER_RULES = sys.argv[1:2] == ["test"]
 
 # manage.py test --parallel on SQLite (WAL)
 TEST_RUNNER = "molnheim.test_runner.TestRunner"

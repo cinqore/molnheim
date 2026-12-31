@@ -104,7 +104,7 @@ Set `MOLNHEIM_READ_ONLY_HOSTS=192.0.2.11,kvm02.example.com` and recreate the con
 - Named volumes can migrate live when the same pool and volume resolve to the same shared data on both hosts. Matching names alone do not prove this. Molnheim offers disk copying for file sources with a path. Changing a disk reference does not move its data.
 - **Without shared storage:** after choosing the destination, the **Disks** list shows each disk and the destination pools that can take a copy (directory, filesystem and NFS pools; a pool with a file of the same name refuses it); a disk on storage both hosts share can stay there. Plain raw or qcow2 disks without a backing file are copied, through the destination's migration port range (49152-49215 by default). **Delete the source files of copied disks** removes them after the migration, unless another VM or volume uses them.
 - **Shut-off VMs:** a shut-off VM moves offline, with its NVRAM file (UEFI). When its disks are copied or it has a TPM, it is started paused for the migration instead (its CPUs never run) and shut off on the destination.
-- **Hosts that differ:** once an hour the worker compares the hosts of each cluster. **Health → Needs attention** names a host that cannot use some of the cluster's storage, and one that lacks an active network, a network filter or a secret the VMs of another host use, or has a filter of that name with other rules: the migration check refuses moving those VMs there.
+- **Hosts that differ:** once an hour the worker compares the hosts of each cluster. **Health → Needs attention** names a host that cannot use some of the cluster's storage, and one that lacks an active network, a network filter or a secret the VMs of another host use, or has a filter of that name with other rules: the migration check refuses moving those VMs there. It also names a host with other networks, another VLAN or another version of libvirt or QEMU than most hosts of its cluster; see [Networks](#networks).
 - **Address:** a migrating VM goes to the destination's address; for a network of its own for migrations, set the host's **Migration address** in its form.
 - **Bandwidth:** **Settings → Jobs and history** gives libvirt a limit in MiB/s, so a migration leaves room for the VMs' own traffic. It applies to the memory transfer until the final switchover and to each copied disk on its own (two disks may take twice it); a shut-off VM's UEFI variables file is not limited. 0 leaves libvirt's default, no limit unless one was set on the host.
 - **Encryption:** QEMU sends a VM's memory and copied disks in the clear. With **Encrypt migrations (TLS)** ticked on both hosts' edit pages (Advanced), it sends them over TLS. Each host then needs:
@@ -113,3 +113,13 @@ Set `MOLNHEIM_READ_ONLY_HOSTS=192.0.2.11,kvm02.example.com` and recreate the con
   - a server certificate naming the host's migration address (or the address the panel reaches it at) as it is written there, a name or an IP
 
   A host without them refuses the migration before anything moves: `Unable to access credentials /etc/pki/qemu/ca-cert.pem`.
+
+## Networks
+
+**New network** on a host's **Networks** page, or on a cluster's **Networking** page, makes a network in steps: its type, its settings and the hosts to make it on. All hosts of the cluster are chosen to begin with, because a VM moves only to a host that has its networks. A host that already has a network of that name keeps its own.
+
+**Add VLANs** opens the same steps for an Open vSwitch bridge. Write the numbers, such as `100, 110, 120-125`. One network is made for each, named after its VLAN: `vlan100`, `vlan110` and so on. The bridge and the name are filled in from the networks that are there. The switch ports the hosts are on must carry the VLANs too.
+
+A Linux bridge takes no VLAN number here. Make a bridge for each VLAN on the host, and a network for each bridge.
+
+A cluster's **Networking** page compares its hosts. It marks a network that a host lacks, or has with another VLAN, bridge, address range or MTU. **Create where it is missing** makes it on the others as most hosts have it.

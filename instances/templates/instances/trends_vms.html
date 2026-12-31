@@ -1,0 +1,12 @@
+{% load i18n common_tags %}{# the VMs of a cluster or a VM group one by one (instances.trends): those short of something first, then the busiest #}
+{% if not vms %}<p class="text-body-secondary mb-0">{% trans "No VM has been read yet." %}</p>{% else %}
+<div class="card level-table">
+  {% if vms|length > 12 %}<div class="p-2 border-bottom"><input type="search" class="form-control form-control-sm" data-level-find aria-label="{% trans 'Search' %}" placeholder="{% trans 'Search' %}"></div>{% endif %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0 table-stack stack-inset" data-sortable aria-label="{% trans 'Virtual machines' %}">
+    <thead><tr><th scope="col">{% trans "Virtual machine" %}</th>{% for figure in vms.0.figures %}<th scope="col" data-sort-method="number">{% if figure.unit == "bytes" %}{% trans "Disk space" %}{% else %}{{ figure.title }}{% endif %}</th>{% endfor %}<th scope="col" data-sort-method="number">{% blocktrans %}At {{ full }}%{% endblocktrans %}</th></tr></thead>
+    <tbody>{% for vm in vms %}<tr><td class="stack-first"><a class="fw-semibold" href="{% url 'instances:instance' vm.pk %}">{{ vm.name }}</a><div class="small text-body-secondary">{{ vm.compute.name }}{% if grouped and vm.vm_group %} · {{ vm.vm_group }}{% endif %}</div></td>
+      {% for figure in vm.figures %}{% include "instances/trend_cell.html" with whole=None %}{% endfor %}
+      <td data-label="{% blocktrans %}At {{ full }}%{% endblocktrans %}" data-sort="{% if vm.first %}{{ vm.first.seen.left|stringformat:'d' }}{% else %}99999{% endif %}"><a class="trend-when" href="{{ vm.url }}">{% if vm.first %}{% include "forecast_left.html" with seen=vm.first.seen %} <small>{{ vm.first.title }}</small>{% elif vm.figures.0.seen.known or vm.figures.1.seen.known %}{% trans "Not in sight" %}{% else %}{% blocktrans count counter=vm.figures.0.seen.watched %}Collecting: {{ counter }} day{% plural %}Collecting: {{ counter }} days{% endblocktrans %}{% endif %}</a></td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% if count > vms|length %}<p class="mt-2 mb-0"><a href="{{ all_url }}">{% blocktrans with count=count|floatformat:"0g" %}All {{ count }} VMs{% endblocktrans %}</a></p>{% endif %}
+{% endif %}

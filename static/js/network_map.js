@@ -1,4 +1,4 @@
-// The network map: four columns of nodes and the lines between them. Pointing at a node, or reaching it by the keyboard, shows its paths.
+// The network map: up to five columns of nodes and the lines between them. Pointing at a node, or reaching it by the keyboard, shows its paths.
 (() => {
     const box = document.getElementById('network-map');
     if (!box) return;
@@ -12,8 +12,8 @@
     };
     const by = new Map(nodes.map(node => [node.id, {...node, left: [], right: []}]));
     for (const [from, to] of links) { by.get(from).right.push(to); by.get(to).left.push(from); }
-    const columns = [0, 1, 2, 3].filter(column => nodes.some(node => node.column === column)).map(column => [...by.values()].filter(node => node.column === column));
-    const STEP = 40, HEIGHT = 30, TOP = 34;
+    const columns = [0, 1, 2, 3, 4].filter(column => nodes.some(node => node.column === column)).map(column => [...by.values()].filter(node => node.column === column));
+    const STEP = 50, HEIGHT = 42, TOP = 34;
     // each column in the order of what it is joined to on its left, so that few lines cross
     columns.forEach((column, index) => {
         if (index) {
@@ -33,7 +33,7 @@
         return found;
     }
     function draw() {
-        const wide = Math.max(box.clientWidth, columns.length * 190), gap = 70, width = (wide - gap * (columns.length - 1)) / columns.length;
+        const wide = Math.max(box.clientWidth, columns.length * 160), gap = Math.max(28, Math.min(56, wide * .04)), width = (wide - gap * (columns.length - 1)) / columns.length;
         const svg = make('svg', {width: wide, height: tall + TOP, role: 'group'});
         columns.forEach((column, index) => {
             const x = index * (width + gap), start = TOP + (tall - column.length * STEP) / 2;
@@ -52,19 +52,15 @@
             if (node.url) group.setAttribute('href', node.url);
             group.node = node.id;
             group.append(make('title', {}, node.name + (node.note ? ' · ' + node.note : '')), make('rect', {width, height: HEIGHT, rx: 6}));
-            const label = make('text', {x: 9, y: HEIGHT / 2 + 4.5});
-            label.append(make('tspan', {}, node.name));
-            if (node.note) label.append(make('tspan', {class: 'map-note', dx: 7}, node.note));
-            group.append(label);
+            group.append(make('text', {x: 10, y: node.note ? 18 : HEIGHT / 2 + 4.5}, node.name));
+            if (node.note) group.append(make('text', {x: 10, y: 34, class: 'map-note'}, node.note));
             shapes.append(group);
         }
         svg.append(lines, shapes);
         box.replaceChildren(svg);
-        for (const text of shapes.querySelectorAll('text')) {  // what does not fit loses its note, then its end
-            if (text.getComputedTextLength() <= width - 16) continue;
-            text.querySelector('.map-note')?.remove();
-            const name = text.firstChild, whole = name.textContent;
-            for (let length = whole.length; length > 3 && text.getComputedTextLength() > width - 16; length--) name.textContent = whole.slice(0, length) + '…';
+        for (const text of shapes.querySelectorAll('text')) {  // what does not fit loses its end; its title has all
+            const whole = text.textContent;
+            for (let length = whole.length; length > 3 && text.getComputedTextLength() > width - 18; length--) text.textContent = whole.slice(0, length) + '…';
         }
         const show = id => {
             const found = id && near(id);

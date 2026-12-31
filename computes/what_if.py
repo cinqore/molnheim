@@ -11,7 +11,7 @@ from .failover import groups_of, hosts_in, key
 from .models import Cluster
 from .redundancy import standing_by
 
-MOST = {"count": 500, "memory": 65536, "cpus": 1024, "hosts": 32}
+MOST = {"count": 500, "memory": 65536, "hosts": 32}
 
 
 class Stand:
@@ -19,20 +19,20 @@ class Stand:
 
     def __init__(self, key, name, size, cores, groups=(), waits=False):
         self.key, self.name, self.size, self.cores, self.groups, self.waits = key, name, size, cores, frozenset(groups), waits  # groups: the redundancy groups it is in
-        self.used, self.vcpus, self.redundant, self.new = 0, 0, [], 0  # redundant: [(KiB, the hosts it may start on; None: any of its groups)]
+        self.used, self.redundant, self.new = 0, [], 0  # redundant: [(KiB, the hosts it may start on; None: any of its groups)]
 
 
 def read(cluster, members, found):
     """[Stand] of the hosts that answer, as they are: what takes from the pool as it counts."""
-    counts_off, rules, stands, waiting = cluster.account["mode"] == pool.ALL, {}, [], standing_by(cluster)
+    rules, stands, waiting = {}, [], standing_by(cluster)
     for host in members:
         if host.pk not in found or host.maintenance:
             continue
         row, groups = found[host.pk], groups_of(cluster, host.pk)
         keys = frozenset(map(key, groups))
         stand = Stand(host.pk, host.name, row["size"], row["cpus"], keys, host.pk in waiting)
-        there = row["on"] | (row["off"] if counts_off else {})
-        stand.used, stand.vcpus = sum(size[0] for size in there.values()), sum(size[1] for size in there.values())
+        there = row["on"]
+        stand.used = sum(size[0] for size in there.values())
         if groups:
             hosts = [other for other in members if other.pk in set().union(*map(hosts_in, groups))]
             rules[keys] = rules.get(keys) or spare.Rules(hosts, keys)
@@ -57,10 +57,9 @@ def short(stands, own):
     return lost
 
 
-def totals(stands, own, ratio):
+def totals(stands, own):
     use = [stand for stand in stands if not stand.waits]
-    return {"memory": sum(max(0, stand.size - own - stand.used) for stand in use), "size": sum(stand.size for stand in use), "over": [stand.name for stand in stands if stand.used > stand.size - own],
-            "cpus": sum(max(0, int(stand.cores * ratio) - stand.vcpus) for stand in use) if ratio else None}
+    return {"memory": sum(max(0, stand.size - own - stand.used) for stand in use), "size": sum(stand.size for stand in use), "over": [stand.name for stand in stands if stand.used > stand.size - own]}
 
 
 def lose(stands, key, own):
@@ -78,19 +77,19 @@ def lose(stands, key, own):
     return left, without
 
 
-def add(stands, count, need, cpus, own, ratio, redundant):
+def add(stands, count, need, own, redundant):
     """Puts so many new VMs where the most is left, not on hosts that stand by. How many fit; redundant ones only as long as each host can be lost."""
     for done in range(count):
         for stand in sorted((stand for stand in stands if not stand.waits and (stand.groups or not redundant)), key=lambda stand: stand.used - stand.size):
-            if stand.size - own - stand.used < need or ratio and int(stand.cores * ratio) - stand.vcpus < cpus:
+            if stand.size - own - stand.used < need:
                 continue
             before = {other.key for other in short(stands, own)} if redundant else set()
-            stand.used, stand.vcpus, stand.new = stand.used + need, stand.vcpus + cpus, stand.new + 1
+            stand.used, stand.new = stand.used + need, stand.new + 1
             if redundant:
                 stand.redundant.append((need, None))
                 if {other.key for other in short(stands, own)} - before:
                     stand.redundant.pop()
-                    stand.used, stand.vcpus, stand.new = stand.used - need, stand.vcpus - cpus, stand.new - 1
+                    stand.used, stand.new = stand.used - need, stand.new - 1
                     continue
             break
         else:
@@ -107,11 +106,10 @@ def _number(data, name, usual=0):
 
 def answer(cluster, members, data):
     """What the page tells: before and after of the account, and in words what fits."""
-    found, account = pool.load(members), cluster.account
-    own, ratio = account["own"] << 20, account["cpu"]
+    found, own = pool.load(members), spare.own()
     stands = read(cluster, members, found)
-    before, was = totals(stands, own, ratio), {stand.key for stand in short(stands, own)}
-    count, memory, cpus, hosts, redundant = int(_number(data, "count")), int(_number(data, "memory", 4) * 2**20), int(_number(data, "cpus", 2)), int(_number(data, "hosts")), data.get("redundant") == "on"
+    before, was = totals(stands, own), {stand.key for stand in short(stands, own)}
+    count, memory, hosts, redundant = int(_number(data, "count")), int(_number(data, "memory", 4) * 2**20), int(_number(data, "hosts")), data.get("redundant") == "on"
     told = []
     like = next((stand for stand in stands if str(stand.key) == data.get("like")), stands[0] if stands else None)
     for number in range(hosts if like else 0):
@@ -123,11 +121,11 @@ def answer(cluster, members, data):
         told.append((not without, _("Without %(host)s, %(count)s of its %(all)s redundant VMs find no room.") % {"host": name, "count": without, "all": moved} if without else
                      _("Without %(host)s, its redundant VMs all start on other hosts. Those that are not redundant stay off.") % {"host": name}))
     if count and memory:
-        fits = add(stands, count, memory, cpus, own, ratio, redundant)
+        fits = add(stands, count, memory, own, redundant)
         where = ", ".join(f"{stand.new} × {stand.name}" for stand in stands if stand.new)
         told.append((fits == count, _("All %(count)s new VMs fit: %(where)s.") % {"count": count, "where": where} if fits == count else
                      _("%(fits)s of %(count)s new VMs fit: %(where)s.") % {"fits": fits, "count": count, "where": where} if fits else _("Not one of the new VMs fits.")))
-    after, now = totals(stands, own, ratio), short(stands, own)
+    after, now = totals(stands, own), short(stands, own)
     if any(stand.groups for stand in stands):
         told.append((not now, _("If one host is lost then, the redundant VMs of these do not all fit on the others: %(hosts)s.") % {"hosts": ", ".join(stand.name for stand in now)} if now else
                      _("Whichever host is lost then, its redundant VMs fit on the others.")))
@@ -142,4 +140,4 @@ def page(request, pk):
     members = focus.members(cluster)
     asked = "try" in request.GET
     context = answer(cluster, members, request.GET) if asked else {}
-    return render(request, "computes/what_if.html", {"cluster": cluster, "members": members, "asked": asked, "sent": request.GET, "ratio": cluster.account["cpu"], **context})
+    return render(request, "computes/what_if.html", {"cluster": cluster, "members": members, "asked": asked, "sent": request.GET, **context})

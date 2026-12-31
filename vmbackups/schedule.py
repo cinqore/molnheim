@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from django.db import close_old_connections, transaction
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_noop as _
 from libvirt import libvirtError
@@ -204,12 +205,13 @@ def retain():
     """Each schedule's backups of a VM beyond keep that no backup builds on,
     oldest first: one
     deletion a target at a time (its claim admits one), the rest at the next
-    passes. Backups by hand and those of removed VMs are left alone."""
+    passes. Those of removed VMs are left alone, and backups by hand unless
+    the schedule counts them (count_manual)."""
     tried = set()
     for policy in BackupPolicy.objects.select_related("owner"):
         if policy.target_id in tried or (user := jobs.standing_in(policy.owner)) is None:
             continue
-        vms = (Backup.objects.filter(policy=policy, state=Backup.READY, instance__isnull=False)
+        vms = (Backup.objects.filter(Q(policy=policy) | Q(pk__in=policy.manual().values("pk")), state=Backup.READY, instance__isnull=False)
                .order_by().values_list("instance_id", flat=True).distinct())  # no created_at in the distinct
         for instance_id in vms:
             # a chain goes when all of it is beyond keep, newest first: only a backup nothing builds on is deleted

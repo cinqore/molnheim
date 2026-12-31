@@ -52,6 +52,7 @@ RECOVERY_LIMIT = 3600  # a host gone for good would keep its jobs and their clai
 UNREACHABLE = gettext_noop("Recovery could not read the job's state for an hour; check the VM, then "
                            "resolve this job")
 ACTIVE = (Operation.RUNNING, Operation.CANCELLING)
+AGAIN = 3  # times that a job is done anew after restarts
 
 
 def data_dir():
@@ -473,7 +474,7 @@ def periodic():
             "patches.reader.run": "Check for missing patches",
             "instances.summary.run": "Send the weekly summary",
             "computes.apart.sync": "Update the VMs of placement rules",
-            "power.order.run": "Read the UPSes, and stop or start VMs for a power cut",
+            "power.order.run": "Start the VMs of restarted hosts in order",
             "patches.plans.run": "Check planned installations of patches",
             "computes.patch_rounds.run": "Go on with rounds of patching hosts",
             "instances.days.run": "Sum up the samples of finished days",
@@ -501,6 +502,7 @@ class Scheduler:
         self.failing_since = {}
         self.cancel_sent = set()
         self.inflight = set()
+        self.orphans = set()  # jobs of the worker before this one
 
     def schedule_orphans(self):
         """Other workers' active jobs; not those requests run."""
@@ -508,6 +510,7 @@ class Scheduler:
                       .exclude(worker__in=[self.worker.identity, Operation.REQUEST])
                       .values_list("pk", flat=True)):
             self.next_try.setdefault(op_id, 0)
+            self.orphans.add(op_id)
 
     def inspect_now(self, op_id, error=()):
         self.errors[op_id] = error
@@ -525,6 +528,7 @@ class Scheduler:
         for table in (self.next_try, self.attempts, self.errors, self.stalled_since, self.failing_since):
             table.pop(op_id, None)
         self.cancel_sent.discard(op_id)
+        self.orphans.discard(op_id)
 
     def _take_over(self, op):
         """True if op is now this worker's. Another host's job ends uncertain
@@ -547,6 +551,26 @@ class Scheduler:
     def _finish(self, op, outcome):
         jobs.finish(op, outcome, worker=self.worker)
         self._done(op.pk)
+
+    def _anew(self, op):
+        """Whether the job, cut short by a restart of the worker, is queued once more, at its old place in the
+        queue. Not one that failed by itself or was to
+        be cancelled, nor for ever one that ends the worker each time."""
+        if op.pk not in self.orphans or self.errors.get(op.pk) or op.cancel_requested or op.user is None or not op.user.is_active:
+            return False
+        times = int(op.submission_key.split("-")[1]) if op.submission_key.startswith("again-") else 0
+        kind = jobs.get_kind(op.kind)
+        if times >= AGAIN or kind.runs_in_request or not kind.done_anew(op):
+            return False
+        self._finish(op, jobs.Outcome(Operation.CANCELLED, error=utils.say(gettext_noop("The panel was restarted while this job ran. It is done anew, as a job of its own."))))
+        try:
+            child = jobs.submit(op.kind, op.user, op.params, f"again-{times + 1}-{op.pk}", parent=op, by=op.username)
+        except Exception as err:  # what it needs is taken or gone meanwhile: it can be asked for again
+            logger.warning("job %s is not done anew: %s", op.pk, utils.safe_text(err))
+            return True
+        Operation.objects.filter(pk=child.pk).update(created_at=op.created_at)
+        logger.info("job %s was cut short by a restart and is done anew as %s", op.pk, child.pk)
+        return True
 
     def _error(self, op_id, finding):
         """What an unproven end stores: the error the job raised, then what libvirt shows (a message the
@@ -572,6 +596,8 @@ class Scheduler:
                 self._done(op_id)
                 return
             if op.worker != self.worker.identity and not self._take_over(op):
+                return
+            if not op.effects_started and self._anew(op):
                 return
             if not op.effects_started:
                 self._finish(op, jobs.Outcome(Operation.FAILED, error=list(self.errors.get(op_id, ()))
@@ -613,6 +639,8 @@ class Scheduler:
                 if not phase and op.phase == WAITING:
                     phase = gettext_noop("Monitoring job on host")
                 self._phase(op_id, phase, outcome.progress)
+                return
+            if outcome.state == Operation.FAILED and self._anew(op):
                 return
             # the error the job raised does not describe a proven success
             error = outcome.error if outcome.state == Operation.SUCCEEDED else self._error(op_id, outcome.error)

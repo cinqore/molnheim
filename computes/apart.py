@@ -1,5 +1,6 @@
 """Which VMs run where (ApartRule), and the groups of the hosts: what balancing, a host's maintenance, a start after a failure and a new VM's host go by.
 VMs only for some hosts or groups are refused on any other. The other rules are kept as long as there is a way: rather two VMs on one host than one that is off."""
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
@@ -145,6 +146,8 @@ def broken():
 @require_http_methods(["GET", "POST"])
 @superuser_only
 def save_rule(request, pk):
+    if not settings.CLUSTER_RULES:
+        raise Http404
     cluster = get_object_or_404(Cluster, pk=pk)
     from .availability import at
 

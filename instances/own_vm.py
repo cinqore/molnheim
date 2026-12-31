@@ -13,7 +13,6 @@ from libvirt import libvirtError
 
 from accounts.rights import create_places
 from appsettings.settings import app_settings
-from computes import pool
 from computes.models import Cluster, Compute
 from molnheim.middleware import error_text
 from operations import claims, jobs
@@ -164,7 +163,6 @@ def new_vm(request):
     compute, path = places[chosen]
     context = {"places": [(key, f"{host.name} · {group}" if group else host.name) for key, (host, group) in places.items()],
                "chosen": chosen}
-    context["shares"] = pool.left_for(compute, path)
     try:
         conn = _connect(compute)
         pools, networks = vm_pools(compute, conn), sorted(conn.get_networks())

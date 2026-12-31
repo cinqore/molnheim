@@ -54,6 +54,29 @@ class RecoveryTestCase(TransactionTestCase):
         op.refresh_from_db()
         return op
 
+    def test_a_job_cut_short_by_a_restart_goes_on(self):
+        op = self.orphan({}, effects=False)
+        self.run_due()
+        child = self.reload(op).children.get()
+        self.assertEqual((op.state, child.state, child.params, child.created_at, child.submission_key), (Operation.CANCELLED, Operation.QUEUED, op.params, op.created_at, f"again-1-{op.pk}"))
+        self.assertIn("done anew", words(op.error))
+        for number in range(2, 5):  # not for ever: it may be what ends the worker
+            Operation.objects.filter(pk=child.pk).update(state=Operation.RUNNING, worker="this-host:1:old")
+            self.run_due()
+            last, child = child, self.reload(child).children.first()
+        self.assertEqual((child, self.reload(last).state), (None, Operation.FAILED))
+
+    def test_one_that_had_begun_goes_on_only_where_that_is_safe(self):
+        with patch.object(fakes.ScriptedKind, "reconcile", return_value=Outcome(Operation.FAILED, error=say("stopped"))):
+            op = self.orphan({})
+            self.run_due()
+            self.assertEqual((self.reload(op).state, op.children.count()), (Operation.FAILED, 0))
+            Operation.objects.all().delete()
+            op = self.orphan({})
+            with patch.object(fakes.ScriptedKind, "done_anew", return_value=True):
+                self.run_due()
+            self.assertEqual((self.reload(op).state, op.children.count()), (Operation.CANCELLED, 1))
+
     def test_a_proven_success_is_released(self):
         op = self.orphan({"outcome": "succeeded"})
         self.run_due()
@@ -250,6 +273,8 @@ class RecoveryTestCase(TransactionTestCase):
 
     def test_a_job_that_never_recorded_its_intent_fails(self):
         op = self.orphan({}, effects=False)
+        self.user.is_active = False  # whoever asked for it may do nothing any more: it is not done anew
+        self.user.save()
         self.run_due()
         self.assertEqual(self.reload(op).state, Operation.FAILED)
 

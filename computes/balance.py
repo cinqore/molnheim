@@ -7,25 +7,19 @@ from fractions import Fraction
 
 
 class Room(dict):
-    """{host: KiB of memory that is left for VMs}; cores: {host: vCPUs that are left}, without one where they are not limited (computes.pool.for_plans)."""
-
-    def __init__(self, room=(), cores=()):
-        super().__init__(room)
-        self.cores = dict(cores)
+    """{host: KiB of memory that is left for VMs}"""
 
     def only(self, hosts):
-        return Room({pk: self[pk] for pk in hosts}, {pk: self.cores[pk] for pk in hosts if pk in self.cores})
+        return Room({pk: self[pk] for pk in hosts})
 
     def copy(self):
-        return Room(self, self.cores)
+        return Room(self)
 
-    def takes(self, host, ram, vcpus):
-        return ram <= self[host] and vcpus <= self.cores.get(host, vcpus)
+    def takes(self, host, ram, _vcpus=0):
+        return ram <= self[host]
 
-    def take(self, host, ram, vcpus):
+    def take(self, host, ram, _vcpus=0):
         self[host] -= ram
-        if host in self.cores:
-            self.cores[host] -= vcpus
 
 
 def _room(room):

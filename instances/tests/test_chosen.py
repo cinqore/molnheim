@@ -73,24 +73,13 @@ class ChosenTests(TestCase):
         policy.refresh_from_db()
         self.assertEqual(policy.vm_groups, [[self.cluster.pk, "Store / Data"], [self.cluster.pk + 1, "Shop"]])
 
-    def test_the_start_order_is_at_the_cluster(self):
-        page = self.client.get(reverse("start_order") + self.scope)
-        self.assertContains(page, "add-vms")
-        self.assertNotContains(self.client.get(reverse("availability") + self.scope), "add-vms")
-        back = self.client.post(reverse("power:order"), {"cluster": self.cluster.pk, "vm": [self.web.pk]})
-        self.assertRedirects(back, reverse("start_order") + self.scope, fetch_redirect_response=False)
-        self.assertContains(self.client.get(reverse("start_order") + self.scope), f"place-{StartOrder.objects.get().pk}")
-        self.assertContains(self.client.get(reverse("power:index")), "1 VM with a number")
-
     def test_protection(self):
         self.policy(vm_groups=self.shop)
-        StartOrder.objects.create(instance=self.web, place=4)
         vms = {vm.name: vm for vm in cover.rows(list(Instance.objects.select_related("compute")), self.cluster)}
-        self.assertEqual([vms["web"].cover[key][0] for key in ("backup", "snapshots", "redundancy", "order")], ["look", "none", "none", "good"])
+        self.assertEqual([vms["web"].cover[key][0] for key in ("backup", "snapshots", "redundancy")], ["look", "none", "none"])
         self.assertEqual((vms["other"].cover["backup"][0], vms["other"].gaps), ("bad", ["backup"]))
-        page = self.client.get(reverse("protection") + self.scope + "&show=order")
-        self.assertEqual(self.names(vm for vm, _parts in page.context["rows"]), ["db", "other"])
-        self.assertContains(self.client.get(reverse("instances:protection", args=[self.web.pk])), "Number 4")
+        page = self.client.get(reverse("protection") + self.scope + "&show=redundancy")
+        self.assertEqual(self.names(vm for vm, _parts in page.context["rows"]), ["db", "other", "web"])
 
     def test_what_a_choice_is_now(self):
         url = reverse("instances:chosen_vms")
@@ -117,10 +106,7 @@ class ChosenTests(TestCase):
         made = SnapshotPolicy.objects.create(name="S", time=time(2))
         self.assertRedirects(self.client.post(url("snapshots"), {"vm": both, "schedule": made.pk}), reverse("protection") + self.scope)
         self.assertEqual((self.names(made.vms()), SnapshotPolicy.objects.get().owner), (["db", "web"], self.boss))
-        StartOrder.objects.create(instance=self.web, place=4)
-        self.client.post(url("order"), {"vm": [*both, self.other.pk]})
-        self.assertEqual(dict(StartOrder.objects.values_list("instance__name", "place")), {"web": 4, "db": 5, "other": 6})
-        for wrong in (url("backup"), url("x") + f"?vm={self.web.pk}", url("order") + "?vm=999"):
+        for wrong in (url("backup"), url("x") + f"?vm={self.web.pk}", url("backup") + "?vm=999"):
             self.assertEqual(self.client.get(wrong).status_code, 404, wrong)
         self.assertContains(self.client.get(reverse("instances:protection", args=[self.other.pk])), reverse("vmbackups:policy_new") + f"?vm={self.other.pk}")
 
@@ -227,18 +213,16 @@ class ChosenTests(TestCase):
         BackupPolicy.objects.filter(name="Prod").update(weekdays="01")
         self.assertEqual(setup.backups(self.host, "Shop", ["prod"])["twice"], "")
 
-    def test_a_template_gives_a_number_and_checks(self):
+    def test_a_template_gives_checks(self):
         Instance.objects.filter(pk=self.other.pk).update(is_template=True)
         self.other.refresh_from_db()
         url = reverse("instances:set_defaults", args=[self.other.pk])
         self.client.post(url, {"checks": "nonsense"})
         self.assertEqual(setup.defaults(self.other), {})
-        self.client.post(url, {"place": "next", "checks": "https://{name}.example.com/\n{name}.example.com:22"})
-        StartOrder.objects.create(instance=self.db, place=4)
+        self.client.post(url, {"checks": "https://{name}.example.com/\n{name}.example.com:22"})
         setup.give_more(self.web, setup.defaults(self.other))
-        self.assertEqual(StartOrder.objects.get(instance=self.web).place, 5)
         self.assertEqual(sorted(self.web.service_checks.values_list("kind", "url", "host", "port")), [("http", "https://web.example.com/", "", None), ("tcp", "", "web.example.com", 22)])
-        self.assertEqual(setup.more(setup.defaults(self.other)), ["the next start number", "2 service checks"])
+        self.assertEqual(setup.more(setup.defaults(self.other)), ["2 service checks"])
 
     def test_rules_are_changed_and_ordered(self):
         tag, url = Tag.objects.create(name="prod"), reverse("restart_rule", args=[self.cluster.pk])
@@ -275,8 +259,6 @@ class ChosenTests(TestCase):
         self.assertRedirects(self.client.get(reverse("protection"), {"scope": self.cluster.pk}), reverse("protection") + self.scope)
         self.assertEqual(names(self.scope + "&group=Shop"), ["db", "web"])
         self.assertRedirects(self.client.get(reverse("protection"), {"scope": "group:" + json.dumps(self.shop[0])}), reverse("protection") + self.scope + "&group=Shop")
-        self.client.post(reverse("cover_add", args=[0, "order"]), {"vm": [self.web.pk, Instance.objects.get(name="remote").pk]})
-        self.assertEqual(StartOrder.objects.count(), 2)
 
     def test_the_plan_by_mail(self):
         url = reverse("plan_mail", args=[self.cluster.pk])
@@ -346,4 +328,4 @@ class ChosenTests(TestCase):
                 self.assertEqual((after.astimezone(zone).hour, after.astimezone(zone).day), (hour, day.day + 1))
 
     def test_when_a_vm_starts_is_in_one_place(self):
-        self.assertIn("order_add", _order_links(SimpleNamespace(user=self.boss), self.web))
+        self.assertIn("order_url", _order_links(SimpleNamespace(user=self.boss), self.web))

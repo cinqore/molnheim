@@ -35,15 +35,20 @@ def group_of(cluster, host):
 def does(cluster, group):
     """What is done with the VMs of the group (None: of hosts in no group) when one crashes or freezes, and when their host is lost."""
     said = (group or {}).get("behaviour", {})
-    return SimpleNamespace(**{name: said.get(name, getattr(cluster, name)) for name in BEHAVIOUR})
+    found = {name: said.get(name, getattr(cluster, name)) for name in BEHAVIOUR}
+    return SimpleNamespace(**found | ({"crash_others": False} if group else {}))
 
 
 def behaviour(cluster, host):
     """What is done with the host (its key) and with its VMs that are in no group, as its groups say, else the cluster. It is lost after the shortest time that one
-    of them has: then it is switched off, and the VMs of all start elsewhere. A frozen VM is forced off only where all of them do that."""
-    said = [does(cluster, group) for group in groups_of(cluster, host)] or [does(cluster, None)]
-    return SimpleNamespace(on_crash=said[0].on_crash, crash_others=any(one.crash_others for one in said), lost_after=min(one.lost_after for one in said),
-                           failback=any(one.failback for one in said), on_hang=Cluster.RESTART if all(one.on_hang == Cluster.RESTART for one in said) else Cluster.TELL)
+    of them has: then it is switched off, and the VMs of all start elsewhere but those of a group that only tells; never (0) when all only tell.
+    The groups say nothing of a VM that is in none: it is left as it is."""
+    groups = groups_of(cluster, host)
+    if not groups:
+        return does(cluster, None)
+    said = [does(cluster, group) for group in groups]
+    return SimpleNamespace(on_crash=said[0].on_crash, crash_others=False, lost_after=min((one.lost_after for one in said if one.lost_after), default=0),
+                           failback=any(one.failback for one in said), on_hang=Cluster.TELL)
 
 
 def order(group, host):

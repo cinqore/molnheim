@@ -168,7 +168,9 @@ class wvmNetworks(wvmConnect):
         dhcp6,
         bridge,
         openvswitch,
+        vlan=None,
     ):
+        """vlan: the tag of an Open vSwitch bridge's ports, where the network is of one VLAN."""
         esc_name = util.xml_escape(str(name))
         esc_forward = util.xml_escape(str(forward)) if forward else ""
         esc_bridge = util.xml_escape(str(bridge)) if bridge else ""
@@ -195,6 +197,8 @@ class wvmNetworks(wvmConnect):
             xml += """/>"""
             if openvswitch is True:
                 xml += """<virtualport type='openvswitch'/>"""
+            if openvswitch is True and vlan:
+                xml += f"""<vlan><tag id='{int(vlan)}'/></vlan>"""
         if forward not in ["bridge", "macvtap"]:
             if ipv4:
                 xml += f"""<ip address='{esc_gateway}' netmask='{esc_mask}'>"""
@@ -215,6 +219,21 @@ class wvmNetworks(wvmConnect):
                     xml += """</dhcp>"""
                 xml += """</ip>"""
         xml += """</network>"""
+        self.add_network(xml)
+
+    def network_copy(self, name):
+        """The XML that makes the same network on another host: without what is this host's own."""
+        tree = etree.fromstring(self.get_network(name).XMLDesc(VIR_NETWORK_XML_INACTIVE))
+        own = [tree.find("uuid"), tree.find("mac")]
+        if network_mode(tree) not in ("bridge", "macvtap", "hostdev") and (bridge := tree.find("bridge")) is not None:
+            bridge.attrib.pop("name", None)  # libvirt names the bridge it makes
+        for node in own:
+            if node is not None:
+                tree.remove(node)
+        return etree.tostring(tree, encoding="unicode")
+
+    def add_network(self, xml):
+        """Defines and starts it, and has it start with the host."""
         net = self.wvm.networkDefineXML(xml)
         try:
             net.create()

@@ -1,14 +1,22 @@
 """Sign-in with an LDAP server or Active Directory that Administration manages (accounts.methods), with django-auth-ldap. An account is known to belong to the server
-by its identity, ldap:<method>: a panel user who has the name already is not taken over, unless the method says so."""
+by its identity, ldap:<method>: a panel user who has the name already and a password in the panel is not taken over."""
 import hashlib
 import logging
 import re
+from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.models import Group, User
+from django.db.models import Q
+from django.utils import timezone
 from django.utils.translation import gettext, gettext_lazy as _
 
-from .methods import ByPassword, follow, gives, let_in, named, title_of, SUPERUSER
+from logs.audit import write
+
+from .gate import may_sign_in, opens
+from .methods import ByPassword, follow, gives, named, title_of, SAME, SUPERUSER
+from .models import ExternalIdentity
 
 logger = logging.getLogger(__name__)
 ACTIVE, NAMES, UNIQUE = "ad", "names", "unique"
@@ -78,9 +86,6 @@ def _backend(method, name=""):
         made = False
 
         def get_or_build_user(self, username, ldap_user):
-            if not let_in(method.config, _has(ldap_user)):
-                logger.warning("%s: %s is not in the group that may use the panel", method, username)
-                raise _LDAPUser.AuthenticationFailed("not in the group")
             username = _name(method, ldap_user)
             user = named(username)
             if user is None and method.config.get("create_users", True):
@@ -105,19 +110,43 @@ class Ldap(ByPassword):
         if not settings.HAS_LDAP:
             logger.error("%s: python-ldap and django-auth-ldap are not installed", method)
             return None
-        backend = _backend(method, name)
+        from django_auth_ldap.backend import ldap_error
+
+        backend, wrong = _backend(method, name), []
+
+        def note(exception=None, **_more):
+            wrong.append(exception)
+        ldap_error.connect(note, sender=type(backend))
         try:
             user = backend.authenticate(request, username=name, password=password)
         except Exception:  # one directory that answers strangely keeps nobody from the others
             logger.exception("%s: the sign-in failed", method)
             return None
         if user is None:
-            return None
+            return self._kept(method, name, password) if wrong and _away(wrong[-1]) else None
         self._address(user)
         self.welcome(method, user, subject_of(user.ldap_user.dn), backend.made)
         if not user.has_usable_password() and (method.config.get("mapping") or method.config.get("mirror_groups")):
             follow(user, method.config, _has(user.ldap_user), user.ldap_user.group_names, str(method))
+        if method.config.get("keep_days"):
+            attrs = user.ldap_user.attrs  # an address of theirs that the panel may not know them by
+            address = str((attrs.get("userPrincipalName") or attrs.get("mail") or [""])[0])[:254]
+            ExternalIdentity.objects.filter(self.issuers(method), user=user).update(kept=make_password(password), kept_as=address, kept_at=timezone.now())
         return user
+
+    def _kept(self, method, name, password):
+        """The user whose password was right there at their last sign-in, not longer ago than the method says: for a server that does not answer. Their groups stay
+        as they were then."""
+        days = method.config.get("keep_days") or 0
+        if not days:
+            return None
+        user = named(name)
+        rows = ExternalIdentity.objects.filter(self.issuers(method), kept_at__gt=timezone.now() - timedelta(days=days)).exclude(kept="").select_related("user")
+        for row in rows.filter(user=user) if user else rows.filter(kept_as__iexact=name).exclude(kept_as=""):
+            if check_password(password, row.kept):
+                write("-", "-", "-", f"User {row.user.username}: sign-in while {method} does not answer", True)
+                return row.user
+        return None
 
     def _address(self, user):
         """The e-mail address, which one user has at most: another's is not taken."""
@@ -171,7 +200,7 @@ class Ldap(ByPassword):
         found = _LDAPUser(_backend(method), username=name)
         try:
             found._authenticate_user_dn(password)
-            return subject_of(found.dn) if let_in(method.config, _has(found)) else None
+            return subject_of(found.dn)
         except (_LDAPUser.AuthenticationFailed, ldap.LDAPError):
             return None
 
@@ -179,18 +208,23 @@ class Ldap(ByPassword):
         if not settings.HAS_LDAP:
             return [(False, gettext("The LDAP packages are not installed (conf/requirements-ldap.txt)."))]
         import ldap
+        import ldap.dn
         from django_auth_ldap.backend import _LDAPUser
 
-        rows = []
+        rows, conf = [], method.config
         try:
             server = self._server(method)
             rows.append((True, gettext("The server answers and accepts the service account.")))
-            server.search_s(method.config["user_base"], ldap.SCOPE_BASE, "(objectClass=*)", ["objectClass"])
-            rows.append((True, gettext("Users are looked for in %(base)s.") % {"base": method.config["user_base"]}))
+            for base in dict.fromkeys(filter(None, [conf["user_base"], conf.get("group_base")])):
+                try:
+                    server.search_s(base, ldap.SCOPE_BASE, "(objectClass=*)", ["objectClass"])
+                except ldap.NO_SUCH_OBJECT:
+                    return [*rows, (False, _nothing_at(ldap, server, base))]
+            rows.append((True, gettext("Users are looked for in %(base)s.") % {"base": conf["user_base"]}))
             if name:
                 rows += self._one(method, _LDAPUser(_backend(method, name), username=name), name)
         except ldap.LDAPError as err:
-            rows.append((False, _words(ldap, err, method)))
+            rows.append((False, _words(ldap, err)))
         return rows
 
     def _one(self, method, found, name):
@@ -199,23 +233,53 @@ class Ldap(ByPassword):
         name = _name(method, found)
         rows, conf = [(True, gettext("%(name)s is %(dn)s.") % {"name": name, "dn": found.dn})], method.config
         has = _has(found)
-        if not let_in(conf, has):
-            return [*rows, (False, gettext("They are not in the group that may use the panel."))]
         mine, _every = gives(conf, has)
-        rows.append((True, gettext("They may sign in, as an administrator.") if SUPERUSER in mine else gettext("They may sign in, as a user.")))
         if mine:
             rows.append((True, gettext("They get the internal groups: %(names)s.") % {"names": ", ".join(sorted({title_of(row) for row in conf["mapping"] if has(row["from"])}))}))
         elif conf.get("mapping"):
             rows.append((None, gettext("They are in none of the mapped groups.")))
-        return rows + self.of_name(method, name)
+        own = self.of_name(method, name)
+        if own:  # an account of its own, or none that is made: then the groups there say nothing
+            return rows + own
+        user = named(name)
+        if SUPERUSER in mine:
+            rows.append((True, gettext("They may sign in, as an administrator.")))
+        elif opens(Group.objects.filter(Q(pk__in=[key for key in mine if key.isdecimal()]) | Q(name__in=[title_of(row) for row in conf.get("mapping") or [] if row["to"] == SAME and has(row["from"])]))) or user and may_sign_in(user):
+            rows.append((True, gettext("They may sign in, as a user.")))
+        else:
+            rows.append((False, gettext("They cannot sign in yet: none of their internal groups has a role with Sign in to the panel.")))
+        return rows
 
 
-def _words(ldap, err, method):
+def _nothing_at(ldap, server, base):
+    """That a place does not exist, with the folders that do where it was looked for: most often one letter is wrong."""
+    said = gettext("There is nothing at %(base)s.") % {"base": base}
+    try:
+        parts = ldap.dn.explode_dn(base)
+        for up in range(1, len(parts)):
+            above = ",".join(parts[up:])
+            try:
+                found = server.search_ext_s(above, ldap.SCOPE_ONELEVEL, "(|(objectClass=organizationalUnit)(objectClass=container))", ["objectClass"], sizelimit=30)
+            except ldap.NO_SUCH_OBJECT:
+                continue
+            names = sorted(ldap.dn.explode_dn(dn)[0] for dn, _attributes in found if dn)
+            return said + (" " + gettext("In %(place)s there are: %(names)s.") % {"place": above, "names": ", ".join(names)} if names else "")
+    except ldap.LDAPError:
+        pass  # what was wrong is told
+    return said
+
+
+def _away(err):
+    """Whether the server could not be reached, or did not answer in time; not that it said no."""
+    import ldap
+
+    return isinstance(err, (ldap.SERVER_DOWN, ldap.CONNECT_ERROR, ldap.TIMEOUT, ldap.UNAVAILABLE, ldap.BUSY))
+
+
+def _words(ldap, err):
     text = str((err.args[0] if err.args and isinstance(err.args[0], dict) else {}).get("info") or "")
     if isinstance(err, ldap.INVALID_CREDENTIALS):
         return gettext("The server does not accept the service account or its password.")
-    if isinstance(err, ldap.NO_SUCH_OBJECT):
-        return gettext("There is nothing at %(base)s.") % {"base": method.config["user_base"]}
     if isinstance(err, (ldap.SERVER_DOWN, ldap.CONNECT_ERROR, ldap.TIMEOUT)):
         return gettext("The server cannot be reached, or its certificate is not trusted.") + (f" {text}" if text else "")
     return gettext("The server refused: %(why)s") % {"why": text or type(err).__name__}

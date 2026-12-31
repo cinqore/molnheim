@@ -4,58 +4,54 @@ What happens when a host fails, a VM crashes or the power goes, and how to be re
 
 ## Cluster availability and balancing
 
-A VM is **redundant** when it is in a **redundancy group**: the panel starts it again when it crashes, and on another host of the group when its host is lost. A VM in no group waits until its host is back. You make the groups on **Infrastructure → Cluster → Availability**, which also holds the rules and what happened when a host was lost. [Readiness](#readiness) checks beforehand whether all of it would work. The cluster's overview says how many of its VMs are redundant and links there. **Balance** keeps automatic balancing and the recommended moves.
+A VM is **redundant** when it is in a **redundancy group**: the panel starts it again when it crashes, and on another host of the group when its host is lost. A VM in no group waits until its host is back. You make the groups on **Infrastructure → Cluster → Availability**, which also tells what happened when a host was lost. [Readiness](#readiness) checks beforehand whether all of it would work. The cluster's overview says how many of its VMs are redundant and links there. **Balance** keeps automatic balancing and the recommended moves.
 
 Redundant does not mean that the VM runs on without a gap. When its host crashes it stops, and starts again, as after a power cut. After a crash of the VM that takes a minute or two, after the loss of a host the time you set and some minutes more. What the guest had only in memory is gone. How the panel makes sure that no VM runs twice is under [If a host fails](#if-a-host-fails). For planned work nothing stops: VMs move live.
 
 ### Redundancy groups
 
-A group has its hosts, its VMs and its own rules. The same hosts can be in several groups, and a VM is in one at most. So two hosts can keep room for the two VMs that must always run, in one group, and start the others only as far as there is room, in another: see [Several groups on the same hosts](#several-groups-on-the-same-hosts).
+A group has its hosts, its VMs, its policies and its start order. The same hosts can be in several groups, and a VM is in one at most. So two hosts can keep room for the two VMs that must always run, in one group, and start the others only as far as there is room, in another: see [Several groups on the same hosts](#several-groups-on-the-same-hosts).
 
-**New redundancy group** opens at the side of the page, as **Edit** on a group does. It asks four things. **Add or remove VMs** opens the group's list of VMs alone. Beside a VM on the page, the arrows move it to another group of its host and the cross takes it out. You can also drag a VM onto the card of another group, open or not. **VMs in no group** lists the others, each with **Add to group**.
+**New redundancy group** opens at the side of the page, as **Edit** on a group does. **Add or remove VMs** opens the group's list of VMs alone. Beside a VM on the page, the arrows move it to another group of its host and the cross takes it out. You can also drag a VM onto the card of another group, open or not. **VMs in no group** lists the others, each with **Add to group**.
 
-**1. If a host is lost, where do its VMs start?** Then drag the hosts to where they belong. Or select a host and then the place, as on a phone, or move it with the arrow keys.
+**1. Where do the VMs run?** Then drag the hosts to where they belong. Or select a host and then the place, as on a phone, or move it with the arrow keys.
 
-| Choice | Where VMs run | When a host is lost |
+| Choice | Where VMs run | When a host fails |
 | --- | --- | --- |
-| **On the other side** | On both sides, A and B. New VMs are offered the side with the most memory left first, and balancing goes across | Its VMs start on the other side |
-| **On a spare side** | On A. New VMs are offered its hosts first, and balancing keeps to it | The VMs start on B, and move home when A is back |
-| **On any other host** | On all of them, there are no sides | Its VMs start on any other host of the group |
+| **Run VMs on A, with B as standby** | On A. New VMs are offered its hosts first, and balancing keeps to it | The VMs start on B, and move home when A is back |
+| **Run VMs on both A and B** | On both sides. New VMs are offered the side with the most memory left first, and balancing goes across | Its VMs start on the other side |
+| **Any host takes over** (three hosts or more) | On all of them, there are no sides | Its VMs start on any other host of the group |
 
-In a cluster of two hosts there is less to choose: **On the other host**, where both run VMs, or **On a spare host**.
+An example with four hosts: `kvm1` and `kvm2` are A, `kvm3` and `kvm4` are B. Both hosts of A may then be lost at once, and their VMs start on `kvm3` and `kvm4`. With three hosts, or when it does not matter which one takes over, choose **Any host takes over**.
 
-An example with four hosts: `kvm1` and `kvm2` are A, `kvm3` and `kvm4` are B. Both hosts of A may then be lost at once, and their VMs start on `kvm3` and `kvm4`. With three hosts, or when it does not matter which one takes over, choose **On any other host**.
-
-**2. Which VMs.** **Only those I add** (default), or **All on these hosts**, also those made or moved there later, but not those added to another group. When you make, clone or import a VM on a host of a group, its form asks for the **Redundancy group**: one of the host's, or **None**. A VM can be added or taken out in its own settings too, under **Redundancy**, or several at once in the VM list. In a group with all VMs, **None: left out of the group** leaves one out. A **rule by tag** on the Availability page does the same for all VMs with a tag, such as `production`, names the group when there are several, and can also say that the panel does not move them. A VM's own setting goes before a rule, and a rule before the group.
+**2. Which VMs.** **Only those I add** (default), or **All on these hosts**, also those made or moved there later, but not those added to another group. When you make, clone or import a VM on a host of a group, its form asks for the **Redundancy group**: one of the host's, or **None**. A VM can be added or taken out in its own settings too, under **Redundancy**, or several at once in the VM list. In a group with all VMs, **None: left out of the group** leaves one out.
 
 **3. Failover policies.** One line for each thing that can happen, **If a host crashes**, **If a VM crashes** and so on, with what the panel then does.
 
-**If a new VM would take the room** that is needed when a host crashes:
+**4. Use dedicated resources.** With this switch on (default), memory is reserved: the VMs of any one host of the group, and of a whole side, always fit on the other, also those that are off. A VM that would take that room is refused with the reason, whether it is in the group or not: when it is made, imported or cloned, started, given more memory, or migrated. With the switch off nothing is reserved and nothing is refused. When a host fails, its VMs start as far as there is room, and you are told of those that did not.
 
-* **Allow it**: the hosts may be filled, and may differ. When one is lost, its redundant VMs start in the [start order](#power-cuts-and-start-order), and those that do not fit wait. The VMs of groups that always keep room get theirs first.
-* **Refuse it** (default): the redundant VMs of any one host, and of a whole side, always fit on the others, also those that are off. What would take that room is refused, whether the VM is in the group or not: making, importing or cloning a VM, starting it, giving it more memory, and migrating one into the group.
+A group that has no room for all its VMs can be saved too, and VMs can be added to it. The panel then says which hosts have too much. If such a host crashes, its VMs start in the [start order](#start-order), those that do not fit stay off, and you are told. The hosts of a group need not be alike.
 
-**Memory of the group.** Its card on the Availability page shows what its hosts have together: what the VMs take, what is kept for redundancy and what is free. Room is worked out over all hosts of the group, not two by two. Memory of several hosts does not add up for one VM, though: a VM runs on one host and must fit there. So the card also says how large a VM may be right now. The hosts of a DR site, and spare ones, are not in the sum. With **Allow it**, nothing is kept for the group: all that is free can be used, and after a host is lost its VMs start only where there is room then.
+**Memory of the group.** Its card on the Availability page shows what its hosts have together: what the VMs take, what is reserved for redundancy and what is free. Room is worked out over all hosts of the group, not two by two. Memory of several hosts does not add up for one VM, though: a VM runs on one host and must fit there. So the card also says how large a VM may be right now. The hosts of a DR site, and spare ones, are not in the sum.
 
 An example: two hosts of 64 GiB, and two VMs of 20 GiB in their group. Then 40 GiB on each host are for these two, wherever they run, and about 23 GiB are left on each for VMs outside the group (1 GiB is the host's own). A new VM of 30 GiB is refused on both, in the group or not. One of 20 GiB outside the group can be made: it needs room on its own host only.
 
 While you choose the size of a new VM, or of a clone or an import, the form says how much this host still takes, in the group and outside it, and which other hosts have room when it is too much. On the Availability page and on the host's own page, the striped part of a host's memory is free but kept for the group. The group also says for about how many more VMs of its usual size there is room, and lists its VMs.
 
-Only memory is counted, the most each VM may take, not CPU load. A VM of the group has its room whether it runs or not. One outside the group takes room on its own host while it runs, and none elsewhere. So it is checked when it is made and again when it starts. A backup can always be restored, and only starting the restored VM is checked. A start that was allowed keeps its room for two minutes, so two that come at the same time cannot both take the last of it. A group cannot be saved with this choice as long as there is no room for it. While a host of the group is away or in maintenance, its room is in use and nothing is refused. A VM started outside the panel is not stopped: **Health** tells when the room is gone.
+Only memory is counted, the most each VM may take, not CPU load. A VM of the group has its room whether it runs or not. One outside the group takes room on its own host while it runs, and none elsewhere. So it is checked when it is made and again when it starts. A backup can always be restored, and only starting the restored VM is checked. A start that was allowed keeps its room for two minutes, so two that come at the same time cannot both take the last of it. While a host of the group is away or in maintenance, its room is in use and nothing is refused. A VM started outside the panel is not stopped: **Health** tells when the room is gone.
 
-To keep room, every host needs an equal: another of the group with as many CPUs and the same memory, which can take all that it carried. Two hosts of 2 TiB and two of 4 TiB will do; two of 2 TiB and one of 4 TiB will not. A difference of up to 2% of the memory counts as equal, as the firmware keeps a part. **Health → Needs attention** tells when an equal is gone.
+**If a VM crashes** while its host runs on, which libvirt reports as crashed:
 
-**If a VM crashes** while its host runs on, which libvirt reports as crashed, starts again:
+* **Start it on its host, and if it crashes again on another** (default): on another when that is within an hour.
+* **Start it on its host only**.
+* **Start it on another host at once**.
+* **Do nothing**: it stays off.
 
-* **On its host first, then on another** (default): on another when it crashes again within an hour.
-* **On its host only**.
-* **On another host at once**.
-
-A VM can have its own answer in its settings, under **After a crash**. One that cannot move, as with snapshots, a saved state or a host device, starts on its own host. One with a TPM moves too, and its TPM with it. After three times within an hour the panel leaves it off and tells you. A VM that is shut down, from inside or outside, or forced off is not started again. **If a VM outside the group crashes** does the same for the others, but never on another host. A VM that is not redundant but has an answer of its own under **After a crash**, or one of a rule by tag, is started again on its host.
+A VM can have its own answer in its settings, under **After a crash**. One that cannot move, as with snapshots, a saved state or a host device, starts on its own host. One with a TPM moves too, and its TPM with it. After three times within an hour the panel leaves it off and tells you. A VM that is shut down, from inside or outside, or forced off is not started again. A redundancy group says nothing of VMs that are not in it. A VM that is not redundant but has an answer of its own under **After a crash** is started again on its host.
 
 **If a VM freezes**, such as one that shows a blue screen, it has not crashed for libvirt. The panel counts a redundant VM as frozen when its guest agent, which answered before, no longer does, and the VM has used neither its disks nor sent anything on the network for five minutes. **Only tell** (default) sends an event. **Force it off and start it again** does so on its host, at most once an hour, after the agent was asked once more. A VM without a guest agent, or one that hangs but still sends or writes, is not found this way.
 
-**If a host crashes**, its VMs start on another after 15 minutes without an answer, and **If the host comes back** says whether they move home by themselves: see [If a host fails](#if-a-host-fails).
+**If a host crashes**, its VMs start on another host after the 5 to 60 minutes without an answer that you choose (15 by default). With **Do nothing, only tell me** the panel starts none, and you do it from the page of the lost host. **If the host comes back** says whether they move home by themselves: see [If a host fails](#if-a-host-fails).
 
 **A DR site.** A group with sides can have a third one, **C**, for disaster recovery: if A and B both crash, C takes over. It only takes redundant VMs that were lost, or crashed, and that neither A nor B can start:
 
@@ -74,7 +70,6 @@ A VM can have its own answer in its settings, under **After a crash**. One that 
 * A host without a working BMC is marked while you place the hosts: if it is lost, you start its VMs elsewhere yourself.
 * A host that leaves the cluster leaves its groups. A group that has no hosts left to take over is removed.
 * The wizard for a new cluster can make one group with all VMs on its hosts.
-* Clusters from before had a policy instead. High availability became a group **On any other host** with all VMs that always keeps room. Capacity scaling became one, as far as there is room, where VMs had remote restart turned on, with those VMs in it.
 
 A badge by the VM's name shows administrators where it stands: **Redundant**, **Redundant, not ready** with what is missing when you point at it, **Outside its redundancy group**, or **Stays on its host**. It opens the setting. The VM list can show the same in a column, under **Display**, and filter by it.
 
@@ -86,35 +81,21 @@ A badge by the VM's name shows administrators where it stands: **Redundant**, **
 
 Make a second group with the same hosts, choose its VMs and give it other answers. The form begins with the hosts of the first one. An example with two hosts:
 
-| Group | VMs | Room | When something fails |
+| Group | VMs | If a host crashes | If a VM crashes |
 | --- | --- | --- | --- |
-| **Critical** | `db-01`, `mail-01` | Always kept | On another host at once |
-| **Main** | All on these hosts | As far as there is room | On its host first |
+| **Critical** | `db-01`, `mail-01` | Start elsewhere after 5 minutes | Start it on another host at once |
+| **Main** | All on these hosts | Start elsewhere after 15 minutes | Start it on its host first |
 
-* **Room is kept only for the VMs of groups that always keep it.** Several such groups on the same hosts keep it together: the VMs of all of them fit at once. A VM of another group, or of none, may take what is left, and after a crash it is not started on a host where it would take kept room.
-* When a host is lost, the VMs of groups that keep room get their place first. The others follow, in the start order.
+* **They keep room together:** the VMs of all groups on the same hosts are to fit at once.
 * **All on these hosts** can be said by one group of a host. It then has all VMs that are in no other.
 * A host is lost for all its groups at once: it is switched off. So the shortest time under **A host is lost after** counts, and the other group's card says so. **Move the VMs back by itself** goes by each VM's group.
 * The sides may differ. With A and B the other way round in the second group, each host stands by for the VMs of the other.
 * A host at the DR site of one group is at the DR site of all its groups, since no VM is to run there.
-* What is done with VMs in no group, when they crash, follows the groups of their host: they start again if one of these says so. A frozen one is forced off only when all of them do that.
+* VMs in no group are left as they are when they crash or freeze. A group with **Do nothing, only tell me** keeps its VMs where they are, also when another group of the host starts its own elsewhere.
 
-With several groups on the page, each is one line that opens to its picture. **Room on the hosts** above them counts all groups together: what is in use on each host, what is kept for which group, and what the other groups may need there at most when a host or side is lost.
+With several groups on the page, each is one line that opens to its picture. **Room on the hosts** above them counts all groups together: what is in use on each host, what is reserved for which group, and what the other groups may need there at most when a host or side is lost.
 
-### Placement rules
-
-**Placement rules** on the Availability page say where VMs run:
-
-| Rule | Such as | When it cannot be kept |
-| --- | --- | --- |
-| **On different hosts** | Two domain controllers | Rather two on one host than one off |
-| **On different sides** | The nodes of a database cluster | The same |
-| **Together on one host** | An application and its database. They also start on the same host after a failure | Rather apart than off |
-| **Preferably on some hosts or sides** | A VM near its data | It runs on another host rather than not at all |
-| **Only on some hosts or sides** | Software licensed for certain hosts | Refused on any other: the VM neither starts nor moves there. If it has no other host, it waits for its own |
-| **Never on some hosts or sides** | A test VM kept off two large hosts | Refused there |
-
-Use **Preferably** where you can: **Only** and **Never** can leave a VM off when hosts are lost. Balancing moves VMs to where the rules want them. Maintenance and the start after a failure follow them, and a new VM can join a rule when its host is chosen. **Health → Needs attention** lists what is not where it should be. A rule moves no VM by itself.
+### Balancing
 
 **Automatic balancing** is on the cluster's Balance page, and off at first. The worker checks every five minutes and submits its moves as jobs under the administrator who turned it on.
 
@@ -124,40 +105,25 @@ Use **Preferably** where you can: **Only** and **Never** can leave a VM off when
 
 ### Protection
 
-**Backups → Protection** on a cluster's page shows for each VM, side by side, its last backup, its schedules, whether it is redundant and its number in the start order. Choose above the table to see only the VMs that lack one of them. **Look at these** are those whose backup is missing, overdue or without a schedule, or that would not start on another host now; the rest is a choice, not a fault. **Backups → Protection** in the main menu shows the same for an organization, a VM group or for all.
+**Backups → Protection** on a cluster's page shows for each VM, side by side, its last backup, its schedules and whether it is redundant. Choose above the table to see only the VMs that lack one of them. **Look at these** are those whose backup is missing, overdue or without a schedule, or that would not start on another host now; the rest is a choice, not a fault. **Backups → Protection** in the main menu shows the same for an organization, a VM group or for all.
 
-Tick VMs to add them to a backup schedule or a snapshot schedule, or to give them a number in the start order. A schedule that is for a VM group, a tag or a host is not offered: it chooses its VMs by itself. A VM has the same under **Protection** in its menu, with a link to each schedule it is in, or to a new one with the VM chosen. **Details** of a VM tell why its backup is overdue or why it is not redundant, and lead to where it is set right.
+Tick VMs to add them to a backup schedule or a snapshot schedule. A schedule that is for a VM group, a tag or a host is not offered: it chooses its VMs by itself. A VM has the same under **Protection** in its menu, with a link to each schedule it is in, or to a new one with the VM chosen. **Details** of a VM tell why its backup is overdue or why it is not redundant, and lead to where it is set right.
 
 ### Capacity of a cluster
 
-A cluster is one pool of resources: its hosts have their memory, processors and storage together. Its overview shows what is in use, kept and free. **Availability → Capacity** has the details, and lists all that takes from it:
+**Availability → Capacity** shows what the hosts of a cluster have together, and what takes from it:
 
-- **VMs that are on**, each with the most memory and vCPUs it may take.
-- **VMs that are off.** They are always shown, and counted when you choose so.
-- **Kept for redundancy:** what the VMs of a redundancy group that always keeps room would need on the other hosts, whichever host or side is lost.
-- **Left to the hosts:** memory for the host itself, 1 GiB unless you say more. Give a host with many VMs 4 GiB or more.
+- **VMs that are on**, each with the most memory it may take. Those that are off are shown beside them.
+- **Reserved for redundancy:** what the VMs of redundancy groups with dedicated resources need on the other side, whichever host or side is lost.
+- **Left to the hosts:** 1 GiB of memory for each host itself.
 
-Click a number to see which VMs it is made of. Below it stands when the pool is full if it goes on as it did lately, once it was watched for a week.
+What is left is free. Click a number to see which VMs it is made of. Below it stands when it is full if it goes on as it did lately, once it was watched for a week. Hosts that stand by or are in maintenance are listed, but not in the sum. The page only tells: what refuses a VM is a group with dedicated resources.
 
-What is left is free. Hosts that stand by or are in maintenance are listed, but not in the sum. **Edit** sets what happens when there is not enough:
-
-| | What it does |
-|---|---|
-| **Only tell** (default) | Nothing is refused. The page and Health tell. |
-| **Refuse, counting the VMs that are on** | A VM is not made, started, moved or given more where it does not fit beside those that run. |
-| **Refuse, counting all VMs** | Those that are off count too. All VMs can then be on at once, and a redundancy group keeps its room beside them. Choose this to be sure that nothing is given away twice. |
-
-A processor may have 4 vCPUs unless you choose another number; 0 sets no limit. The same account is asked everywhere: new VM, clone, import, restore, the wastebasket, start, migration, more memory or vCPUs, and a changed XML. VMs that start again after a failure are not refused by it: they have the room of their group. Balancing and maintenance plan by the same account. While a host is in maintenance, only VMs that are on count where its VMs go, so that VMs that are off do not hold it up.
-
-**VM groups.** Under **Share** a VM group gets a limit of memory, vCPUs or both, for its VMs on or off and those of the groups inside it. It is refused more in every mode: a new VM, a clone, a restored one from the wastebasket, more memory or vCPUs, and a VM that is moved into the group. A share is a limit, not a reservation: nothing is kept free for the group. Health tells when a group has 90% of its share, and a user who makes VMs in it sees what is left.
-
-A VM that is being made counts from the moment its job is asked for, with its new disks or those of a VMware export. Of two that would both fit alone, the second is refused.
+A VM that is being made counts from the moment its job is asked for. Of two that would both fit alone beside a group, the second is refused.
 
 **What if** tries more VMs, more hosts or one host less, and tells how many VMs fit, where, and whether every host could still be lost. Nothing is changed.
 
-A redundancy group that **always keeps room** refuses more in every mode: also a rule, a tag or a VM group that would make more VMs redundant than it has room for.
-
-**Storage.** Disks grow as they are written to. The page shows what the disks of each storage pool may grow to, read every half hour. With a number under **Disks may grow to**, a new or larger disk is refused once all disks of the pool could grow to more than that percentage of it. 150 is usual; 0 never refuses. What is done past the panel, as with `virsh`, cannot be refused, but it is counted.
+**Storage.** Disks grow as they are written to. The page shows what the disks of each storage pool may grow to, read every half hour.
 
 ### Recovery plan
 
@@ -171,7 +137,7 @@ A redundancy group that **always keeps room** refuses more in every mode: also a
 - whether the other hosts reach it over SSH and can tell that it is really gone
 - whether its clock agrees with the panel's
 - whether there is room for the redundant VMs, and whether another host has their disks and networks, as last looked at
-- whether its UPS answers, and its battery is good
+- whether its redundancy groups have a start order
 - whether each VM has a new enough backup, and the panel too
 - whether anybody is told when something happens
 
@@ -187,7 +153,7 @@ When nothing is left to fix, try it for real: [the failover drill](#if-a-host-fa
 
 ### Which VMs a schedule is for
 
-Backup schedules and snapshot schedules choose their VMs in the same way: single VMs, every VM in a VM group of the inventory (with the groups inside it), every VM with a tag, or every VM of a host. The form tells which VMs that is now, and which of them another schedule has already. **New VM** tells which schedule will back the VM up, or lets you choose one. The list of schedules warns of one that has no VM now. The last three follow by themselves: a new VM in the group is backed up from the next night. When you rename or move a VM group, they follow; one that is used by any of them cannot be removed. The placement rules and redundancy rules of a cluster choose their VMs in this way too, by VM group or by tag; a placement rule also single VMs. **Edit** changes a rule. When a VM matches several redundancy rules, the first one decides: drag them into order. The page names the VMs that an earlier rule decides about.
+Backup schedules and snapshot schedules choose their VMs in the same way: single VMs, every VM in a VM group of the inventory (with the groups inside it), every VM with a tag, or every VM of a host. The form tells which VMs that is now, and which of them another schedule has already. **New VM** tells which schedule will back the VM up, or lets you choose one. The list of schedules warns of one that has no VM now. The last three follow by themselves: a new VM in the group is backed up from the next night. When you rename or move a VM group, they follow; one that is used by any of them cannot be removed.
 
 ### Switching a host off and on
 
@@ -212,8 +178,8 @@ A host's **More → If this host fails** shows, for each VM that runs there, whi
 
 The host is then put in maintenance, and its VMs start on the others:
 
-* **Where**: on the hosts that the placement rules, networks, disks and memory allow, the one with the most memory left first.
-* **In which order**: that of [the start order](#power-cuts-and-start-order), such as DNS and domain controllers first. The next place waits until the VMs of the one before run and its seconds are over. VMs without a place come last. The first also get their room first. A VM that does not start keeps none waiting.
+* **Where**: on the hosts that the networks, disks and memory allow, the one with the most memory left first.
+* **In which order**: that of [the start order](#start-order), such as DNS and domain controllers first. The next place waits until the VMs of the one before run and its seconds are over. VMs without a place come last. The first also get their room first. A VM that does not start keeps none waiting.
 
 If the panel itself runs as a VM in such a cluster, it cannot start itself: run it elsewhere.
 
@@ -255,21 +221,14 @@ The inventory warning triangle identifies an external snapshot limitation detect
 
 Once a day the panel asks this of every host with redundant VMs, while all hosts of the cluster answer and none is in maintenance. **Health → Needs attention** then lists a host with running VMs that fit on no other, and why is behind **See why**. It asks again each hour while there are some. **Acknowledge** hides a host until other VMs of it no longer fit.
 
-## Power cuts and start order
+## Start order
 
-**Administration → Power cuts** is for superusers. The job worker does the work, apart from the jobs, so a queue of backups does not hold it up. Run the panel on a machine that is not one of the hosts it stops: one that runs there would be stopped itself, and could start nothing.
+The job worker starts the VMs, apart from the jobs, so a queue of backups does not hold them up. Run the panel on a machine that is not one of these hosts.
 
-**Availability → Start order** of a cluster is one for all its hosts: a VM keeps its number on whichever host it runs. Hosts that start at the same time, as after a power cut, wait for each other's lower numbers, at most ten minutes in all. When several hosts are lost at once and their VMs start on others, those of each host start in order, but the hosts do not wait for each other. A VM with a number has no autostart: the panel turns it off, as the host would start the VM at once, and can turn it on again when you take the number away. Drag the VMs into order, or move them with the arrows; under **Settings** a VM can start together with the one above it. When their host has restarted, the panel starts those that ran before, number 1 first, and waits the given seconds before the next number. With **Wait for its guest agent** it also waits until the guest has started and its agent answers, for at most ten minutes. The same order holds for the VMs of a lost host. It tries a VM for five minutes, as its storage may come up after the host. The panel asks these hosts every minute whether they have restarted. VMs that stopped in the quarter of an hour before the restart start again too, as a host that restarts in good order shuts its VMs down first; one that was shut down in the panel stays off. VMs that were off before stay off, and a host in maintenance is left alone. Turn off autostart of these VMs, or libvirt starts them at once. Without the panel nothing starts them.
+Each redundancy group has its own order: **Set an order** on its card on the Availability page. Drag the VMs into order, or move them with the arrows; under **Settings** a VM can start together with the one above it, wait some seconds before the next, or wait until its guest agent answers, for at most ten minutes. Without an order, all VMs of the group start at once.
 
-**Practice** beside a UPS shows on paper what the panel would do if the power went now: when the VMs are shut down, in which order on each host, and whether the battery lasts for it. Nothing is shut down.
+The order holds when a host fails and its VMs start on the other side, and when a host has restarted: then the panel starts those of its VMs that ran before. Hosts that start at the same time, as after a power cut, wait for each other's lower numbers, at most ten minutes in all. The panel tries a VM for five minutes, as its storage may come up after the host. VMs that stopped in the quarter of an hour before the restart start again too, as a host that restarts in good order shuts its VMs down first; one that was shut down in the panel stays off. A host in maintenance is left alone.
 
-**UPS.** The panel reads a UPS every minute from a NUT server (Network UPS Tools, TCP port 3493), without a password.
+A VM with a place in the order has no autostart, as its host would start it at once: the panel turns it off, and on again when you remove the order. Without the panel nothing starts these VMs.
 
-- On a Synology NAS: **Control Panel → Hardware & Power → UPS → Enable network UPS server**, then add the panel's address under **Permitted DiskStation Devices**. The UPS is called `ups`. On a QNAP NAS it is `qnapups`.
-- On battery, the VMs of the hosts are shut down after the minutes you choose, or once the battery lasts for fewer minutes than you choose, or when the UPS says that its battery is low. Also when the NUT server goes silent for three minutes while on battery. Choose less than the NAS itself waits before it stops, so that storage and panel outlive the VMs.
-- VMs without a number go first, then the highest number, and number 1 last. Each number waits until its VMs are off, for at most the seconds you choose. A VM that does not shut down is left running, not forced off, and is named on the page.
-- **Power off the hosts too** runs `systemctl poweroff` over SSH as root, or with `sudo -n`. Hosts with another connection type are not powered off. For the hosts to come back by themselves, set their BIOS to start when power returns.
-- When mains power has been back for two minutes and the host answers, the VMs that were stopped start again, number 1 first and those without a number last. **Stop here** on the page leaves them off.
-- A host fed by two UPSes is stopped only when both say so.
-
-Try it with a UPS that feeds a test host before you rely on it. Notification targets can choose **UPS runs on battery**, **Shutting down for a power cut**, **UPS does not answer** and **VMs started in order**.
+While VMs are being started, the page says so, and **Stop here** leaves those that are still off as they are. Notification targets can choose **VMs started in order**.

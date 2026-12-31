@@ -39,6 +39,7 @@
                             <span class="badge text-bg-danger"><span aria-hidden="true">{% bs_icon 'slash-circle' %}</span> {% trans "Blocked" %}</span>
                         {% endif %}
                         {% if user.userattributes.expires_on and not user.is_superuser %}<span>{% blocktrans with day=user.userattributes.expires_on|date:"Y-m-d" %}until {{ day }}{% endblocktrans %}</span>{% endif %}
+                        {% if user.kept_out %}<span class="badge text-bg-light border" title="{% trans 'A role with Sign in to the panel lets a user in.' %}">{{ user.kept_out }}</span>{% endif %}
                         {% if user.username|lower in locked %}
                             <a href="{% url 'accounts:account' user.id %}" class="badge bg-warning text-dark text-decoration-none"><span aria-hidden="true">{% bs_icon 'lock' %}</span> {% trans "Sign-in locked" %}</a>
                         {% endif %}

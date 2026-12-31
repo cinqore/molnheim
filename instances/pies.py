@@ -16,7 +16,7 @@ from django.utils.translation import get_language, gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from computes.inventory import MANY
+from computes.inventory import MANY, group_members
 from molnheim.common_tags import binary_size
 
 from . import levels
@@ -100,14 +100,26 @@ def _redundancy(vms):
                f"{round(100 * ready / len(vms))}%", _("redundant"))
 
 
-def build(user, names, hosts, host=None):
-    """names, hosts: a level and its hosts (levels), with their newest samples; host: that one alone, whose parts are its VMs."""
+def _reserved(hosts):
+    """Bytes that the redundancy groups of the hosts' cluster kept free when the worker last looked (computes.pool.look)."""
+    from computes.models import Cluster
+
+    cluster = Cluster.of(hosts[0])
+    return cluster.pool_seen.get("kept", 0) * 1024 if cluster else 0
+
+
+def build(user, names, hosts, host=None, group=None):
+    """names, hosts: a level and its hosts (levels), with their newest samples; host: that one alone, whose parts are its VMs;
+    group: a VM group of them ("" for all), whose parts are the groups below it, or its VMs where there are none."""
     from .forecast import sizes
+    from .trends import subgroup
 
     own = [host] if host else hosts
     newest = VMSample.objects.filter(instance=OuterRef("pk"), disk_bytes__isnull=False).order_by("-at").values("disk_bytes")[:1]
     kept = SavedConfig.objects.filter(instance=OuterRef("pk")).order_by("-pk").values("xml")[:1]
     vms = Instance.objects.filter(is_template=False, compute__in=own).order_by("name")
+    if group:
+        vms = group_members(vms, group)
     if vms.count() > MANY:  # of so many, what their guest agents tell, and the samples of the last hours
         places = {one.pk: one for one in own}
         used = dict(VMSample.objects.filter(at__gte=timezone.now() - timedelta(hours=3), disk_bytes__isnull=False).order_by().values_list("instance").annotate(Max("disk_bytes")))
@@ -119,7 +131,12 @@ def build(user, names, hosts, host=None):
     if not vms:
         return [], []
     known = sizes(own)
-    if host:
+    parted = group is not None and any(subgroup(vm, group) for vm in vms)
+    if parted:
+        def part(vm):
+            name = subgroup(vm, group)
+            return name or _("No group"), reverse("instances:index") + "?" + levels._query(names) + "&" + urlencode({"group": f"{group} / {name}" if group else name}) if name else ""
+    elif host or group is not None:
         def part(vm):
             return vm.name, reverse("instances:instance", args=[vm.pk])
     elif len(names) < len(levels.KEYS):
@@ -133,22 +150,25 @@ def build(user, names, hosts, host=None):
     given, disks, systems = Counter(), Counter(), Counter()
     for vm in vms:
         given[part(vm)] += known.get(vm.pk, (0, 0))[1] * 1024
-        disks[part(vm) if host else (vm.vm_group.partition("/")[0] or _("No group"), "")] += vm.space or 0
+        disks[part(vm) if host or group is not None else (vm.vm_group.partition("/")[0] or _("No group"), "")] += vm.space or 0
         systems[system_of(vm.file_systems.get("os") or _defined(vm.kept)) or _("Not known")] += 1
-    ram = sum(one.sample.ram or 0 for one in own if one.sample)
+    ram = sum(one.sample.ram or 0 for one in own if one.sample) if group is None else 0
     total = sum(given.values())
     memory = [(name, amount, "", url) for (name, url), amount in given.items()]
-    if ram > total:
-        memory.append((_("free"), ram - total, REST, ""))
+    kept = _reserved(own) if ram and not host and len(names) == len(levels.KEYS) else 0
+    if kept:
+        memory.append((_("reserved for redundancy"), min(kept, max(0, ram - total)), WARN, ""))
+    if ram > total + kept:
+        memory.append((_("free"), ram - total - kept, REST, ""))
     unknown, colours = _("Not known"), {}
     pies = [
-        _states(vms, None if host else levels._query(names)),
+        _states(vms, None if host or group is not None else levels._query(names)),
         pie(_("Memory given to VMs"), "memory", memory, f"{round(100 * total / ram)}%" if ram else binary_size(total), _("given") if ram else _("in total"), binary_size, colours),
-        pie(_("Disk space of the VMs") if host else _("Disk space by VM group"), "device-hdd", [(name, amount, "", url) for (name, url), amount in disks.items()], binary_size(sum(disks.values())), _("in total"), binary_size, colours),
+        pie(_("Disk space of the VMs") if host or group is not None and not parted else _("Disk space by VM group"), "device-hdd", [(name, amount, "", url) for (name, url), amount in disks.items()], binary_size(sum(disks.values())), _("in total"), binary_size, colours),
         pie(_("Guest systems"), "terminal", [(name, count, REST if name == unknown else "", "") for name, count in systems.items()], len(set(systems) - {unknown}), _("systems")) if set(systems) - {unknown} else None,
         _backups(vms) if user.is_superuser else None,
         _redundancy(vms) if user.is_superuser else None]
-    return [one for one in pies if one], _busiest(own, known) if user.is_superuser and (host or len(names) == len(levels.KEYS)) else []
+    return [one for one in pies if one], _busiest(own, known, group and [vm.pk for vm in vms]) if user.is_superuser and (host or len(names) >= 2) else []
 
 
 def _defined(xml):
@@ -157,13 +177,13 @@ def _defined(xml):
     return defined_os(xml)[0] if xml else ""
 
 
-def _busiest(hosts, known):
+def _busiest(hosts, known, among=None):
     """[(title, icon, [(VM, bar in %, what it says)])] of the last week."""
     from .forecast import top
 
     lists = []
     for field, title, icon in (("cpu", _("Most processor use"), "cpu"), ("memory", _("Most memory use"), "memory"), ("network", _("Most network traffic"), "hdd-network")):
-        rows = top(field, hosts, known)[:BUSIEST]
+        rows = top(field, hosts, known, among or None)[:BUSIEST]
         most = max((vm.used for vm in rows), default=0)
         if most:
             says = {"cpu": lambda vm: _("%(percent)s%% of %(cores)s vCPUs") % {"percent": vm.percent, "cores": vm.whole}, "memory": lambda vm: binary_size(vm.used), "network": lambda vm: f"{vm.used:.1f} Mbit/s"}[field]
@@ -176,8 +196,9 @@ def _busiest(hosts, known):
 @permission_required("accounts.monitor_hosts", raise_exception=True)
 def show(request):
     from .dashboard import latest
+    from .trends import group_of
 
-    hosts, host, names = latest(), None, ()
+    hosts, host, names, group = latest(), None, (), None
     if "host" in request.GET:
         host = next((one for one in hosts if str(one.pk) == request.GET["host"]), None)
         if host is None or not request.user.is_superuser:
@@ -185,15 +206,17 @@ def show(request):
     else:
         names = levels.scope(request)
         hosts = levels.within(hosts, names)
+        if request.user.is_superuser:
+            group = group_of(request, names)
         if not names and hosts:  # as the dashboard: levels with a single part are passed
             names = levels.fork(names, hosts)
     # so many VMs take seconds to go through: what was drawn is kept for a while, the same for all who may see it all
-    key = f"pies:{request.user.is_superuser}:{get_language()}:{levels._query(names)}" if len(hosts) > KEPT_FROM and not host else ""
-    pies, busiest = key and cache.get(key) or build(request.user, names, hosts, host)
+    key = f"pies:{request.user.is_superuser}:{get_language()}:{levels._query(names)}" if len(hosts) > KEPT_FROM and not host and group is None else ""
+    pies, busiest = key and cache.get(key) or build(request.user, names, hosts, host, group)
     if key:
         cache.set(key, (pies, busiest), KEPT)
     return render(request, "instances/pies.html", {"pies": pies, "busiest": busiest})
 
 
-def address(names=(), host=None):
-    return reverse("pies") + "?" + (urlencode({"host": host}) if host else levels._query(names))
+def address(names=(), host=None, **group):
+    return reverse("pies") + "?" + (urlencode({"host": host}) if host else "&".join(filter(None, (levels._query(names), urlencode(group)))))

@@ -180,5 +180,6 @@
         if (!section && opener.isConnected) opener.focus();
         const closed = new CustomEvent('vm-panel-closed', {bubbles: true, cancelable: true, detail: {changed: loads > 1}});
         if (opener.dispatchEvent(closed) && loads > 1) location.reload();  // a form was sent: what it changed may show here
+        else if (loads < 2) restoreTheme();  // one that was only looked at (panel_controls.js)
     });
 })();

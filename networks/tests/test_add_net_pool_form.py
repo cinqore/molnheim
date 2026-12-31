@@ -2,8 +2,9 @@
 it refuses is a field error, not a server error. Each mode needs its own
 fields, a known mode only, and no subnet of another network of the host."""
 
+from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
-from networks.forms import AddNetPool
+from networks.forms import AddNetPool, vlan_ids
 
 
 def form(**fields):
@@ -41,7 +42,7 @@ NETWORKS = [{"name": "default", "ips": [{"subnet": __import__("ipaddress").ip_ne
 
 
 def errors(**fields):
-    f = AddNetPool({"name": "molnheim-test-net", **fields}, networks=NETWORKS)
+    f = AddNetPool({"name": "molnheim-test-net", **fields}, networks=[NETWORKS])
     f.is_valid()
     return sorted(f.errors)
 
@@ -69,8 +70,24 @@ class ModeTests(SimpleTestCase):
         self.assertEqual(errors(forward="nat", subnet="192.168.122.128/25"), ["subnet"])
         self.assertEqual(errors(forward="nat", subnet="192.168.0.0/16"), ["subnet"])
         self.assertEqual(errors(forward="nat", subnet="192.0.2.0/24"), [])
-        f = AddNetPool({"name": "default", "forward": "none"}, networks=NETWORKS)
+        f = AddNetPool({"name": "default", "forward": "none"}, networks=[NETWORKS])
         self.assertTrue(f.has_error("name", "taken"))
+        self.assertTrue(AddNetPool({"name": "default", "forward": "none"}, networks=[NETWORKS, []]).is_valid())  # another of the hosts lacks it
+
+    def test_vlans(self):
+        self.assertEqual(vlan_ids("120-122, 100;110  100 , 130 - 131"), [100, 110, 120, 121, 122, 130, 131])
+        for wrong in ("0", "4095", "12-10", "a", "1-100", "100--110"):
+            with self.subTest(wrong=wrong), self.assertRaises(ValidationError):
+                vlan_ids(wrong)
+        bridge = {"name": "vlan", "forward": "bridge", "bridge_name": "br0", "vlans": "100, 110"}
+        f = AddNetPool({**bridge, "openvswitch": True}, networks=[[{"name": "vlan100", "ips": []}]])
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual(f.asked(), [("vlan100", 100), ("vlan110", 110)])
+        self.assertTrue(AddNetPool({**bridge, "openvswitch": True}, networks=[[{"name": "vlan100", "ips": []}, {"name": "vlan110", "ips": []}]]).has_error("name", "taken"))
+        self.assertTrue(AddNetPool(bridge).has_error("vlans"))
+        plain = AddNetPool({"name": "lab", "forward": "none", "vlans": "100"})  # of a bridge alone
+        self.assertTrue(plain.is_valid())
+        self.assertEqual(plain.asked(), [("lab", None)])
 
 
 class NameTests(SimpleTestCase):

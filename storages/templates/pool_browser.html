@@ -11,10 +11,10 @@
 {% include "computes/pool_bar.html" with pool=pool.pool hide_name=True %}
 <div class="d-flex gap-3 flex-wrap align-items-center mt-3">
 <a href="{% querystring show=None page=None q=None %}">{% trans "All volumes" %} ({{ total_count }})</a>
-{% if not failures %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring show='review' page=None q=None order='-allocation' %}">{% trans "Possible orphans" %} ({{ review_count }}) · {{ review_bytes|binary_size }} {% trans "allocated" %}</a>{% endif %}
+{% if not failures %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring show='review' page=None q=None order='-allocation' %}">{% trans "Not used by any VM" %} ({{ review_count }}) · {{ review_bytes|binary_size }} {% trans "allocated" %}</a>{% endif %}
 </div>
-<p class="mt-2 small text-body-secondary">{% trans "Possible orphans are disk images with no known VM, snapshot or backing file references. Check external consumers and alternate mount paths before removing any file." %}</p>
-{% if failures %}<p class="alert alert-warning">{% trans "Usage check incomplete. Orphan detection is disabled." %} {{ failures|join:", " }}</p>{% endif %}
+<p class="mt-2 small text-body-secondary">{% trans "Not used by any VM: no VM the panel knows, nor a snapshot or another image, refers to the file. It is often left from a VM that was deleted. If nothing else uses it, you can delete it to free the space." %}</p>
+{% if failures %}<p class="alert alert-warning">{% trans "Some hosts did not answer, so files that no VM uses cannot be told:" %} {{ failures|join:", " }}</p>{% endif %}
 <form method="get" action="{{ request.path }}" class="d-flex flex-wrap gap-2">
 {% for key,value in request.GET.items %}{% if key != "order" and key != "page" and key != "show" and key != "q" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
 <input name="q" type="search" class="form-control w-auto" maxlength="200" value="{{ term }}" placeholder="{% trans 'Volume, VM or host' %}" aria-label="{% trans 'Search volumes' %}">

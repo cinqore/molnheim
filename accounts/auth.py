@@ -29,7 +29,7 @@ class TokenAuthentication(KnoxTokenAuthentication):
         user, token = super().validate_user(auth_token)
         if closed(user):
             raise exceptions.AuthenticationFailed(API_TEXT[EXPIRED])
-        if why := barred(user):  # as the pages do (accounts.middleware)
+        if why := barred(user, pages=False, api=True):  # as the pages do (accounts.middleware)
             raise exceptions.AuthenticationFailed(API_TEXT[why])
         now = timezone.now()
         if token.last_used is None or now - token.last_used >= LAST_USED_EVERY:

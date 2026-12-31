@@ -142,3 +142,17 @@ STUB
     grep -q 'Cannot verify database compatibility' error
     test ! -f recovered
 )
+# The bundle: packed with a stand-in for Docker, unpacked and installed as the guide says
+mkdir -p "$tmp/source/deploy/offline" "$tmp/bin" "$tmp/away"
+cp "$root"/deploy/offline/*.sh "$root/deploy/offline/.env.example" "$root/deploy/offline/docker-compose.yml" "$tmp/source/deploy/offline/"
+echo 0.1 > "$tmp/source/VERSION"
+cat > "$tmp/bin/docker" <<'STUB'
+#!/bin/sh
+case "$1" in save) echo image > "$3" ;; esac
+STUB
+chmod +x "$tmp/bin/docker"
+PATH="$tmp/bin:$PATH" GIT_CEILING_DIRECTORIES="$tmp" sh "$tmp/source/deploy/offline/bundle.sh" >/dev/null
+tar -xf "$tmp/source/molnheim-offline.tar" -C "$tmp/away"
+sh "$tmp/away/molnheim-offline/install.sh" -d "$tmp/away/panel" >/dev/null
+grep -q '^MOLNHEIM_IMAGE=molnheim:0.1-unknown$' "$tmp/away/panel/.env"
+test -s "$tmp/away/panel/images/molnheim-0.1-unknown.tar.gz"

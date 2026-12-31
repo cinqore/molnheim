@@ -116,7 +116,8 @@
         }
     }, true);
     nav.hidden = false;
-    show(Math.max(0, steps.findIndex(step => step.querySelector(".is-invalid"))), false);
+    const wrong = steps.findIndex(step => step.querySelector(".is-invalid"));
+    show(wrong < 0 ? Number(form.dataset.start || 0) : wrong, false);
 
     if (form.id !== "create-vm-form") return;
     const primaryCache = form.querySelector("#primary-cache");

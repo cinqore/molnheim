@@ -21,7 +21,7 @@ from instances.models import HostSample, Instance, PoolSample, SavedConfig, Snap
 from operations import claims
 from operations.models import Claim, NotifyTarget, Operation
 from patches.models import PatchServer, PatchState
-from power.models import StartOrder, Ups
+from power.models import StartOrder
 from vmbackups.models import Backup, BackupPolicy, BackupTarget, BackupTargetPool
 from vrtManager.connection import CONN_SOCKET, wvmConnect
 
@@ -128,8 +128,8 @@ class BrowserTests(StaticLiveServerTestCase):
         return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
-                reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("start_order") + scope, reverse("readiness") + scope, reverse("protection"), reverse("resource_settings", args=[Cluster.objects.get(name="Main").pk]),
-                *(reverse(name, args=[Cluster.objects.get(name="Main").pk]) for name in ("resource_share", "resource_what_if")), reverse("resource_vms", args=[Cluster.objects.get(name="Main").pk, "kept"]), reverse("plan_mail", args=[Cluster.objects.get(name="Main").pk]), reverse("cover_add", args=[Cluster.objects.get(name="Main").pk, "backup"]) + f"?vm={self.vm.pk}", reverse("instances:protection", args=[self.vm.pk]),
+                reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 
+                *(reverse(name, args=[Cluster.objects.get(name="Main").pk]) for name in ("resource_what_if",)), reverse("resource_vms", args=[Cluster.objects.get(name="Main").pk, "kept"]), reverse("plan_mail", args=[Cluster.objects.get(name="Main").pk]), reverse("cover_add", args=[Cluster.objects.get(name="Main").pk, "backup"]) + f"?vm={self.vm.pk}", reverse("instances:protection", args=[self.vm.pk]),
                 reverse("cluster_new"), reverse("host_failure", args=[self.host.pk]), *(reverse(name, args=[Cluster.objects.get(name="Main").pk]) for name in (
                     "cluster_redundancy", "redundancy_others", "restart_rule", "keep_apart", "auto_balance")), reverse("services"),
                 reverse("attention"), reverse("tuning"), *(reverse("forecast", args=[kind]) for kind in ("processors", "memory", "storage", "network", "vms", "vm-processors", "vm-memory", "vm-storage", "vm-network")), reverse("forecast", args=["vm-storage"]) + f"?vm={self.vm.pk}", reverse("operations:week"), reverse("instances:wastebasket"),
@@ -139,7 +139,7 @@ class BrowserTests(StaticLiveServerTestCase):
                 reverse("instances:cloud_templates"), reverse("instances:cloud_template_new") + "?start=web",
                 reverse("instances:scheduled", args=[self.vm.pk]), reverse("instances:snapshot_schedules"), reverse("instances:snapshot_schedule", args=[self.snapshots.pk]),
                 reverse("add_host"), reverse("compute_update", args=[self.host.pk]), reverse("notify:targets"), reverse("notify:target_new") + "?kind=rocketchat", reverse("notify:target_new") + "?kind=snmp",
-                reverse("power:index"), reverse("power:add"), reverse("patches:index"), reverse("accounts:profile"), reverse("appsettings")]
+                reverse("patches:index"), reverse("accounts:profile"), reverse("appsettings")]
 
     def open(self, look, signed_in=True):
         theme, width, height = self.LOOKS[look]
@@ -184,8 +184,6 @@ class BrowserTests(StaticLiveServerTestCase):
                     self.assertEqual(page.problems, [])
 
     def test_the_lists_are_cards_on_a_phone(self):
-        ups = Ups.objects.create(name="rack-in-the-basement", server="nas.example.com", power_off=True)
-        ups.hosts.add(self.host)
         StartOrder.objects.create(instance=self.vm)
         NotifyTarget.objects.create(name="ops", kind="syslog", config={"host": "a-long-name.of-a-log-server.example.com", "port": 6514, "transport": "tls"}, events=[])
         Backup.objects.create(target=self.policy.target, vm_uuid=self.vm.uuid, vm_name="app01", instance=self.vm, compute_name="kvm01", state=Backup.READY,
@@ -193,7 +191,7 @@ class BrowserTests(StaticLiveServerTestCase):
         BackupTargetPool.objects.create(target=self.policy.target, compute=self.host, pool="default-pool", pool_uuid="u")
         page = self.open("phone")
         backups = reverse("vmbackups:index")
-        for path in (reverse("notify:targets"), reverse("power:index"), backups, backups + "?tab=runs", backups + "?tab=all", reverse("vmbackups:policies"),
+        for path in (reverse("notify:targets"), backups, backups + "?tab=runs", backups + "?tab=all", reverse("vmbackups:policies"),
                      reverse("vmbackups:targets"), reverse("admin:logs")):
             with self.subTest(path):
                 page.goto(self.live_server_url + path)
@@ -454,7 +452,8 @@ class BrowserTests(StaticLiveServerTestCase):
         frame.locator("#personal-theme").evaluate("async () => { if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', () => done())); }")
         frame.locator("#personal-theme").select_option("molnheim-dark")
         frame.locator("#appearance-saved:has-text('✓')").wait_for()
-        with page.expect_navigation():  # the page beneath takes the theme too
+        page.wait_for_selector("html[data-panel-theme=molnheim-dark]")  # the page beneath takes the theme at once
+        with page.expect_navigation():  # and is read again
             page.click("#vm-panel .btn-close")
         self.assertEqual(page.evaluate("document.documentElement.dataset.panelTheme"), "molnheim-dark")
         self.assertEqual(page.problems, [])
@@ -858,8 +857,7 @@ class BrowserTests(StaticLiveServerTestCase):
         with page.expect_navigation():
             drag(page.locator("[data-group=critical] [data-vm] span").first, page.locator("[data-group=main] .rg-toggle"))
         self.vm.refresh_from_db()
-        self.assertEqual(self.vm.redundancy_group, "critical")  # refused: that one keeps room, and there is none
-        self.assertIn("keeps room", page.inner_text("body"))
+        self.assertEqual(self.vm.redundancy_group, "main")
         self.assertEqual({key: value for key, value in page.evaluate(CHECK).items() if value}, {})
         self.assertEqual(page.problems, [])
 
@@ -919,7 +917,11 @@ class BrowserTests(StaticLiveServerTestCase):
         for vm, place in zip(made, (1, 2, 2, 3)):
             StartOrder.objects.create(instance=vm, place=place)
         page = self.open("light")
-        page.goto(self.live_server_url + reverse("start_order") + "?customer=Example&site=Site&cluster=Main")
+        cluster = Cluster.objects.get(name="Main")
+        far = Compute.objects.create(name="far", hostname="far", type=4, customer=self.host.customer, datacenter=self.host.datacenter, cluster="Main")
+        Instance.objects.exclude(pk__in=[vm.pk for vm in made]).update(remote_restart=False)
+        Cluster.objects.filter(pk=cluster.pk).update(redundancy=[{"id": "g", "name": "G", "mode": "spread", "same": False, "both": False, "everyone": True, "room": False, "sides": [{"hosts": [self.host.pk]}, {"hosts": [far.pk]}]}])
+        page.goto(self.live_server_url + reverse("power:order", args=[cluster.pk]) + "?group=g")
         rows = page.locator("#start-order [data-order] > li")
         said = lambda: rows.evaluate_all("rows => rows.map(row => row.dataset.vm + row.querySelector('[data-number]').textContent)")
         self.assertEqual(said(), ["one1", "six2", "two2", "four3"])
@@ -930,7 +932,7 @@ class BrowserTests(StaticLiveServerTestCase):
         page.locator("li[data-vm=two] .so-more summary").click()
         page.locator("li[data-vm=two] [data-together]").check()
         self.assertEqual(said(), ["four1", "six2", "one3", "two3"])
-        page.locator("#start-order .save-bar button").click()
+        page.locator("#start-order .host-form-foot .btn-primary").click()
         page.wait_for_load_state()
         self.assertEqual(dict(StartOrder.objects.values_list("instance__name", "place")), {"four": 1, "six": 2, "one": 3, "two": 3})
         self.assertEqual(page.problems, [])

@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 API = "/rhn/manager/api/"
 TIMEOUT = 30
+OTHER_NAME = (62, 64)  # X509_V_ERR_HOSTNAME_MISMATCH and _IP_ADDRESS_MISMATCH
 MOST = 32 << 20  # bytes of an answer
 
 
@@ -40,6 +41,8 @@ class Client:
             context = ssl.create_default_context(cadata=server.ca or None)
         except (ssl.SSLError, ValueError):
             raise PatchError(_("The CA certificate cannot be read.")) from None
+        if server.unchecked:
+            context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
         self.opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=context),
                                                   urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
@@ -74,6 +77,9 @@ class Client:
             raise PatchError(f"HTTP {error.code} · {path.partition('?')[0]}") from None
         except urllib.error.URLError as error:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
+                if error.reason.verify_code in OTHER_NAME:
+                    raise PatchError(_("The server's certificate is for another name: %(error)s Write the address with the name that the certificate has.") % {
+                        "error": error.reason.verify_message}) from None
                 raise PatchError(_("The server's certificate is not trusted: %(error)s. Paste the CA certificate that signed it.") % {
                     "error": error.reason.verify_message}) from None
             raise PatchError(str(error.reason)) from None

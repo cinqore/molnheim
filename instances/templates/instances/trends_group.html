@@ -1,0 +1,14 @@
+{% load i18n common_tags %}{# the VMs of a VM group together, and of each group below it (instances.trends) #}
+{% if not count %}<p class="text-body-secondary mb-0">{% trans "No VM has been read yet." %}</p>{% else %}
+<div class="level-use mb-3">{% for key, figure in figures.items %}
+  <div class="fleet-tile"><span><i class="bi bi-{% if key == 'cpu' %}cpu{% elif key == 'memory' %}memory{% elif key == 'disk' %}device-hdd{% else %}hdd-network{% endif %}"></i>{{ figure.title }}</span>
+    {% if figure.given %}<div class="gauge{% if figure.percent >= 90 %} is-full{% elif figure.percent >= 75 %} is-high{% endif %}"><svg viewBox="0 0 42 42" aria-hidden="true" focusable="false"><circle cx="21" cy="21" r="15.9155"/>{% if figure.percent %}<circle class="gauge-arc" cx="21" cy="21" r="15.9155" stroke-dasharray="{{ figure.percent|stringformat:'d' }} 100"/>{% endif %}</svg><strong>{% if figure.percent is None %}—{% else %}{{ figure.percent }}%{% endif %}</strong></div>
+    <small>{% if key == "cpu" %}{% blocktrans count counter=figure.given %}of {{ counter }} vCPU{% plural %}of {{ counter }} vCPUs{% endblocktrans %}{% else %}{% blocktrans with size=figure.given|binary_size %}of {{ size }}{% endblocktrans %}{% endif %}</small>
+    {% else %}<strong>{% if figure.seen.now is None %}—{% else %}{% include "forecast_value.html" with value=figure.seen.now unit=figure.unit %}{% endif %}</strong><small>{% if key == "disk" %}{% trans "taken by their disks" %}{% else %}{% trans "mean of the last day" %}{% endif %}</small>{% endif %}
+    {% include "instances/tile_trend.html" %}</div>{% endfor %}
+</div>
+{% if parts %}<div class="card level-table"><div class="table-responsive"><table class="table table-hover align-middle mb-0 table-stack stack-inset" data-sortable aria-label="{% trans 'VM groups' %}">
+  <thead><tr><th scope="col">{% trans "VM group" %}</th><th scope="col" class="text-end" data-sort-method="number">{% trans "VMs" %}</th>{% for key, figure in figures.items %}<th scope="col" data-sort-method="number">{{ figure.title }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for part in parts %}<tr><td class="stack-first">{% if part.url %}<a class="fw-semibold" href="{{ part.url }}">{{ part.name }}</a>{% else %}<span class="text-body-secondary">{{ part.name }}</span>{% endif %}</td><td class="text-end" data-label="{% trans 'VMs' %}">{{ part.count }}</td>
+    {% for key, figure in part.figures.items %}{% include "instances/trend_cell.html" with whole=figure.given %}{% endfor %}</tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endif %}

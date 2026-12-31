@@ -14,6 +14,7 @@ urlpatterns = [
     path("logout/others/", views.logout_others, name="logout_others"),
     path("profile/", views.profile, name="profile"),
     path("profile/<int:user_id>/", views.account, name="account"),
+    path("profile/<int:user_id>/api_token/create/", views.api_token_create, name="account_api_token_create"),
     path("profile/<int:user_id>/api_token/<str:token_key>/delete/", views.api_token_delete,
          name="account_api_token_delete"),
     path("profile/<int:user_id>/ssh_key/<int:pk>/delete/", views.ssh_key_delete, name="account_ssh_key_delete"),

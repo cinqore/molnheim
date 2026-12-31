@@ -11,7 +11,7 @@ from copy import copy
 from admin.decorators import superuser_only
 from urllib.parse import urlencode
 from computes import inventory as fleet_tree
-from computes import focus, lost, pool, redundancy, sensors, spare
+from computes import focus, lost, redundancy, sensors, spare
 from computes.cluster import groups as cluster_groups
 from django.conf import settings
 from computes.models import Cluster
@@ -43,6 +43,7 @@ from vrtManager.storage import wvmStorages
 from computes.forms import HostForm
 from computes.models import ENDPOINT, Compute, Tag
 
+from .balance import Room
 from . import availability, diagnostics, hardware, hostkeys, speed, tools, utils
 
 logger = logging.getLogger(__name__)
@@ -177,23 +178,6 @@ def read_hosts(computes):
             compute.connection_error = _("The host did not answer within %(seconds)s seconds") % {"seconds": LIST_WAIT}
 
 
-def capacity_summary(branch):
-    """Sum allocations and weight recent usage by physical capacity."""
-    members = branch.get("members", [])
-    readings = [(host.shown_capacity, sample) for host, sample in members if host.shown_capacity]
-    result = {"name": branch["name"], "query": branch["query"], "hosts": len(members),
-              "reporting": len(readings), "running": sum(g["vms"]["running"] for g, _ in readings),
-              "vms": sum(g["vm_count"] for g, _ in readings)}
-    for metric, capacity, allocation in (("cpu", "cpus", "vcpus"), ("memory", "memory", "assigned")):
-        total = sum(g[capacity] for g, _ in readings)
-        values = [getattr(sample, metric, None) for _, sample in readings]
-        usage = None
-        if total and None not in values:
-            usage = round(sum(value * g[capacity] for value, (g, _) in zip(values, readings)) / total, 1)
-        result[metric] = {"total": total, "assigned": sum(g[allocation]["all"] for g, _ in readings), "usage": usage}
-    return result
-
-
 def places(request, children):
     """The parts below a level of a large inventory, {"cards", "use"}: as the monitor last read them, for so many hosts are not asked while a page waits.
     children: those of the tree, which has the empty ones too."""
@@ -211,6 +195,18 @@ def places(request, children):
             "clusters_count": level.get("clusters")}
 
 
+def level_context(request, navigation=None):
+    """An organization or a site, or all of them: what its hosts use, and a row for each part below it. A cluster: what its hosts use."""
+    navigation = navigation or fleet_tree.tree(request, list(Compute.objects.order_by("name")), summarize=True)
+    children = [] if "cluster" in request.GET else navigation["branches"]
+    if "site" in request.GET:
+        children = [site for org in children for site in org["children"]]
+    if "customer" in request.GET:
+        children = next((branch["children"] for branch in children if branch["active"]), [])
+    level = _("Cluster") if "site" in request.GET else _("Site") if "customer" in request.GET else _("Organization")
+    return {**navigation, "level": level, **places(request, children)}
+
+
 def choose_cluster(request, title, why):
     """In a large inventory, the way down to a cluster for a page that asks every host it is of; None where the address has one."""
     if "cluster" in request.GET or "node" in request.GET or not fleet_tree.many():
@@ -224,29 +220,18 @@ def choose_cluster(request, title, why):
 def computes(request):
     """The computes, with what each has given its VMs, and the totals of the
     ones the panel reaches."""
+    from instances import attention, levels, pies, trends
+
     computes = list(Compute.objects.order_by("name").prefetch_related("tags"))
     # every host in one list is for a small inventory
     summary = "cluster" not in request.GET and "node" not in request.GET and ("customer" in request.GET or "inventory" in request.GET or fleet_tree.many())
     navigation = fleet_tree.tree(request, computes, summarize=summary)
     computes = fleet_tree.scoped(request, computes)
     if summary:
-        children = navigation["branches"]
-        if "site" in request.GET:
-            children = [site for org in children for site in org["children"]]
-        if "customer" in request.GET:
-            children = next((branch["children"] for branch in children if branch["active"]), [])
-        level = _("Cluster") if "site" in request.GET else _("Site") if "customer" in request.GET else _("Organization")
-        if navigation["large_inventory"]:
-            return render(request, "computes/summary.html", {**navigation, "level": level, **places(request, children)})
-        read_hosts(computes)
-        return render(request, "computes/summary.html", {
-            **navigation, "summaries": [capacity_summary(branch) for branch in children],
-            "level": level,
-        })
+        return render(request, "computes/summary.html", {**level_context(request, navigation), "place_tabs": bool(levels.scope(request)), "trends": trends.address(levels.scope(request)),
+                                                         "pies": pies.address(levels.scope(request))})
     totals = {"hosts": len(computes), "connected": 0, "vms": 0, "running": 0,
               "vcpus": 0, "cpus": 0, "assigned": 0, "memory": 0}
-    from instances import attention, levels, pies
-
     read_hosts(computes)
     for compute in computes:
         compute.connection_name = CONNECTIONS.get(compute.type, "")
@@ -275,10 +260,12 @@ def computes(request):
         if request.user.is_superuser:
             cluster = Cluster.objects.get(pk=navigation["active_cluster"])
             members = focus.members(cluster)
-            navigation |= {"cluster": cluster, "summary": availability.summary(cluster, members), "whole": pool.together(cluster, members)}
+            navigation |= {"cluster": cluster, "summary": availability.summary(cluster, members)}
     return render(request, "computes/list.html",
                   {**navigation, "computes": computes, "clusters": cluster_groups(computes), "totals": totals, "job_resource": claims.bulk_migrate_key(),
                    "tags": Tag.counts(computes), "pies": pies.address(levels.scope(request)) if navigation.get("active_cluster") and totals["vms"] else "",
+                   "trends": trends.address(levels.scope(request)) if navigation.get("active_cluster") and computes else "",
+                   "trends_vms": trends.address(levels.scope(request), part="vms") if navigation.get("active_cluster") and totals["vms"] else "",
                    "findings": attention.count({host.pk for host in computes} if navigation.get("active_cluster") else None)})
 
 
@@ -374,14 +361,13 @@ def instances(request, compute_id):
     )
 
 
-def read_fleet(request=None, *, cluster=None, leaving=False):
+def read_fleet(request=None, *, cluster=None):
     """The computes; those the panel reads now, {pk: compute}, read side by
     side and bounded (one that does not answer is left out); their VMs, with
     their info; what each gives its running VMs, {pk: [memory KiB, vCPUs]};
     the memory KiB its running and paused VMs, also those the panel does not
     list, leave of its memory, {pk: KiB}; and its size, {pk: (memory KiB,
-    CPUs)}. Where a resource pool refuses, the room is what it has left (computes.pool.for_plans); leaving: for VMs that a host in
-    maintenance gives away."""
+    CPUs)}."""
     computes = list(Compute.objects.order_by("name"))
     if cluster is not None:
         computes = [host for host in computes if cluster.contains(host)]
@@ -402,7 +388,7 @@ def read_fleet(request=None, *, cluster=None, leaving=False):
     room = {pk: (compute.shown_capacity["memory"] - compute.shown_capacity["assigned"]["running"]) // 1024
             for pk, compute in hosts.items()}
     sizes = {pk: (compute.shown_capacity["memory"] // 1024, compute.shown_capacity["cpus"]) for pk, compute in hosts.items()}
-    return computes, hosts, instances, loads, pool.for_plans(hosts, instances, room, leaving), sizes
+    return computes, hosts, instances, loads, Room(room), sizes
 
 
 def said_once(refusals):
@@ -489,7 +475,7 @@ def bulk_migrate(request, compute_id):
                        "parallel": range(1, parallel_limit() + 1), "entering": entering})
 
     # the other hosts' loads: the VMs of this one are read above, also when its capacity cannot be
-    _computes, hosts, _instances, loads, room, sizes = read_fleet(leaving=bool(compute.maintenance))
+    _computes, hosts, _instances, loads, room, sizes = read_fleet()
     others = {pk: host for pk, host in hosts.items() if pk != compute.pk and not host.maintenance}
     shown, ticked = request.GET.getlist("shown"), request.GET.getlist("vm")
     vms = []

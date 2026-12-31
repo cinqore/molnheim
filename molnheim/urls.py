@@ -22,9 +22,9 @@ from storages.views import storage_pools
 from console.views import console
 from molnheim.metrics import metrics
 from instances import export, forecast, remediation, rule_views, services, tuning, usage_report, workspace
-from instances.attention import acknowledge_many, acknowledge_snapshots, acknowledge_unwritten, attention
+from instances.attention import acknowledge_many, acknowledge_snapshots, acknowledge_unwritten, attention, check as check_finding
 from instances.snooze import show_again, snooze
-from instances import pies
+from instances import pies, trends
 from instances.dashboard import alarms, dashboard, diagnostics
 from operations import views as operations_views
 from operations import webpush
@@ -52,6 +52,7 @@ urlpatterns = [
     path("attention/acknowledge/<slug:kind>/", acknowledge_many, name="acknowledge_many"),
     path("attention/snapshots/<int:pk>/", acknowledge_snapshots, name="acknowledge_snapshots"),
     path("attention/unwritten/<int:pk>/", acknowledge_unwritten, name="acknowledge_unwritten"),
+    path("attention/check/<slug:kind>/<int:pk>/", check_finding, name="check_finding"),
     path("attention/snooze/", snooze, name="snooze"),
     path("attention/snooze/<int:pk>/", show_again, name="show_again"),
     path("tuning/host-qemu/", tuning.host_qemu, name="tuning_host_qemu"),
@@ -73,6 +74,7 @@ urlpatterns = [
     path("inventory/<int:pk>/", workspace.resources, name="inventory_resources"),
     path("", dashboard, name="index"),
     path("pies/", pies.show, name="pies"),
+    path("trends/", trends.show, name="trends"),
     path("alarms/", alarms, name="alarms"),
     path("diagnostics.zip", diagnostics, name="diagnostics"),
     path("admin/", include(("admin.urls", "admin"), namespace="admin")),

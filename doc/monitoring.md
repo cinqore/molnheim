@@ -78,11 +78,13 @@ A panel that is down cannot tell you, and starts no VM of a lost host. Write an 
 
 The worker keeps each running VM's CPU, memory, disk and network use: every five minutes for a week, per hour for 60 days and per day for a year. Choose the time on the VM's **Performance** page, or select VMs in the list and choose **Compare**.
 
-**Health → Resource forecast** draws a straight line through the mean of each day and tells where it leads, for processors, memory, storage and network. **Physical** is about the hosts: start with everything and go down to an organization, a site, a cluster, a host and a storage pool. **Logical** is about the VMs: down to a VM group and a VM, whose pages show what it was given, its mean, its busiest hour and its highest reading. It needs seven days of readings first, and it does not know of what you plan.
+**Infrastructure** shows it on every level. An organization has its CPU, memory and storage with the last 30 days and where they lead, and the same for each of its sites, the one that is full first on top. A site shows its clusters that way, and the VMs that use the most. A cluster adds all its VMs, those short of something first. **Logical** and each VM group show what their own VMs use, as pie charts, a heatmap and lines. **Resource forecast** there has all of it in large.
+
+**Health → Resource forecast** has the same for everything together. It draws a straight line through the mean of each day and tells where it leads, for processors, memory, storage and network. **Physical** is about the hosts: start with everything and go down to an organization, a site, a cluster, a host and a storage pool. **Logical** is about the VMs: down to a VM group and a VM, whose pages show what it was given, its mean, its busiest hour and its highest reading. It needs seven days of readings first, and it does not know of what you plan.
 
 It tells no more than the readings do. Use that only goes up and down is **Steady**: there is a trend once it is clearly larger than the days differ. The graph looks as many days ahead as there are readings of, and a value for 30, 90 or 180 days is given once a third as many days were read. The **usual range** is where 19 of 20 days are expected.
 
-- Hosts count by their size. A cluster whose redundancy groups always keep room also shows how full the others would be without its largest host.
+- Hosts count by their size. A cluster with redundancy groups also shows how full the others would be without its largest host.
 - Each storage pool has a page of its own. Where there are eight or fewer, their graphs are on the Storage page too.
 - A volume that several hosts or several pools share counts once.
 - Network shows what the VMs move, and for hosts with [hardware monitoring](#hardware-monitoring-over-ssh) the use of each physical port.
@@ -114,7 +116,7 @@ The panel's worker makes the connection, so the address must be reachable from t
 
 ## Network map
 
-**Map** on a cluster's Networking page draws which ports of the hosts carry which networks and VLANs, and which VMs are on them. Point at one to see its paths.
+**Map** on a cluster's Networking page draws which ports of the hosts, and which bonds of them, carry which networks and VLANs, and which VMs are on them, each with its device on the host, such as `vnet3`. A network on Open vSwitch says so. Point at one to see its paths.
 
 ## Hosts that are slow
 
@@ -172,8 +174,12 @@ On the dashboard, select one or more hosts and choose **Apply** to compare their
 
 Under **Administration → Patch management**, connect a SUSE Multi-Linux Manager (SUSE Manager) or Uyuni server. The panel then tells which patches the VMs and hosts registered there miss: on **Health → Patches**, in **Needs attention**, on the pages of the VMs and hosts, and to the notification targets.
 
-- Make a user for the panel there, with the API-only option, and the read-only one too while the panel is to install nothing. The panel sees the systems that user sees. The password is kept in the panel's database, as the hosts' passwords are, and is not shown again.
-- When the server's certificate is signed by its own CA, paste that CA certificate. On the server it is `/srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT`. An untrusted certificate is refused.
+- The panel signs in with a user name and a password, not with an API token. Make a separate user for it on the server, under **Users → User List → Create User**:
+  - **Role:** Regular User. It needs no administrator role.
+  - **System groups:** those with the systems that the panel is to see. An Organization Administrator sees all systems without groups, but may also change much more.
+  - **Read-only API user:** yes, while the panel is to install nothing. No, if you turn on **Install patches from the panel**.
+- The password is kept in the panel's database, as the hosts' passwords are, and is not shown again.
+- When the server's certificate is signed by its own CA, paste that CA certificate. On the server it is `/srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT`. An untrusted certificate is refused. Write the address with the server's name: the certificate is seldom valid for its IP address. **Do not check the server's certificate** takes any certificate instead, also that of someone who answers in the server's place and so gets the password. Use it only on a network you trust.
 - The worker reads every six hours, half an hour after a failed reading, and when **Read now** is pressed. It needs HTTPS from the panel to the server.
 - A VM is found by its UUID, or by its name (`web` or `web.example.com`) when the server does not know it as a guest. A host is found by its name or address in the panel.
 - **Needs attention** lists what misses security patches (a warning) or waits for a restart (a notice). An acknowledged one comes back when another security patch is missing.

@@ -1,0 +1,6 @@
+{% load i18n %}{# the last month of a figure and where it leads (trends.spark), below its number; figure: None while it is read #}
+{% if figure %}<{% if figure.url %}a href="{{ figure.url }}"{% else %}div{% endif %} class="tile-trend">{% include "instances/spark.html" with figure=figure %}
+  <span class="tile-says">{% if not figure.seen.known %}<span>{% if figure.seen.watched %}{% blocktrans count counter=figure.seen.watched %}Collecting: {{ counter }} day{% plural %}Collecting: {{ counter }} days{% endblocktrans %}{% else %}{% trans "Nothing read yet" %}{% endif %}</span>
+  {% else %}<span>{% if figure.seen.limit %}{% if figure.limit %}{% blocktrans with full=figure.limit %}At {{ full }}%{% endblocktrans %}{% else %}{% trans "Full" %}{% endif %}: {% include "forecast_left.html" with seen=figure.seen %}{% else %}{% trans "The last 30 days" %}{% endif %}</span>
+  <span>{% trans "Growth a week" %}: {% include "forecast_growth.html" with value=figure.seen.growth unit=figure.unit %}</span>{% endif %}</span></{% if figure.url %}a{% else %}div{% endif %}>
+{% else %}<div class="tile-trend is-waiting" aria-hidden="true"></div>{% endif %}

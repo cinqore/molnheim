@@ -4,7 +4,7 @@ import logging
 
 from admin.decorators import superuser_only
 from appsettings.settings import app_settings
-from computes import pool as resource_pool
+from computes import compare
 from computes import inventory as fleet_tree
 from computes.models import Cluster, Compute
 from computes.cluster import groups
@@ -282,12 +282,12 @@ def storage(request, compute_id, pool):
     if request.method == "POST":
         subject = f"Storage pool {pool}"
         back = reverse("storages", args=[compute_id]) if "from_list" in request.POST else request.get_full_path()
-        if {"use_iso", "reset_iso"} & request.POST.keys() or (
-                managed and {"stop", "delete", "set_autostart", "unset_autostart"} & request.POST.keys()):
+        if {"use_iso", "reset_iso"} & request.POST.keys() or managed and "delete" in request.POST:
             return HttpResponseBadRequest(_("Manage backup and media pools in Cluster Storage."))
         if "start" in request.POST:
             with audit(request, compute, subject, "start"):
                 conn.start()
+            compare.soon(compute)
             return HttpResponseRedirect(back)
         # stopped or deleted only while no job (a download, a copy) works in it
         in_pool = pool_stop_claims(compute, pool)
@@ -295,6 +295,7 @@ def storage(request, compute_id, pool):
             try:
                 with claims.hold(in_pool), audit(request, compute, subject, "stop"):
                     conn.stop()
+                compare.soon(compute)
             except OperationError as err:  # a running VM's disk is in it
                 messages.error(request, str(err))
             return HttpResponseRedirect(back)
@@ -303,6 +304,7 @@ def storage(request, compute_id, pool):
                 with claims.hold(in_pool), audit(request, compute, subject, "delete"):
                     refuse_target_pool(compute, pool)
                     conn.delete()
+                compare.soon(compute)
             except OperationError as err:  # a VM names it for a disk
                 messages.error(request, str(err))
                 return HttpResponseRedirect(back)
@@ -337,7 +339,6 @@ def storage(request, compute_id, pool):
             form = CreateVolumeForm(request.POST)
             if form.is_valid():
                 data = form.cleaned_data
-                resource_pool.refuse_disks(compute, {pool: int(data["size"]) << 30})
                 with audit(request, compute, subject, f"add volume {data['name']}") as entry:
                     name = conn.create_volume(
                         data["name"],

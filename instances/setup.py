@@ -96,15 +96,7 @@ def checks_of(text, name="vm"):
 
 
 def give_more(vm, kept):
-    """The start number and the service checks that a template has for the VMs made from it."""
-    from power.models import StartOrder
-    from power.views import append
-
-    if (place := kept.get("place")) and not StartOrder.objects.filter(instance=vm).exists():
-        if place == "next":
-            append([vm])
-        else:
-            StartOrder.objects.create(instance=vm, place=place)
+    """The service checks that a template has for the VMs made from it."""
     try:
         checks = checks_of(kept.get("checks", ""), vm.name)
     except ValidationError:
@@ -123,7 +115,6 @@ def set_defaults(request, pk):
     group, policy = request.POST.get("vm_group", ""), request.POST.get("backup_policy", "")
     found = {"vm_group": group if group in paths(vm.compute) else "", "tags": tag_names(request.POST.getlist("default-tags")),
              "backup_policy": int(policy) if policy.isdecimal() and len(policy) <= 18 and BackupPolicy.objects.filter(pk=policy).exists() else None,
-             "place": place if (place := request.POST.get("place", "")) == "next" else int(place) if place.isdecimal() and 1 <= int(place[:4]) <= 999 else "",
              "checks": request.POST.get("checks", "").strip()[:2000],
              "redundant": request.POST.get("redundant", "") if request.POST.get("redundant") in ("yes", "no") else ""}
     try:
@@ -140,8 +131,6 @@ def set_defaults(request, pk):
 def more(kept):
     """What else a VM made from the template gets, in words."""
     found, checks = [], len([line for line in kept.get("checks", "").splitlines() if line.strip()])
-    if place := kept.get("place"):
-        found.append(_("the next start number") if place == "next" else _("start number %(number)s") % {"number": place})
     if checks:
         found.append(ngettext("%(count)s service check", "%(count)s service checks", checks) % {"count": checks})
     return found

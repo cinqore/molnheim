@@ -37,4 +37,4 @@ When dependencies change, regenerate [the runtime lock](conf/runtime.lock) using
 
 The Docker job builds the image and updates a panel of the image that was published last to it, on a copy as `rehearse-update.sh` does. `bash dev/test-update.sh OLD NEW` does the same with two images of yours.
 
-Run `sh dev/offline-check.sh docker` or `sh dev/offline-check.sh podman` on a connected build host. The script builds an image and a temporary tracing layer, then runs the panel without networking. It checks HTTPS, login, main pages, certificate replacement and attempted external connections. See [offline packaging](deploy/offline/README.md).
+Run `sh dev/offline-check.sh docker` or `sh dev/offline-check.sh podman` on a connected build host. The script builds an image and a temporary tracing layer, then runs the panel without networking. It checks HTTPS, login, main pages, certificate replacement and attempted external connections. See [installing without internet access](doc/install.md#without-internet-access).

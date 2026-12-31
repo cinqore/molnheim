@@ -3,52 +3,15 @@
 {% block title %}{{ scope_title|default:_("Infrastructure") }}{% endblock %}
 {% block page_heading %}{{ scope_title|default:_("Infrastructure") }}{% endblock %}
 {% block content %}
-{% if cards is not None %}
+{% include "fleet_context.html" %}
 <p class="fleet-line mb-3"><span><strong>{{ hosts_count|floatformat:"0g" }}</strong> {% trans "hosts" %}</span> <span><strong>{{ vms_count|floatformat:"0g" }}</strong> {% trans "VMs" %}</span>{% if clusters_count %} <span><strong>{{ clusters_count|floatformat:"0g" }}</strong> {% trans "clusters" %}</span>{% endif %}</p>
-{% include "instances/level_use.html" with use=use %}
 {% if look %}<h2 class="h6 mb-2">{% trans "Clusters to look at" %} <span class="text-body-secondary fw-normal">{% blocktrans with count=look_count all=clusters_count %}{{ count }} of {{ all }}{% endblocktrans %}</span></h2>
-<div class="mb-3">{% include "instances/level_table.html" with cards=look head=_("Cluster") plain=True %}</div>
-<h2 class="h6 mb-2">{% trans "All" %}</h2>{% endif %}
-{% include "instances/level_table.html" with head=level %}
-<p class="small text-body-secondary mt-2">{% trans "As the monitor last read the hosts, a few minutes ago at most." %}</p>
-{% else %}
-<div class="card overflow-hidden">
-  <div class="table-responsive">
-    <table class="table align-middle mb-0 table-stack">
-      <thead><tr>
-        <th>{{ level }}</th>
-        <th>{% trans "Reporting hosts" %}</th>
-        <th>{% trans "Running VMs" %}</th>
-        <th>{% trans "CPU" %}</th>
-        <th>{% trans "Memory" %}</th>
-      </tr></thead>
-      <tbody>
-      {% for row in summaries %}
-        <tr>
-          <th scope="row" class="py-3"><a href="{% url 'computes' %}?{{ row.query }}">{{ row.name }}</a></th>
-          <td data-label="{% trans "Reporting hosts" %}">{{ row.reporting }} / {{ row.hosts }}
-            {% if row.reporting < row.hosts %}<span class="badge text-bg-warning">{% trans "Partial data" %}</span>{% endif %}
-          </td>
-          {% if row.reporting %}
-          <td data-label="{% trans "Running VMs" %}">{{ row.running }} / {{ row.vms }}</td>
-          <td data-label="{% trans "CPU" %}">{{ row.cpu.assigned }} {% trans "vCPUs" %} / {{ row.cpu.total }} {% trans "logical CPUs" %}
-            {% include "computes/usage.html" with usage=row.cpu.usage %}
-          </td>
-          <td data-label="{% trans "Memory" %}">{{ row.memory.assigned|binary_size }} / {{ row.memory.total|binary_size }}
-            {% include "computes/usage.html" with usage=row.memory.usage %}
-          </td>
-          {% else %}
-          <td colspan="3" class="text-body-secondary">{% if row.hosts %}{% trans "Capacity unavailable" %}{% else %}{% trans "No hosts" %}{% endif %}</td>
-          {% endif %}
-        </tr>
-      {% empty %}
-        <tr><td colspan="5" class="text-center text-body-secondary py-4">{% trans "No entries yet" %}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <div class="card-footer small text-body-secondary">{% trans "CPU and memory show VM allocations against reporting capacity. Usage requires readings from the last 15 minutes." %}</div>
-</div>
-{% endif %}
+<div class="mb-4">{% include "instances/level_table.html" with cards=look head=_("Cluster") plain=True %}</div>{% endif %}
+{% if hosts_count %}
+<section class="mb-4" data-trends="{{ trends }}">{% include "instances/trends_level.html" with trends=None %}</section>
+<section aria-labelledby="pies-title"><h2 class="h6 mb-2" id="pies-title">{% trans "At a glance" %}</h2><div data-pies="{{ pies }}">{% trans "Loading…" as reading %}{% include "common/skeleton.html" with text=reading %}</div></section>
+{% elif cards %}{% include "instances/level_table.html" with head=level %}
+{% else %}<p class="text-body-secondary">{% trans "No entries yet" %}</p>{% endif %}
+<p class="small text-body-secondary mt-3">{% trans "As the monitor last read the hosts, a few minutes ago at most. The dashed line is where the last 30 days lead if it goes on like this." %}</p>
 {% endblock %}
-{% block script %}{% if cards is not None %}<script src="{% static 'js/level_table.js' %}"></script>{% endif %}{% endblock %}
+{% block script %}<script src="{% static 'js/poll.js' %}"></script><script src="{% static 'js/level_table.js' %}"></script><script src="{% static 'js/pies.js' %}"></script><script src="{% static 'js/trends.js' %}"></script>{% endblock %}

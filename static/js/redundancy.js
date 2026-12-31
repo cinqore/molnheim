@@ -12,14 +12,13 @@
         const third = () => 'third' in board.dataset;
         const pool = () => board.dataset.mode === 'pool', list = form?.querySelector('[data-vms]');
         // the VMs of a host that would start again: as they are, or as the form has them now
-        const keeps = () => form?.elements.room?.value === 'on';  // room is kept for those that are off too
-        const needs = (host, off = keeps(), on = true) => {
+        const needs = (host, off = true, on = true) => {  // room is kept for those that are off too
             const rows = list?.querySelector(`[data-of="${host.dataset.host}"]`);
             if (!rows) return (on ? number(host, 'need') : 0) + number(host, 'held');
             const all = form.elements.vms.value === 'all';
             return [...rows.querySelectorAll('[data-need]')].filter(row => ('off' in row.dataset ? off : on)).filter(row => all ? !('stays' in row.dataset) : row.firstElementChild.checked).reduce((sum, row) => sum + number(row, 'need'), 0);
         };
-        const kept = host => needs(host, keeps(), false);  // of those that are off, where they are
+        const kept = host => needs(host, true, false);  // of those that are off, where they are
         // other: what the other groups on the host keep there
         const free = host => Math.max(0, number(host, 'size') - number(host, 'used') - kept(host) - number(host, 'other') - OWN);
         const room = sides => inside(sides).reduce((sum, host) => sum + free(host), 0);
@@ -90,7 +89,7 @@
                 const more = !known ? null : pool() ? room([a]) - own(at) - needs(at) : room(others) - inside([side]).reduce((sum, host) => sum + needs(host), 0);
                 told.textContent = known ? more > 0 ? fill(told.dataset.left, {size: size(more)}) : told.dataset.full : '';
                 for (const row of rows.querySelectorAll('[data-need]')) {
-                    const over = known && !row.firstElementChild.checked && !('stays' in row.dataset) && !('off' in row.dataset && !keeps()) && number(row, 'need') > more;
+                    const over = known && !row.firstElementChild.checked && !('stays' in row.dataset) && number(row, 'need') > more;
                     row.classList.toggle('no-room', over);
                     row.title = over ? told.dataset.over : '';
                 }

@@ -23,10 +23,10 @@
                     </div>
                 {% endif %}
 
-                {% if form.errors %}
+                {% if form.errors or form.refused %}
                     <div class="alert alert-danger d-flex align-items-center mb-4" role="alert">
                         <i class="bi bi-exclamation-triangle-fill fs-5 me-2 flex-shrink-0"></i>
-                        <div>{% trans "Incorrect user name, e-mail address or password." %}</div>
+                        <div>{% if form.refused %}{{ form.refused }}{% else %}{% trans "Incorrect user name, e-mail address or password." %}{% endif %}</div>
                     </div>
                 {% endif %}
 

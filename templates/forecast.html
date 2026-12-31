@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load i18n static common_tags %}
 {% block title %}{% trans "Resource forecast" %} · {{ title }}{% endblock %}
-{% block page_heading %}{% trans "Health" %}{% endblock %}
+{% block page_heading %}{% if branches %}{{ scope_title }}{% else %}{% trans "Health" %}{% endif %}{% endblock %}
 {% block content %}
-{% include "tuning_tabs.html" %}
+{% if branches %}{% include "fleet_context.html" %}{% else %}{% include "tuning_tabs.html" %}{% endif %}
 {% include "forecast_top.html" %}
 {% with seen=level.seen %}
 {% if not seen.watched and seen.now is None %}{% trans "Nothing has been read yet." as empty_title %}{% trans "The worker reads the hosts every five minutes. Come back in a while." as text %}{% include "common/empty.html" with icon="graph-up" title=empty_title %}

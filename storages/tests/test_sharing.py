@@ -50,7 +50,7 @@ class ClusterStorageTests(TestCase):
         self.assertEqual([v["name"] for v in page.context["page"]], ["free.qcow2"])
         second.volume_users.side_effect = libvirtError("offline")
         page = self.client.get(url + "&show=review")
-        self.assertContains(page, "Usage check incomplete")
+        self.assertContains(page, "files that no VM uses cannot be told")
         self.assertFalse(page.context["page"].object_list)
 
     def issue(self, pool, host):

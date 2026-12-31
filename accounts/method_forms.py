@@ -20,14 +20,10 @@ class MethodForm(forms.ModelForm):
     server = ""
     secret_label = _("Password")
     secret_needed = False
-    accounts = ("create_users", "new_groups", "link_existing")
+    accounts = ("create_users",)
 
     create_users = forms.BooleanField(label=_("Make an account at the first sign-in"), required=False, initial=True,
-                                      help_text=_("Off: only those who have an account in the panel already can sign in."))
-    new_groups = forms.ModelMultipleChoiceField(label=_("Groups for new users"), queryset=Group.objects.order_by("name"), required=False, widget=forms.CheckboxSelectMultiple,
-                                                help_text=_("Without a group a new user sees an empty panel until you give them something."))
-    link_existing = forms.BooleanField(label=_("Join a panel user of the same name"), required=False,
-                                       help_text=_("Turn it on only if nobody can choose their own user name there. An administrator with a password in the panel is not joined."))
+                                      help_text=_("It is in the internal groups that theirs are mapped to, and in no other: you choose those by hand. Off: only those who have an account already."))
     secret = forms.CharField(required=False, strip=False, max_length=512, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
 
     class Meta:
@@ -82,12 +78,12 @@ class MethodForm(forms.ModelForm):
         """The method as the form says, not saved."""
         data = dict(self.cleaned_data)
         self.instance.name, self.instance.secret = data.pop("name"), data.pop("secret")
-        data["new_groups"] = [group.pk for group in data["new_groups"]]
         self.instance.config = data | {"mapping": self.mapping}
         return self.instance
 
     def shown(self):
-        return [(title, text, [self[name] for name in names]) for title, text, names in self.sections]
+        """[(title, text, fields, whether the table of groups follows)]"""
+        return [(title, text, [self[name] for name in names if name != "mapping"], "mapping" in names) for title, text, names in self.sections]
 
 
 def _dn(value):
@@ -108,19 +104,20 @@ class LdapForm(MethodForm):
     user_base = forms.CharField(label=_("Where the users are"), max_length=500, widget=forms.TextInput(attrs={"placeholder": "OU=Users,DC=example,DC=com"}))
     user_filter = forms.CharField(label=_("Filter for a user"), required=False, max_length=500, widget=forms.TextInput(attrs={"placeholder": "(sAMAccountName=%(user)s)"}),
                                   help_text=_("Empty: the usual one of the kind of directory. %(user)s is the name the user writes."))
-    group_base = forms.CharField(label=_("Where the groups are"), required=False, max_length=500, help_text=_("Empty: where the users are."))
-    group_access = forms.CharField(label=_("Group that may use the panel"), required=False, max_length=500, widget=forms.TextInput(attrs={"list": "there"}), help_text=_("Empty: every user found there."))
+    group_base = forms.CharField(label=_("Where the groups are"), required=False, max_length=500, widget=forms.TextInput(attrs={"placeholder": "OU=Groups,DC=example,DC=com"}), help_text=_("Empty: where the users are. The folders below it are searched too."))
+    keep_days = forms.TypedChoiceField(label=_("When the server is down"), coerce=int, empty_value=0, required=False, initial=0, choices=[
+        (0, _("Nobody signs in with it")), (1, _("Let users in who signed in within a day")), (7, _("Let users in who signed in within 7 days")), (30, _("Let users in who signed in within 30 days"))],
+        help_text=_("With their last password. For that the panel keeps a hash of it, from which the password cannot be read. A password that was changed there, or a user who was removed, may still work here until the server answers."))
     sections = [
         (_("Server"), "", ["uri", "start_tls", "tls_verify", "schema", "bind_dn", "secret"]),
         (_("Users"), "", ["user_base", "user_filter"]),
-        (_("Groups"), _("The whole names of groups in the directory."), ["group_base", "group_access"]),
-        (_("Accounts"), "", MethodForm.accounts),
+        (_("Groups"), _("The whole names of groups in the directory."), ["group_base", "mapping"]),
+        (_("Accounts"), "", (*MethodForm.accounts, "keep_days")),
     ]
 
     def clean_there(self, name):
         _dn(name)
 
-    clean_group_access = lambda self: _dn(self.cleaned_data["group_access"])  # noqa: E731
     clean_user_base = lambda self: _dn(self.cleaned_data["user_base"])  # noqa: E731
     clean_group_base = lambda self: _dn(self.cleaned_data["group_base"])  # noqa: E731
 
@@ -160,10 +157,9 @@ class OpenIdForm(MethodForm):
     groups_claim = forms.CharField(label=_("Claim with the groups"), max_length=100, initial=DEFAULTS["groups_claim"])
     redirect_uri = forms.URLField(label=_("Redirect address"), required=False, max_length=500, assume_scheme="https",
                                   help_text=_("Only if the panel does not see its own public address."))
-    group_access = forms.CharField(label=_("Group that may use the panel"), required=False, max_length=255, help_text=_("Empty: every user of the provider."))
     sections = [
         (_("Provider"), "", ["issuer", "client_id", "secret"]),
-        (_("Groups"), _("The names of groups as the provider sends them."), ["group_access"]),
+        (_("Groups"), _("The names of groups as the provider sends them."), ["mapping"]),
         (_("Accounts"), "", MethodForm.accounts),
         (_("Details"), _("Most providers need none of this changed."), ["scopes", "username_claim", "groups_claim", "redirect_uri"]),
     ]

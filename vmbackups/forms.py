@@ -57,7 +57,7 @@ class RestoreForm(forms.Form):
     name = forms.CharField(label=_("Name"), max_length=64)
     compute = forms.ModelChoiceField(Compute.objects.none(), label=_("Host"))
     pool = forms.CharField(label=_("Storage pool for the disks"), max_length=128, initial="default")
-    vm_group = forms.ChoiceField(label=_("VM group"), required=False, help_text=_("Its rules, its share and the backup schedules for it hold for the restored VM too."))
+    vm_group = forms.ChoiceField(label=_("VM group"), required=False, help_text=_("Its rules and the backup schedules for it hold for the restored VM too."))
     connect = forms.BooleanField(label=_("Connect the network"), required=False,
                                  help_text=_("The restored guest keeps the VM's addresses and host name: "
                                              "connected beside the VM, they clash."))
@@ -129,11 +129,12 @@ class PolicyForm(ScopeMixin, forms.ModelForm):
 
     class Meta:
         model = BackupPolicy
-        fields = ["name", "target", "compute", "instances", "tag", "vm_groups", "time", "weekdays", "keep", "keep_weekly", "keep_monthly", "full_every",
+        fields = ["name", "target", "compute", "instances", "tag", "vm_groups", "time", "weekdays", "keep", "keep_weekly", "keep_monthly", "count_manual", "full_every",
                   "test_weekly", "copy_target", "copy_keep", "copy_keep_weekly", "copy_keep_monthly", "frozen", "enabled"]
         labels = {"name": _("Name"), "target": _("Backup target"), "compute": _("Host"),
-                  "instances": _("VMs"), "tag": _("Tag"), "time": _("At"), "keep": _("Backups kept per VM"),
+                  "instances": _("VMs"), "tag": _("Tag"), "time": _("At"), "keep": _("Successful backups to keep per VM"),
                   "keep_weekly": _("Weekly backups kept"), "keep_monthly": _("Monthly backups kept"),
+                  "count_manual": _("Count backups taken by hand too"),
                   "full_every": _("A full backup every N backups"),
                   "test_weekly": _("Restore tests a week"), "copy_target": _("Copy to a second target"),
                   "copy_keep": _("Copies kept per VM"), "copy_keep_weekly": _("Weekly copies kept"),
@@ -154,6 +155,8 @@ class PolicyForm(ScopeMixin, forms.ModelForm):
             self.fields[name].widget.attrs["min"] = 1
         for name in ("keep_weekly", "keep_monthly", "copy_keep_weekly", "copy_keep_monthly"):
             self.fields[name].widget.attrs["min"] = 0
+        self.fields["keep"].help_text = _("When a new backup has succeeded, the oldest beyond this number are deleted. Failed backups do not count.")
+        self.fields["count_manual"].help_text = _("Then those of these VMs in this target are deleted as well when they are older than what is kept. Otherwise a backup taken by hand stays until you delete it.")
         self.fields["keep_weekly"].help_text = _("Also the newest backup of each of the N newest weeks that have one; 0: none")
         self.fields["keep_monthly"].help_text = _("Also the newest backup of each of the N newest months that have one; 0: none")
         for name in ("test_weekly", "copy_keep", "copy_keep_weekly", "copy_keep_monthly"):
@@ -173,7 +176,7 @@ class PolicyForm(ScopeMixin, forms.ModelForm):
     @property
     def more(self):
         """Whether something under More options is set, or wrong."""
-        hidden = {"keep_weekly": 0, "keep_monthly": 0, "full_every": 1, "test_weekly": 0, "copy_target": None, "frozen": False}
+        hidden = {"full_every": 1, "test_weekly": 0, "copy_target": None, "frozen": False}
         return any(name in self.errors for name in (*hidden, "copy_keep", "copy_keep_weekly", "copy_keep_monthly")) or any((self[name].value() or 0) not in (usual, str(usual), 0, "0") for name, usual in hidden.items())
 
     def clean_weekdays(self):

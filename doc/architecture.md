@@ -75,7 +75,8 @@ The libvirt layer: the connections and the host objects the apps work on (the ap
 Long operations (create, clone, migrate and delete VMs, bulk power, move disks, clone and download volumes, snapshots, VM backups, ISO uploads) are `Operation` rows. The worker claims queued jobs and runs them on a thread pool; an ISO upload runs in the web request and is only tracked.
 
 - **Claims:** a job holds claims on what it changes (VM, volume, pool, name, quota); a conflicting request is refused at once.
-- **Recovery:** a job whose worker died is never run again. The new worker reads what happened from libvirt and ends it as succeeded, failed, cancelled or uncertain; an uncertain job keeps its claims until a superuser resolves it.
+- **Restart:** queued jobs are rows, so they wait through a restart and go on in their order.
+- **Recovery:** for a job that ran when its worker died, the new worker reads what happened from libvirt and ends it as succeeded, failed, cancelled or uncertain; an uncertain job keeps its claims until a superuser resolves it. One that had changed nothing yet, and a backup or a check of one that was cut short, is done anew as a job of its own, at the old one's place in the queue, at most three times (`Kind.done_anew`). No other job is run again.
 - **Hosts:** one host's jobs take at most half the worker's slots, with one progress read and one control task per host, so a host that does not answer cannot stop the others.
 - **Pages:** the job panel on resource pages, the Jobs pages and `/api/v1/operations/` follow them.
 

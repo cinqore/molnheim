@@ -44,15 +44,7 @@ Review [environment settings](configuration.md) before starting. Use the `MOLNHE
 
 ## Docker
 
-For the standalone `compose.yaml`, update the image in the installation directory.
-
-```bash
-docker compose pull
-docker compose up -d --wait
-docker compose ps
-```
-
-For a source checkout, keep the same project name and use these commands instead.
+In the folder of the checkout, with the same project name as before:
 
 ```bash
 git pull --ff-only
@@ -61,11 +53,29 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
+An installation that uses `compose.image.yml` and a published image takes the new one with `docker compose pull` and `docker compose up -d --wait`.
+
 Sign in and verify your hosts and backup settings. If a previously configured installation asks for first-run setup, stop it and check the volume names and database settings.
 
 ## Restore and rollback
 
 Stop the affected panel. For rollback, select the image that made the backup. For a locally retained image, tag its recorded image ID with `docker image tag IMAGE_ID molnheim:rollback` and set `MOLNHEIM_IMAGE=molnheim:rollback` and `MOLNHEIM_PULL_POLICY=never` in the recovery directory's `.env`. Restore the matching backup into a new project as described below. An older image may be incompatible with an upgraded database.
+
+### Going back without internet access
+
+For an installation from `molnheim-offline.tar` with SQLite. Stop the panel and restore the archive that `update.sh` made before the update, with the image from before it. With Podman, write `podman` in place of `docker`.
+
+```sh
+cd /opt/molnheim
+docker stop -t 95 molnheim
+docker run --rm --pull=never --network none \
+  -v "$PWD/config:/srv/molnheim/config:Z" \
+  -v "$PWD/data:/srv/molnheim/data:Z" \
+  -v "$PWD/backups/data-TIMESTAMP.tar.gz:/restore.tar.gz:ro,Z" \
+  --entrypoint /srv/molnheim/venv/bin/python molnheim:previous manage.py restore /restore.tar.gz
+```
+
+Then run `install.sh` of the previous bundle against the same folder, and `update.sh`. The files that were replaced stay under `before-restore-*` in the data and config folders. VM disks are not part of this.
 
 ## Moving to a new machine
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% load i18n common_tags %}
+{% load i18n common_tags django_bootstrap5 %}
 {% load bootstrap_icons %}
 
 {% block title %}{% trans "User profile" %} - {{ user }}{% endblock %}
@@ -113,7 +113,17 @@
 </section>
 
 <section class="card" id="apitokens" aria-labelledby="apitokens-title">
-    <div class="card-header"><h2 class="h5 mb-0" id="apitokens-title">{% trans "API tokens" %} <span class="badge text-bg-light border">{{ api_tokens|length }}</span></h2></div>
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h2 class="h5 mb-0" id="apitokens-title">{% trans "API tokens" %} <span class="badge text-bg-light border">{{ api_tokens|length }}</span></h2>
+        {% if may_use_api %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#create-api-token" aria-expanded="false" aria-controls="create-api-token">{% bs_icon 'plus-lg' %} {% trans "Create an API token" %}</button>{% endif %}</div>
+    {% if not may_use_api %}<div class="card-body small text-body-secondary">{% trans "The user may not use the API: none of their groups has a role for it." %}</div>
+    {% else %}<div class="collapse" id="create-api-token">
+        <form method="post" action="{% url 'accounts:account_api_token_create' user.id %}" class="card-body border-bottom" aria-label="{% trans 'Create an API token' %}">
+            {% csrf_token %}
+            <p class="small text-body-secondary">{% trans "For a script or a service with an account of its own. It does what the user may do." %}</p>
+            {% bootstrap_form api_token_form %}
+            <button type="submit" class="btn btn-primary">{% trans "Create" %}</button>
+        </form>
+    </div>{% endif %}
     <div class="list-group list-group-flush">{% include "api_token_list.html" with owner=user %}</div>
 </section>
 {% endif %}

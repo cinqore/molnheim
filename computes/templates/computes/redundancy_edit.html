@@ -7,12 +7,13 @@
 <form method="post" id="redundancy-form" class="host-form">{% csrf_token %}
 {% if wrong %}<div class="alert alert-danger" role="alert">{{ wrong }}</div>{% endif %}
 {% if only %}<p class="text-body-secondary">{% trans "A VM is in one group at most: one that you add here leaves the group it is in." %}</p>{% endif %}<div{% if only %} hidden{% endif %}><div class="mb-4"><label class="form-label" for="rg-name">{% trans "Name" %}</label><input class="form-control" id="rg-name" name="group_name" value="{{ board.name }}" maxlength="40" required autocomplete="off"></div>
-<h2 class="rg-heading">{% trans "Which hosts take over?" %}</h2>
+<h2 class="rg-heading">{% trans "Where do the VMs run?" %}</h2>
 {% include "computes/redundancy_mode.html" %}
 {% include "computes/redundancy_board.html" with edit=True %}
+{% include "computes/redundancy_dedicated.html" %}
 <h2 class="rg-heading" id="rg-vms">{% trans "Virtual machines" %}</h2></div>
 {% include "computes/redundancy_vms.html" %}
-<div{% if only and not full %} hidden{% endif %}><h2 class="rg-heading">{% trans "Failover policies" %}</h2>
+<div{% if only %} hidden{% endif %}><h2 class="rg-heading">{% trans "Failover policies" %}</h2>
 {% include "computes/redundancy_policies.html" with of=board.behaviour %}</div>
 <p class="rg-note" data-vms-empty hidden><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% trans "No VM is chosen, so nothing would start again when a host is lost." %} <a href="#rg-vms">{% trans "Choose VMs" %}</a></p>
 <div class="host-form-foot">{% if not is_new and not only %}<button class="btn btn-outline-danger me-auto" name="delete" value="1" formnovalidate data-confirm="{% trans 'Remove this redundancy group? Its VMs are no longer redundant: if their host is lost, they wait until it is back.' %}">{% trans "Remove group" %}</button>{% endif %}

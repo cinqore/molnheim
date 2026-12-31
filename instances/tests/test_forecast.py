@@ -135,3 +135,19 @@ class LevelTests(TestCase):
             self.assertContains(page, shown)
         facts = {fact["title"]: fact["value"] for fact in self.client.get(reverse("forecast", args=["vm-processors"]), {"vm": self.vm.pk}).context["facts"]}
         self.assertEqual((facts["Given"], round(facts["Used"], 1), facts["Highest"]), (4, 2.8, 70))
+
+    def test_the_pages_of_a_place_tell_where_it_leads(self):
+        top = self.client.get(reverse("trends"))
+        self.assertEqual(top.status_code, 200)
+        self.assertEqual(set(top.context["trends"]), {"cpu", "memory", "storage", "disk_io", "first"})
+        host = self.hosts[0]
+        place = {"customer": host.customer, "site": host.site_name}
+        for query in ({}, {"customer": host.customer}, place, {**place, "cluster": host.cluster}, {**place, "cluster": host.cluster, "part": "vms"}, {**place, "cluster": host.cluster, "logical": 1},
+                      {**place, "cluster": host.cluster, "group": "Web"}, {**place, "cluster": host.cluster, "logical": 1, "part": "heat"}, {**place, "cluster": host.cluster, "group": "Web", "part": "vms"}):
+            for page in ("trends", "pies"):
+                with self.subTest(page=page, **query):
+                    self.assertEqual(self.client.get(reverse(page), query).status_code, 200)
+        self.assertEqual(self.client.get(reverse("trends"), {**place, "part": "vms"}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("trends"), {"customer": "nobody"}).status_code, 404)
+        self.client.force_login(get_user_model().objects.create_user("plain"))
+        self.assertNotEqual(self.client.get(reverse("trends")).status_code, 200)

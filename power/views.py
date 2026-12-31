@@ -1,32 +1,33 @@
 from django.contrib import messages
 from django.db import transaction
-from django.http import HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
-from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from libvirt import libvirtError
 
 from admin.decorators import superuser_only
-from computes.models import Cluster, Compute
+from computes import focus
+from computes.models import Cluster
 from instances.models import Instance
 from logs.audit import audit
 from molnheim.middleware import error_text
 from vrtManager.util import OperationError
 
-from . import watch
-from .forms import UpsForm
-from .models import HostPower, StartOrder, Ups
+from .models import HostPower, StartOrder
 
 
 def address(cluster):
-    """Where the start order of the cluster is."""
-    return reverse("start_order") + "?" + urlencode({"site": cluster.datacenter, "customer": cluster.customer, "cluster": cluster.name})
+    """Where the redundancy groups of the cluster are, each with its start order."""
+    return reverse("availability") + "?" + urlencode({"site": cluster.datacenter, "customer": cluster.customer, "cluster": cluster.name})
+
+
+def _back(cluster):
+    return redirect(address(cluster) if cluster else "index")
 
 
 def _set_autostart(request, vm, on):
@@ -70,115 +71,103 @@ def follow_order(request, vms, fresh=()):
         messages.warning(request, _("Autostart is still on, so their host starts them out of order: %(names)s") % {"names": "; ".join(wrong)[:600]})
 
 
-def append(vms):
-    """Gives VMs without a number the next ones of their cluster."""
-    last, hosts = {}, list(Compute.objects.prefetch_related("tags"))
+def members(cluster, group):
+    """The VMs in the redundancy group of that key, those with a number first, in their order: each with row, its StartOrder or None."""
+    hosts = focus.members(cluster)
+    vms = list(Instance.objects.filter(pk__in=[pk for pk, answer in focus.answers(hosts, cluster).items() if answer.group == group], is_template=False).select_related("compute"))
+    rows = {row.instance_id: row for row in StartOrder.objects.filter(instance__in=vms)}
     for vm in vms:
-        cluster = Cluster.of(vm.compute)
-        key = cluster.pk if cluster else 0
-        if key not in last:
-            members = [host.pk for host in hosts if cluster.contains(host)] if cluster else [vm.compute_id]
-            last[key] = max(StartOrder.objects.filter(instance__compute__in=members).values_list("place", flat=True), default=0)
-        last[key] = min(999, last[key] + 1)
-        StartOrder.objects.create(instance=vm, place=last[key])
+        vm.row = rows.get(vm.pk)
+    vms.sort(key=lambda vm: (vm.row is None, vm.row.place if vm.row else 0, vm.name.casefold()))
+    before = None
+    for vm in vms:
+        place = vm.row.place if vm.row else None
+        vm.together, before = bool(vm is not vms[0] and place == before), place
+    return vms
 
 
-def order_of(hosts):
-    """The start order of the VMs on these hosts, for the page of their cluster (computes.availability): {order: its rows, addable: the VMs without a number}."""
-    rows = list(StartOrder.objects.filter(instance__compute__in=hosts).select_related("instance__compute").order_by("place", "instance__name"))
-    auto, before = on_by_host([row.instance for row in rows]), None
-    for row in rows:
-        row.by_host, row.together, before = row.instance_id in auto, row.place == before, row.place
-    return {"order": rows, "addable": Instance.objects.filter(is_template=False, start_order=None, compute__in=hosts).select_related("compute").order_by("name")}
+def steps(vms):
+    """[[the VMs that start together]] in order, of members(); empty where none has a number."""
+    if not any(vm.row for vm in vms):
+        return []
+    found = []
+    for vm in vms:
+        if not vm.together:
+            found.append([])
+        found[-1].append(vm)
+    return found
 
 
-@never_cache
-@superuser_only
-@require_GET
-def index(request):
-    hosts = list(Compute.objects.prefetch_related("tags"))
-    clusters = [(cluster, address(cluster), StartOrder.objects.filter(instance__compute__in=[host.pk for host in hosts if cluster.contains(host)]).count())
-                for cluster in Cluster.objects.order_by("customer", "datacenter", "name") if any(cluster.contains(host) for host in hosts)]
-    acting = list(HostPower.objects.exclude(phase="").select_related("compute").order_by("compute__name"))
-    for state in acting:
-        state.mains = watch.mains(state.compute)
-    return render(request, "power/index.html", {
-        "upses": Ups.objects.prefetch_related("hosts"), "clusters": clusters, "acting": acting})
+def leftover(hosts, inside):
+    """The VMs of the hosts that have a number from before and are in no redundancy group; inside: the keys of those that are."""
+    return list(Instance.objects.filter(compute__in=hosts, start_order__isnull=False, is_template=False).exclude(pk__in=inside).order_by("name"))
 
 
-@never_cache
+def acting(hosts):
+    """The hosts whose VMs are being started in order now."""
+    return HostPower.objects.exclude(phase="").filter(compute__in=hosts).select_related("compute").order_by("compute__name")
+
+
 @superuser_only
 @require_http_methods(["GET", "POST"])
-def edit(request, pk=None):
-    ups = get_object_or_404(Ups, pk=pk) if pk else None
-    form = UpsForm(request.POST or None, instance=ups)
-    if request.method == "POST" and form.is_valid():
-        with audit(request, None, f"UPS {form.cleaned_data['name']}", "change" if pk else "add"):
-            saved = form.save()
-        if saved.enabled:
-            watch.read(saved)
-            if saved.error:
-                messages.warning(request, _("Saved, but the UPS cannot be read."))
-                return redirect("power:index")
-        messages.success(request, _("Saved."))
-        return redirect("power:index")
-    return render(request, "power/ups.html", {"form": form, "ups": ups})
+def group(request, pk):
+    """The start order of the VMs of ?group=, at the side of the Availability page: the first is started first, on another host when theirs failed and on
+    their own when it has restarted."""
+    from computes.failover import key
 
-
-@superuser_only
-@require_POST
-def delete(request, pk):
-    ups = get_object_or_404(Ups, pk=pk)
-    with audit(request, None, f"UPS {ups.name}", "delete"):
-        ups.delete()
-    return redirect("power:index")
-
-
-@superuser_only
-@require_POST
-def save_order(request):
-    """The numbers as shown, and the VMs added: a removed one is ticked."""
-    rows = list(StartOrder.objects.select_related("instance__compute"))
-    changed = []
-    for row in rows:
+    cluster = get_object_or_404(Cluster, pk=pk)
+    chosen = next((one for one in cluster.redundancy if key(one) == request.GET.get("group")), None)
+    if chosen is None:
+        raise Http404
+    vms = members(cluster, key(chosen))
+    if request.method == "GET":
+        on = on_by_host(vms)
+        return render(request, "power/order.html", {"cluster": cluster, "group": chosen, "vms": vms, "ordered": any(vm.row for vm in vms), "by_host": [vm.name for vm in vms if vm.pk in on]})
+    if "clear" in request.POST:
+        return _clear(request, cluster, vms, f"redundancy group {chosen['name']}")
+    wanted = {}
+    for vm in vms:
         try:
-            place, wait = int(request.POST.get(f"place-{row.pk}", row.place)), int(request.POST.get(f"wait-{row.pk}", row.wait))
+            place, wait = int(request.POST.get(f"place-{vm.pk}", "")), int(request.POST.get(f"wait-{vm.pk}", ""))
         except ValueError:
             return HttpResponseBadRequest()
         if not (1 <= place <= 999 and 0 <= wait <= 3600):
             return HttpResponseBadRequest()
-        # a switch that is off is not sent: known by the number beside it
-        agent = f"agent-{row.pk}" in request.POST if f"wait-{row.pk}" in request.POST else row.agent
-        if (place, wait, agent) != (row.place, row.wait, row.agent):
-            row.place, row.wait, row.agent = place, wait, agent
-            changed.append(row)
-    gone = [row for row in rows if f"remove-{row.pk}" in request.POST]
-    added = list(Instance.objects.filter(pk__in=[pk for pk in request.POST.getlist("vm") if pk.isdecimal()], is_template=False, start_order=None).select_related("compute"))
-    names = [*(f"{row.instance.name} {row.place}" for row in changed if row not in gone), *(f"+{vm.name}" for vm in added), *(f"-{row.instance.name}" for row in gone)]
-    with audit(request, None, "Start order", "change " + ", ".join(names)[:800]), transaction.atomic():
-        StartOrder.objects.bulk_update(changed, ["place", "wait", "agent"])
-        StartOrder.objects.filter(pk__in=[row.pk for row in gone]).delete()
-        append(added)
-    key = request.POST.get("cluster", "")
-    cluster = Cluster.objects.filter(pk=key).first() if key.isdecimal() and len(key) <= 18 else None
-    follow_order(request, [*(row.instance for row in rows if row not in gone and (cluster is None or cluster.contains(row.instance.compute))), *added], added)
-    if wrong := [f"{row.instance.name}: {why}" for row in gone if f"back-{row.pk}" in request.POST and (why := _set_autostart(request, row.instance, True))]:
+        wanted[vm] = {"place": place, "wait": wait, "agent": f"agent-{vm.pk}" in request.POST}
+    names = ", ".join(f"{vm.name} {values['place']}" for vm, values in wanted.items())
+    with audit(request, None, "Start order", f"redundancy group {chosen['name']}: {names}"[:800]), transaction.atomic():
+        for vm, values in wanted.items():
+            StartOrder.objects.update_or_create(instance=vm, defaults=values)
+    follow_order(request, vms, [vm for vm in vms if vm.row is None])
+    messages.success(request, _("Saved."))
+    return _back(cluster)
+
+
+def _clear(request, cluster, vms, what):
+    """No order any more: their hosts start those again that they started before they had a number."""
+    rows = list(StartOrder.objects.filter(instance__in=vms).select_related("instance__compute"))
+    with audit(request, None, "Start order", f"remove: {what}"[:800]):
+        StartOrder.objects.filter(pk__in=[row.pk for row in rows]).delete()
+    if wrong := [f"{row.instance.name}: {why}" for row in rows if row.autostart and (why := _set_autostart(request, row.instance, True))]:
         messages.warning(request, _("Autostart could not be turned on: %(names)s") % {"names": "; ".join(wrong)[:600]})
     messages.success(request, _("Saved."))
-    return redirect(address(cluster)) if cluster else redirect("power:index")
+    return _back(cluster)
+
+
+@superuser_only
+@require_POST
+def clear(request, pk):
+    """Takes the numbers from the VMs that are in no redundancy group."""
+    cluster = get_object_or_404(Cluster, pk=pk)
+    hosts = focus.members(cluster)
+    return _clear(request, cluster, leftover(hosts, [vm for vm, answer in focus.answers(hosts, cluster).items() if answer.on]), "VMs in no redundancy group")
 
 
 @superuser_only
 @require_POST
 def act(request, pk):
-    """Starts the VMs of a host now, or leaves them off."""
+    """Ends the start of a host's VMs: those that are off stay off."""
     state = get_object_or_404(HostPower.objects.select_related("compute"), pk=pk)
-    action = request.POST.get("action")
-    if action not in ("start", "forget"):
-        return HttpResponseBadRequest()
-    with audit(request, state.compute, f"Compute {state.compute.name}", "power cut: start its VMs now" if action == "start" else "power cut: leave its VMs off"):
-        if action == "start":
-            HostPower.objects.filter(pk=pk, phase=HostPower.WAITING).update(phase=HostPower.STARTING, since=timezone.now(), off=False)
-        else:
-            HostPower.objects.filter(pk=pk).update(phase="", vms=[], problems=[], uptime=None)
-    return redirect("power:index")
+    with audit(request, state.compute, f"Compute {state.compute.name}", "start order: leave its VMs off"):
+        HostPower.objects.filter(pk=pk).update(phase="", vms=[], problems=[], uptime=None)
+    return _back(Cluster.of(state.compute))

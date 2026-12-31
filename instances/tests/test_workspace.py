@@ -452,27 +452,17 @@ class WorkspaceTests(TestCase):
                                           customer=org, datacenter="West", cluster=cluster)
             HostSample.objects.create(compute=host, online=True, cpu=cpu * 10, memory=50)
 
-        def read(hosts):
-            for host in hosts:
-                cpus = 2 if host.cluster == "Web" else 6
-                host.shown_capacity = {"cpus": cpus, "memory": 1024, "vcpus": {"all": 2},
-                                       "assigned": {"all": 512}, "vm_count": 3, "vms": {"running": 1}}
-
-        with patch("computes.views.read_hosts", side_effect=read):
-            url = reverse("computes")
+        url = reverse("computes")
+        rows = lambda page: [(row["name"], row["hosts"], row["use"]["cpu"]) for row in page.context["cards"]]  # noqa: E731
+        with patch("computes.views.read_hosts") as asked:
             root = self.client.get(url, {"inventory": 1})
-            self.assertIn("Acme", [r["name"] for r in root.context["summaries"]])
+            self.assertIn("Acme", [name for name, *_rest in rows(root)])
             org = self.client.get(url, {"customer": "Acme"})
-            empty, west = org.context["summaries"]
-            self.assertEqual((empty["name"], empty["hosts"]), ("Empty", 0))
-            self.assertEqual((west["name"], west["hosts"], west["vms"], west["running"]), ("West", 2, 6, 2))
-            self.assertEqual(west["cpu"], {"assigned": 4, "total": 8, "usage": 50})
-            self.assertEqual(west["memory"]["total"], 2048)
-            self.assertContains(org, "50% in use")
+            self.assertEqual(rows(org), [("Empty", 0, None), ("West", 2, 40)])  # as the monitor last read them
+            self.assertContains(org, "data-trends=")
             site = self.client.get(url, {"customer": "Acme", "site": "West"})
-            self.assertEqual([(r["name"], r["hosts"]) for r in site.context["summaries"]],
-                             [("Data", 1), ("Spare", 0), ("Web", 1)])
-            self.assertNotContains(site, 'data-meter=')
+            self.assertEqual([row[:2] for row in rows(site)], [("Data", 1), ("Spare", 0), ("Web", 1)])
+        asked.assert_not_called()
 
     def test_create_hierarchy_from_context_menu(self):
         from computes.models import Cluster
@@ -519,7 +509,7 @@ class WorkspaceTests(TestCase):
         self.assertContains(page, 'name="cluster" value="lab"')
         self.assertEqual(self.client.get(reverse("vmbackups:index")).context["covered"], 2)
 
-    @patch("networks.views._host_networks")
+    @patch("networks.cluster.read")
     def test_cluster_network_matrix(self, report):
         for number, name in enumerate(("dest", "offline", "empty"), 2):
             Compute.objects.create(cluster="lab", name=name, hostname=f"192.0.2.{number}", type=4)

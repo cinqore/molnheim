@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load i18n static bootstrap_icons form_fields %}
+{% block body_attrs %} data-steps{% endblock %}
+{% block title %}{% trans "New network" %} - {{ compute.name }}{% endblock %}
+{% block panel_title %}{% if more %}{% trans "Add VLANs" %}{% else %}{% trans "New network" %}{% endif %}{% endblock %}
+{% block page_heading %}<span{% if request.in_panel %} class="visually-hidden"{% endif %}>{% if more %}{% trans "Add VLANs" %}{% else %}{% trans "New network" %}{% endif %}</span>{% endblock %}
+{% block content %}
+{% if unread %}<div class="alert alert-warning">{% blocktrans with host=compute.name %}{{ host }} does not answer now.{% endblocktrans %}</div>{% else %}
+<div id="network-new"><form method="post" id="network-form" class="host-form" aria-label="{% trans "New network" %}"{% if more %} data-start="1"{% endif %}>{% csrf_token %}
+{% include "instances/form_errors.html" %}
+<section class="card card-body mb-3" data-step="{% trans "Type" %}">
+  <h2 class="h5">{% trans "Type" %}</h2>
+  <fieldset>
+      <legend class="visually-hidden">{% trans "Type" %}</legend>
+      <div class="row row-cols-1 row-cols-sm-2 g-2">
+          {% trans "NAT" as title %}{% trans "VMs reach out through the host's address, on a private subnet." as help %}
+          {% include "radio_card.html" with name="forward" value="nat" chosen=net_mode %}
+          {% trans "Routed" as title %}{% trans "The host routes the subnet; the upstream router needs a route back." as help %}
+          {% include "radio_card.html" with name="forward" value="route" chosen=net_mode %}
+          {% trans "Isolated" as title %}{% trans "VMs reach each other and the host only." as help %}
+          {% include "radio_card.html" with name="forward" value="none" chosen=net_mode %}
+          {% trans "Bridge" as title %}{% trans "VMs join a bridge or Open vSwitch of the host, on its outside network and in its VLANs." as help %}
+          {% include "radio_card.html" with name="forward" value="bridge" chosen=net_mode %}
+          {% trans "Macvtap" as title %}{% trans "VMs share an interface of the host; the host cannot reach them through it." as help %}
+          {% include "radio_card.html" with name="forward" value="macvtap" chosen=net_mode %}
+      </div>
+  </fieldset>
+</section>
+<section class="card card-body mb-3" data-step="{% trans "Settings" %}">
+  <h2 class="h5">{% trans "Settings" %}</h2>
+  <div class="mb-3">
+      <label for="net_name" class="form-label">{% trans "Network name" %}</label>
+      <input id="net_name" type="text" class="form-control{{ form.name|invalid }}" name="name" value="{{ form.name.value|default:"" }}"
+             placeholder="lab-net" maxlength="20" data-stem="vlan" data-many="{% trans "Name, before the VLAN number" %}" required pattern="[a-zA-Z0-9._\-]+" {% error_attrs form.name "net_name" "net_name_help" %}>
+      <div class="form-text" id="net_name_help">{% trans "Letters, digits, dots, dashes and underscores; up to 20." %}</div>
+      {% field_error form.name "net_name" %}
+  </div>
+  <fieldset data-kinds="nat route none">
+      <legend class="visually-hidden">{% trans "Addresses" %}</legend>
+      <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+              <label for="net_subnet" class="form-label">{% trans "IPv4 subnet" %}</label>
+              <input id="net_subnet" type="text" class="form-control font-monospace{{ form.subnet|invalid }}" name="subnet" value="{{ form.subnet.value|default:"" }}"
+                     placeholder="192.168.100.0/24" {% error_attrs form.subnet "net_subnet" "net_subnet_help" %}>
+              <div class="form-text" id="net_subnet_help">{% trans "The host takes its first address." %}</div>
+              {% field_error form.subnet "net_subnet" %}
+          </div>
+          <div class="col-sm-6">
+              <span class="form-label d-block">{% trans "DHCP" %}</span>
+              <div class="form-check form-switch mt-2">
+                  <input class="form-check-input" type="checkbox" role="switch" id="net_dhcp4" name="dhcp4" value="true"{% if not form.is_bound or form.dhcp4.value %} checked{% endif %}>
+                  <label class="form-check-label" for="net_dhcp4">{% trans "Give the VMs addresses from the subnet" %}</label>
+              </div>
+          </div>
+      </div>
+      <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="net_ipv6" name="enable_ipv6" value="true"{% if form.enable_ipv6.value %} checked{% endif %}>
+          <label class="form-check-label" for="net_ipv6">{% trans "IPv6 too" %}</label>
+      </div>
+      <div class="row g-3 mb-3" id="net_ipv6_fields">
+          <div class="col-sm-6">
+              <label for="net_subnet6" class="form-label">{% trans "IPv6 subnet" %}</label>
+              <input id="net_subnet6" type="text" class="form-control font-monospace{{ form.subnet6|invalid }}" name="subnet6" value="{{ form.subnet6.value|default:"" }}"
+                     placeholder="fd00:dead:baba:1::/64" {% error_attrs form.subnet6 "net_subnet6" "net_subnet6_help" %}>
+              <div class="form-text" id="net_subnet6_help">{% trans "A /64." %}</div>
+              {% field_error form.subnet6 "net_subnet6" %}
+          </div>
+          <div class="col-sm-6">
+              <span class="form-label d-block">{% trans "DHCPv6" %}</span>
+              <div class="form-check form-switch mt-2">
+                  <input class="form-check-input" type="checkbox" role="switch" id="net_dhcp6" name="dhcp6" value="true"{% if form.dhcp6.value %} checked{% endif %}>
+                  <label class="form-check-label" for="net_dhcp6">{% trans "Give the VMs IPv6 addresses" %}</label>
+              </div>
+          </div>
+      </div>
+  </fieldset>
+
+  <fieldset data-kinds="bridge">
+      <legend class="visually-hidden">{% trans "Bridge" %}</legend>
+      <div class="mb-3">
+          <label for="net_bridge" class="form-label">{% trans "Host bridge" %}</label>
+          <input id="net_bridge" type="text" class="form-control font-monospace{% if net_mode == "bridge" %}{{ form.bridge_name|invalid }}{% endif %}" name="bridge_name"
+                 value="{% if net_mode == "bridge" %}{{ form.bridge_name.value|default:"" }}{% endif %}" list="host-bridges" placeholder="br0" maxlength="20" required
+                 {% if net_mode == "bridge" %}{% error_attrs form.bridge_name "net_bridge" "net_bridge_help" %}{% else %}aria-describedby="net_bridge_help"{% endif %}>
+          <datalist id="host-bridges">{% for bridge in bridges %}<option value="{{ bridge }}"{% if bridge in switches %} label="Open vSwitch"{% endif %}>{% endfor %}</datalist>
+          <div class="form-text" id="net_bridge_help">{% trans "A bridge the host already has; the field suggests the ones libvirt lists." %}</div>
+          {% if net_mode == "bridge" %}{% field_error form.bridge_name "net_bridge" %}{% endif %}
+      </div>
+      <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" role="switch" id="net_ovs" name="openvswitch" value="true"{% if form.openvswitch.value %} checked{% endif %}>
+          <label class="form-check-label" for="net_ovs">{% trans "It is an Open vSwitch bridge" %}</label>
+      </div>
+      <div class="mb-3" data-vlans hidden>
+          <label for="net_vlans" class="form-label">{% trans "VLANs" %}</label>
+          <input id="net_vlans" type="text" class="form-control font-monospace{{ form.vlans|invalid }}" name="vlans" value="{{ form.vlans.value|default:"" }}" placeholder="100, 110, 120-125" maxlength="300" autocomplete="off"
+                 data-wrong="{% trans "Write numbers from 1 to 4094, and ranges as 110-115, at most 64 in all." %}" {% error_attrs form.vlans "net_vlans" "net_vlans_help" %}>
+          <div class="form-text" id="net_vlans_help">{% trans "One network is made for each VLAN. Leave it empty for a network of the whole switch." %}</div>
+          {% for bridge, vlans in switches.items %}{% if vlans %}<div class="form-text">{% blocktrans with vlans=vlans|join:", " %}{{ bridge }} has already: {{ vlans }}{% endblocktrans %}</div>{% endif %}{% endfor %}
+          {% field_error form.vlans "net_vlans" %}
+          <div class="form-text fw-semibold" data-names data-text="{% trans "Creates:" %}" role="status" hidden></div>
+      </div>
+  </fieldset>
+
+  <fieldset data-kinds="macvtap">
+      <legend class="visually-hidden">{% trans "Macvtap" %}</legend>
+      <div class="mb-3">
+          <label for="net_iface" class="form-label">{% trans "Host interface" %}</label>
+          <input id="net_iface" type="text" class="form-control font-monospace{% if net_mode == "macvtap" %}{{ form.bridge_name|invalid }}{% endif %}" name="bridge_name"
+                 value="{% if net_mode == "macvtap" %}{{ form.bridge_name.value|default:"" }}{% endif %}" list="host-ifaces" placeholder="eth0" maxlength="20" required
+                 {% if net_mode == "macvtap" %}{% error_attrs form.bridge_name "net_iface" "net_iface_help" %}{% else %}aria-describedby="net_iface_help"{% endif %}>
+          <datalist id="host-ifaces">{% for interface in interfaces %}<option value="{{ interface }}">{% endfor %}</datalist>
+          <div class="form-text" id="net_iface_help">{% trans "The interface the VMs share, such as the host's uplink." %}</div>
+          {% if net_mode == "macvtap" %}{% field_error form.bridge_name "net_iface" %}{% endif %}
+      </div>
+  </fieldset>
+</section>
+{% if several %}<section class="card card-body mb-3" data-step="{% trans "Hosts" %}">
+  <h2 class="h5">{% trans "Hosts" %}</h2>
+  <p class="text-body-secondary mb-2">{% trans "With the same networks on every host of the cluster, VMs can move between them. A host that has a network of the name keeps its own." %}</p>
+  {% for host, known, on in hosts %}<div class="form-check"><input class="form-check-input" type="checkbox" name="hosts" value="{{ host.pk }}" id="net-host-{{ host.pk }}" data-told="{% trans "Chosen" %}"{% if on %} checked{% endif %}{% if not known %} disabled{% endif %}>
+    <label class="form-check-label" for="net-host-{{ host.pk }}">{{ host.name }}{% if not known %} <span class="small text-body-secondary">{% trans "does not answer now" %}</span>{% endif %}</label></div>{% endfor %}
+</section>{% else %}<input type="hidden" name="hosts" value="{{ compute.pk }}">{% endif %}
+<section class="card card-body mb-3" data-step="{% trans "Review" %}" data-review>
+  <h2 class="h5">{% trans "Review" %}</h2>
+  <div class="alert alert-success py-2" role="status" data-checks data-ready="{% trans "Ready to create." %}" data-error="{% trans "Check the highlighted sections before submitting." %}"></div>
+  <div class="row g-3 text-break" data-sections data-edit="{% trans "Edit" %}" data-empty="{% trans "None selected" %}" data-enabled="{% trans "Enabled" %}"></div>
+  <p class="small text-body-secondary mt-3 mb-0">{% trans "The network starts at once, and with the host from then on." %}</p>
+</section>
+<div data-navigation class="steps-foot d-flex flex-wrap gap-2 mb-4">
+  <button class="btn btn-outline-secondary" type="button" data-prev>{% trans "Back" %}</button>
+  <button class="btn btn-primary" type="button" data-next>{% trans "Next" %}</button>
+  <a class="btn btn-link" href="{% url "networks" compute.pk %}" data-panel-cancel>{% trans "Cancel" %}</a>
+  <div data-finish class="ms-auto"><button type="submit" class="btn btn-primary" name="create">{% trans "Create network" %}</button></div>
+</div>
+</form>{{ switches|json_script:"net-switches" }}</div>{% endif %}
+{% endblock %}
+{% block script %}{% if not unread %}<script src="{% static 'js/choice_dialog.js' %}"></script><script src="{% static 'js/network_new.js' %}"></script><script src="{% static 'js/vm_wizard.js' %}"></script>{% endif %}{% endblock %}

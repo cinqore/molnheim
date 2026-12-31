@@ -328,15 +328,18 @@ def hosts_of(cluster, hosts, followers, now):
     for host in hosts:
         if host.rescue and host.pk not in gone:
             back(cluster, host, now)
-    if not gone or HostPower.objects.filter(compute__in=hosts).exclude(phase="").exists():  # a power cut has its own order (power.order)
+    if not gone or HostPower.objects.filter(compute__in=hosts).exclude(phase="").exists():  # hosts that are back start theirs first (power.order)
         return False
     soon = False
     for host in hosts:
         since = gone.get(host.pk)
-        if since is None or now - since < timedelta(minutes=failover.behaviour(cluster, host.pk).lost_after) or now - since > timedelta(minutes=failover.behaviour(cluster, host.pk).lost_after) + UNTIL or host.off_since or host.read_only or host.maintenance and not host.rescue.get("off"):
+        if not failover.behaviour(cluster, host.pk).lost_after or since is None or now - since < timedelta(minutes=failover.behaviour(cluster, host.pk).lost_after) or now - since > timedelta(minutes=failover.behaviour(cluster, host.pk).lost_after) + UNTIL or host.off_since or host.read_only or host.maintenance and not host.rescue.get("off"):
             continue
         ran = set(lost._ran(host))
-        if vms := [vm for vm in followers if vm.compute_id == host.pk and vm.uuid in ran]:
+        # the VMs of a group that only tells wait, though another group has the host switched off
+        tells = {failover.key(group) for group in failover.groups_of(cluster, host.pk) if not failover.does(cluster, group).lost_after}
+        said = focus.answers([host], cluster) if tells else {}
+        if vms := [vm for vm in followers if vm.compute_id == host.pk and vm.uuid in ran and not (vm.pk in said and said[vm.pk].group in tells)]:
             try:
                 soon |= bool(follow(cluster, host, hosts, gone, vms, now))
             except No as error:

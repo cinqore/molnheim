@@ -1,14 +1,10 @@
 from django.urls import path
 
-from . import practice, views
+from . import views
 
 app_name = "power"
 urlpatterns = [
-    path("<int:pk>/practice/", practice.page, name="practice"),
-    path("", views.index, name="index"),
-    path("ups/add/", views.edit, name="add"),
-    path("ups/<int:pk>/", views.edit, name="ups"),
-    path("ups/<int:pk>/delete/", views.delete, name="delete"),
-    path("order/", views.save_order, name="order"),
+    path("order/<int:pk>/", views.group, name="order"),
+    path("order/<int:pk>/clear/", views.clear, name="clear"),
     path("hosts/<int:pk>/", views.act, name="act"),
 ]

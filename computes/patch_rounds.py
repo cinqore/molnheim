@@ -44,7 +44,7 @@ def leave(compute, user):
     from .reach import Reach
 
     cluster = SimpleNamespace(contains=lambda host: host.pk == compute.pk or host.shares_cluster(compute))
-    _computes, hosts, instances, loads, room, sizes = read_fleet(cluster=cluster, leaving=True)
+    _computes, hosts, instances, loads, room, sizes = read_fleet(cluster=cluster)
     if compute.pk not in hosts:
         raise Stop(gettext_noop("%(host)s does not answer"), host=compute.name)
     others = {pk: host for pk, host in hosts.items() if pk != compute.pk and not host.maintenance and not host.read_only}
