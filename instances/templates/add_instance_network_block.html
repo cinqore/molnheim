@@ -17,16 +17,17 @@
                             <select class="form-select" id="add-net-network" name="add-net-network">
                                 <optgroup label="{% trans "Networks" %}">
                                     {% for c_net in networks_host %}
-                                    <option value="net:{{ c_net }}">{{ c_net }}</option>
+                                    <option value="net:{{ c_net }}"{% if "net:"|add:c_net in vlan_hints.sources %} data-vlans{% endif %}>{{ c_net }}</option>
                                     {% endfor %}
                                 </optgroup>
                                 <optgroup label="{% trans "Interfaces" %}">
                                     {% for c_iface in interfaces_host %}
-                                    <option value="iface:{{ c_iface }}">{{ c_iface }}</option>
+                                    <option value="iface:{{ c_iface }}"{% if "iface:"|add:c_iface in vlan_hints.sources %} data-vlans{% endif %}>{{ c_iface }}</option>
                                     {% endfor %}
                                 </optgroup>
                             </select>
                         </div>
+                        {% include "instances/vlan_field.html" with of="add-net-network" name="add-net-vlan" current="" takes=False %}
                         <div class="col-sm-6">
                             <label class="form-label" for="add-net-model">{% trans "Model" %}</label>
                             <select class="form-select" id="add-net-model" name="add-net-model">
@@ -58,4 +59,5 @@
             </form>
         </div>
     </div>
+    <datalist id="vlans-in-use">{% for vlan in vlan_hints.used %}<option value="{{ vlan }}">{% endfor %}</datalist>
 {% endif %}

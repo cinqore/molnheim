@@ -261,6 +261,16 @@ class JobTests(TestCase):
         op.refresh_from_db = lambda fields: None
         return op
 
+    def test_a_second_import_to_the_host_waits_for_the_first(self):
+        other = VMwareUpload.objects.create(user=self.user, files=self.uploaded.files)
+        vmware_upload.folder(other).mkdir()
+        (vmware_upload.folder(other) / "web.ova").write_bytes(b"export")
+        with patch.object(CreateInstance, "validate"):
+            jobs = [vmware.jobs.submit("instance.import", self.user, {**raw, "memory": "1024", "vcpu": "1"}, f"key-import-{raw['name']}")
+                    for raw in (self.raw, {**self.raw, "name": "db", "upload": str(other.key)})]
+        self.assertEqual([job.intent.get("waits") is not None for job in jobs], [False, True])
+        self.assertEqual(vmware.claims.waited_for(jobs[1]), jobs[0])
+
     def test_the_disks_become_the_volumes_the_vm_is_made_of(self):
         params = vmware.ImportVMware().normalize(self.raw)
         self.assertEqual((params["images"], params["devices"]), ("vms/web.qcow2,vms/web-disk2.qcow2", [["disk", "sata"]] * 2))

@@ -395,6 +395,25 @@
         on("guess-clone-name", "click", guess_clone_name);
         on("guess-clone-mac", "click", guess_mac_address);
         update_clone_disk_name(cloneName.value);
+        // several at once: numbered as instances/jobs.py (numbered) does; each then has addresses and volumes of its own
+        const count = document.getElementById("clone-count"), names = document.getElementById("clone-names");
+        const several = () => {
+            const many = Number(count.value) > 1, name = cloneName.value.trim();
+            const [, head, digits] = /^(.*?)(\d*)$/.exec(name);
+            const first = Number(digits || 1), width = digits.length || 2;
+            const called = number => (digits ? head : name + "-") + String(number).padStart(width, "0");
+            const last = first + Math.min(20, Number(count.value)) - 1;
+            names.textContent = !many || !name ? "" : last - first < 3 ? Array.from({length: last - first + 1}, (_x, i) => called(first + i)).join(", ") : `${called(first)}, ${called(first + 1)} … ${called(last)}`;
+            count.form.querySelectorAll("[data-several]").forEach(part => { part.hidden = !many; });
+            count.form.querySelectorAll("[data-single]").forEach(part => {
+                part.hidden = many;
+                part.querySelectorAll("input,button").forEach(field => { field.disabled = many; });
+            });
+            document.getElementById("guess-clone-name").disabled = many;
+        };
+        count.addEventListener("input", several);
+        cloneName.addEventListener("input", several);
+        several();
     }
     // every NIC of the clone a new address: one the VM has would clash with it
     document.querySelectorAll("[data-new-mac]").forEach(function (input) { random_mac(input.name); });

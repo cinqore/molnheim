@@ -216,6 +216,7 @@
 <script src="{% static 'js/instance_status.js' %}"></script>
 <script src="{% static 'js/copy.js' %}" defer></script><script src="{% static 'js/save_together.js' %}" defer></script>{% if can_see_details %}<script src="{% static 'js/vm_addresses.js' %}" data-url="{% url 'instances:nic_addresses' instance.id %}"></script>{% endif %}
 {% job_panel_script job_resource %}
+{% if request.user.is_superuser %}<script src="{% static 'js/card_vlan.js' %}"></script>{% endif %}
 <script src="{% static 'js/instance_tabs.js' %}"></script>
 <script src="{% static 'js/instance_page.js' %}"></script>
 <script src="{% static 'js/memory_unit.js' %}"></script>

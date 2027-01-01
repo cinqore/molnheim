@@ -145,12 +145,13 @@ jobs:
 
   # molnheim/tests/test_browser.py: the main pages, light, dark and on a phone, with libvirt's test driver as the host
   browser:
-    name: Pages In A Browser
+    name: Pages In Chrome And WebKit
     if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     env:
       SECRET_KEY: ci-only-not-a-secret
       MOLNHEIM_BROWSER_TESTS: "1"
+      MOLNHEIM_WEBKIT_TESTS: "1"
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -169,7 +170,7 @@ jobs:
         run: |
           APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
           sudo apt-get $APT update -qq
-          sudo apt-get $APT install -y --no-install-recommends libvirt-dev libldap2-dev libsasl2-dev pkg-config gcc
+          sudo apt-get $APT install -y --no-install-recommends libvirt-dev libldap2-dev libsasl2-dev pkg-config gcc webkit2gtk-driver xvfb xauth
 
       - name: Install Python Dependencies
         run: |
@@ -178,6 +179,10 @@ jobs:
 
       - name: Open The Pages In Chrome
         run: python manage.py test molnheim.tests.test_browser
+
+      # the engine of Safari
+      - name: Open The Pages In WebKit
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" python manage.py test molnheim.tests.test_webkit
 
   docker:
     name: Docker Image
@@ -300,7 +305,7 @@ jobs:
           bash dev/test-update.sh "$image" molnheim:ci
 
       - name: Scan the runtime image
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: molnheim:ci
           severity: HIGH,CRITICAL

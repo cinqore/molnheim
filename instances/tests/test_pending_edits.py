@@ -264,7 +264,7 @@ class PendingEditsTestCase(TestCase):
                                 nics=([nic], nics), status=status)
                 (form,) = doc.xpath("//form[@action=$a]", a=reverse("instances:clone", args=[self.instance.id]))
                 self.assertEqual(form.xpath(".//input[@type='text']/@name"),
-                                 ["name", "clone-net-mac-0", "clone-net-mac-1", "disk-vda", "disk-vdb", "clone-title"])
+                                 ["name", "clone-net-vlan-0", "clone-net-mac-0", "clone-net-vlan-1", "clone-net-mac-1", "disk-vda", "disk-vdb", "clone-title"])
                 # the DHCP entry of the clone's name holds one address: only the first NIC guesses it
                 self.assertEqual(len(form.xpath(".//button[@id='guess-clone-mac']")), 1)
                 # a running or paused VM is copied by a backup, which does not preallocate

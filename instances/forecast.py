@@ -145,14 +145,17 @@ def filling():
 def growth(limit=15, hosts=None, days=DAYS):
     """The VMs whose disks took the most more of their storage in the last month."""
     readings = VMSample.objects.filter(instance=OuterRef("pk"), at__gte=timezone.now() - timedelta(days=days), disk_bytes__isnull=False)
-    vms = Instance.objects.filter(is_template=False, **({} if hosts is None else {"compute__in": hosts})).select_related("compute").annotate(
+    vms = Instance.objects.filter(is_template=False, **({} if hosts is None else {"compute__in": hosts})).annotate(
         first=Subquery(readings.order_by("at").values("disk_bytes")[:1]),
         since=Subquery(readings.order_by("at").values("at")[:1]),
         now=Subquery(readings.order_by("-at").values("disk_bytes")[:1])).filter(now__gt=0)
-    grown = [vm for vm in vms if vm.now > vm.first]
-    for vm in grown:
-        vm.more = vm.now - vm.first
-    return sorted(grown, key=lambda vm: -vm.more)[:limit]
+    grown = sorted((row for row in vms.values_list("pk", "first", "since", "now", named=True) if row.now > row.first), key=lambda row: row.first - row.now)[:limit]
+    found, told = Instance.objects.select_related("compute").in_bulk([row.pk for row in grown]), []
+    for row in grown:
+        if vm := found.get(row.pk):
+            vm.first, vm.since, vm.now, vm.more = row.first, row.since, row.now, row.now - row.first
+            told.append(vm)
+    return told
 
 
 # -- series a day ------------------------------------------------------------

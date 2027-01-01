@@ -32,11 +32,11 @@ class ChangeNetworkViewTestCase(TestCase):
             "net-nwfilter-1": "",
             "net-model-1": "e1000",
         })
-        change.assert_called_once_with("52:54:00:00:00:02", "52:54:00:00:00:03", "default", "net", "e1000", "")
+        change.assert_called_once_with("52:54:00:00:00:02", "52:54:00:00:00:03", "default", "net", "e1000", "", switched=False, tags=None)
 
     def test_no_source_keeps_the_nics_own(self):
         change = self.post({"net-old-mac-1": "52:54:00:00:00:02", "net-source-1": "", "net-model-1": "e1000"})
-        change.assert_called_once_with("52:54:00:00:00:02", "52:54:00:00:00:02", None, None, "e1000", "")
+        change.assert_called_once_with("52:54:00:00:00:02", "52:54:00:00:00:02", None, None, "e1000", "", switched=False, tags=None)
 
     def test_a_shut_off_vm_is_told_the_change_is_made(self):
         with patch("instances.models.wvmInstance") as wvm:
@@ -50,7 +50,7 @@ class ChangeNetworkViewTestCase(TestCase):
         def post(seen):
             with patch("instances.models.wvmInstance") as wvm:
                 wvm.return_value.get_status.return_value = 5
-                wvm.return_value.get_net_devices.return_value = [{"mac": "52:54:00:00:00:02", "seen": "now"}]
+                wvm.return_value.get_net_devices.return_value = [{"mac": "52:54:00:00:00:02", "seen": "now", "type": "network", "nic": "default", "vlan": "", "switched": False}]
                 response = self.client.post(self.url, {"net-old-mac-1": "52:54:00:00:00:02", "net-model-1": "e1000",
                                                        "net-seen-1": seen}, HTTP_REFERER="/instances/%d/" % self.instance.id)
             self.client.cookies.pop("messages", None)

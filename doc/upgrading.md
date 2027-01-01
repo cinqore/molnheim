@@ -36,7 +36,7 @@ Record the current mounts while the container is running.
 docker inspect --format '{{range .Mounts}}{{println .Destination .Name .Source}}{{end}}' "$(docker compose ps -q molnheim)"
 ```
 
-Check the [four mount destinations](install.md#storage). If you already use this layout, retain the same directories or volume names in `.env`.
+Check the [five mount destinations](install.md#storage). If you already use this layout, retain the same directories or volume names in `.env`.
 
 If your earlier Molnheim installation keeps keys in `data/`, take a panel backup and use the [fresh project procedure](#moving-to-a-new-machine) below. Save any missing `tls/`, `ca/`, `setup_token` or `admin_password` from the old data mount into the backup directory first. Preserve the old backup history separately. Remove old storage overrides from the new project. Keep the old mounts intact until you verify the new panel.
 

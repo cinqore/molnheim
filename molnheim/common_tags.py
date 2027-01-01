@@ -215,6 +215,29 @@ def pool_usage(pool):
     return dict(pool, used=used, used_percent=100 * used / size)
 
 
+@register.simple_tag
+def upload_place():
+    """Where the next step of an uploaded export is; the script puts its key for that of nobody"""
+    from instances.vmware import NOBODY
+
+    return {"next": f"{reverse('instances:index')}?new=1&vmware={NOBODY}", "nobody": NOBODY}
+
+
+@register.simple_tag
+def build():
+    """The version of the panel that runs, when it was built and from which commit, as far as the image tells"""
+    from molnheim.build_info import BUILT, COMMIT, REPOSITORY, VERSION
+
+    return {"version": VERSION, "built": BUILT, "commit": COMMIT, "url": f"{REPOSITORY}/commit/{COMMIT}"}
+
+
+@register.simple_tag
+def takes_vlan(card, sources):
+    """Whether a VM's network card can be in a VLAN of its own where it is"""
+    kind = {"network": "net", "bridge": "iface"}.get(card.get("type"))
+    return bool(card.get("switched") or card.get("vlan")) or f"{kind}:{card.get('nic')}" in sources
+
+
 @register.filter
 def binary_size(value):
     """A size in bytes with the binary unit the forms ask in: 1536 -> 1.5 KiB, 2 GiB -> 2 GiB."""

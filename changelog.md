@@ -7,12 +7,13 @@ The first release of Molnheim. This is what it can do.
 ### Virtual machines
 
 - Create a VM from an ISO file, a template, a cloud image or an existing disk.
-- Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it.
-- Clone a VM in steps, also while it runs, and put the clone in another network or VLAN.
+- Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it. Upload several at once, and go on working meanwhile.
+- Clone a VM in steps, also while it runs, and put the clone in another network or VLAN. Make up to 20 at once, with numbered names.
 - Own the VMs you make: whoever creates, clones, imports or restores a VM becomes its owner.
 - Open the VNC, SPICE or serial console in the browser.
 - Start, shut down, restart, pause or force off one VM or many at once.
 - Change processors, memory, disks, network cards, firmware, TPM and devices, many of them while the VM runs.
+- Switch the VLAN of a network card on an Open vSwitch bridge while the VM runs.
 - Set up a guest with cloud-init.
 - Take snapshots by hand or on a schedule, and go back to one.
 - See every saved version of a VM's settings, compare two and restore one.
@@ -92,7 +93,8 @@ The first release of Molnheim. This is what it can do.
 
 ### The panel
 
-- Runs in one container, with Docker Compose or Podman, also without internet access.
+- Runs in one container, with Docker Compose or Podman, built by you, ready-made or without internet access.
+- Tells which build runs, and when it was made.
 - Uses SQLite or PostgreSQL.
 - Encrypts the passwords and two-factor keys it stores.
 - Tries an update on a copy of itself first, without touching the running panel.

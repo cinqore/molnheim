@@ -251,6 +251,7 @@ def parse(text):
         else:
             continue
         out.append(HostIface(name, itype, link, members, vlan, bond_mode, speed.get(name), nm.get(name)))
+        out[-1].open_vswitch = kind == "openvswitch" and itype == "bridge"
     return sorted(out, key=lambda i: i.name())
 
 
@@ -273,6 +274,7 @@ class HostIface:
     from_host: read from the host itself, not from libvirt."""
 
     from_host = True
+    open_vswitch = False  # a bridge of Open vSwitch
 
     def __init__(self, name, itype, link, members, vlan, bond_mode, speed, nm):
         self._name, self._type, self._link = name, itype, link

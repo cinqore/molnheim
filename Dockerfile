@@ -95,7 +95,7 @@ LABEL org.opencontainers.image.version="0.1" \
       org.opencontainers.image.revision="${MOLNHEIM_REVISION}" \
       org.opencontainers.image.source="https://github.com/cinqore/molnheim" \
       org.opencontainers.image.created="${MOLNHEIM_CREATED}"
-RUN test "$(cat VERSION)" = 0.1 && printf '%s\n' "$MOLNHEIM_REVISION" > REVISION
+RUN test "$(cat VERSION)" = 0.1 && printf '%s\n' "$MOLNHEIM_REVISION" > REVISION && printf '%s\n' "$MOLNHEIM_CREATED" > BUILT
 
 EXPOSE 80 443
 VOLUME ["/srv/molnheim/config", "/srv/molnheim/data", "/srv/molnheim/runtime-logs", "/srv/molnheim/backups", "/srv/molnheim/uploads"]

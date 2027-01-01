@@ -24,6 +24,8 @@
     {% endfor %}
   </div>
   {% endfor %}
+  {% build as molnheim %}
+  <p class="admin-build">Molnheim {{ molnheim.version }}{% if molnheim.built %}<br>{% blocktrans with date=molnheim.built|when:"m" %}built {{ date }}{% endblocktrans %}{% endif %}{% if molnheim.commit %}<br><a href="{{ molnheim.url }}" target="_blank" rel="noopener noreferrer" class="font-monospace">{{ molnheim.commit }}</a>{% endif %}</p>
   </div>
 </nav>
 {% endwith %}

@@ -314,8 +314,35 @@ def _parts(rows, clusters, scope):
     return sorted(parts.values(), key=lambda part: (part["percent"], part["name"].casefold(), part["place"]))
 
 
-def protection(hosts=None, members=None, schedules=(), deleting=()):
-    """Count usable chains and compare the latest point with the schedules' last windows."""
+def uncovered(deleting=()):
+    """The rows of protection that tell of a VM without a usable backup, or with an overdue one. Only these VMs are read whole: of 23,000 it
+    takes a second less than protection does."""
+    from .schedule import last_closed, upcoming
+
+    vms = Instance.objects.filter(is_template=False)
+    due, following, now = {}, {}, timezone.now()
+    for policy in BackupPolicy.objects.filter(enabled=True):
+        closed, start = last_closed(policy, now), upcoming(policy, now)
+        for pk in policy.vms().order_by().values_list("pk", flat=True):
+            if closed:
+                due[pk] = max(closed, due.get(pk, closed))
+            if start:
+                following[pk] = min(start, following.get(pk, start))
+    (latest, counts, excluded), _kept_at = usable_points(vms, deleting)
+    late = {pk for pk, closed in due.items() if pk in latest and latest[pk][0].created_at < closed}
+    told = [pk for pk in vms.values_list("pk", flat=True) if pk not in latest or pk in late]
+    places, rows = Compute.objects.in_bulk(), []
+    for start in range(0, len(told), 500):
+        for vm in vms.filter(pk__in=told[start:start + 500]).defer("open_findings", "tuning_ack", "elsewhere"):
+            vm.compute = places[vm.compute_id]
+            point, checked = latest.get(vm.pk, (None, None))
+            rows.append(CoverageRow(vm=vm, point=point, checked=checked, count=counts[vm.pk], excluded=excluded[vm.pk],
+                                    upcoming=following.get(vm.pk), overdue=vm.pk in late or not point and vm.pk in due))
+    return sorted(rows, key=lambda row: (bool(row.point), not row.overdue, bool(row.checked), row.vm.name))
+
+
+def protection(hosts=None, members=None, schedules=(), deleting=(), lean=False):
+    """Count usable chains and compare the latest point with the schedules' last windows. lean: the VMs with their name and host alone."""
     from .schedule import last_closed, upcoming as next_start
 
     now = timezone.now()
@@ -331,7 +358,8 @@ def protection(hosts=None, members=None, schedules=(), deleting=()):
         if start := closed:
             due[guest.pk] = max(start, due.get(guest.pk, start))
 
-    vms = Instance.objects.filter(is_template=False).order_by("name").defer("open_findings", "tuning_ack", "elsewhere")
+    vms = Instance.objects.filter(is_template=False).order_by("name")
+    vms = vms.only("pk", "name", "compute") if lean else vms.defer("open_findings", "tuning_ack", "elsewhere")
     if hosts is not None:
         vms = vms.filter(compute__in=hosts)
     if members is not None:
@@ -429,10 +457,15 @@ def index(request):
     counts = Counter()
     for policy in BackupPolicy.objects.order_by("name"):
         guests = policy.vms().only("pk", "name", "compute")
+        if tab == "protection":  # which VMs alone
+            guests = guests.select_related(None).order_by().values_list("pk", named=True)
         if hosts is not None:
             guests = guests.filter(compute__in=hosts)
         if members is not None:
             guests = guests.filter(pk__in=members)
+        if tab == "protection":
+            schedules += [(policy, guest) for guest in guests]
+            continue
         for guest in guests:
             run = latest.get((policy.pk, guest.pk))
             status = run.outcome if run else "waiting"
@@ -446,13 +479,17 @@ def index(request):
         schedules.sort(key=lambda row: grave.index(row[-1]) if row[-1] in grave else len(grave))  # then by schedule and VM, as read
         return render(request, "vmbackups/index.html", {
             **context, "schedules": schedules[:LISTED], "schedules_cut": len(schedules) if len(schedules) > LISTED else 0, "outcomes": [(label, counts[key]) for key, label in BackupRun.OUTCOMES.items()]})
-    covered = protection(hosts, members, schedules, deleting)
+    covered = protection(hosts, members, schedules, deleting, lean=True)
     whole = covered["coverage"]
     covered["all_count"] = len(whole)
     if len(whole) > LISTED:
         if not selected.isdecimal() and not navigation.get("active_cluster"):
             return render(request, "vmbackups/index.html", {**context, **covered, "coverage": [], "parts": _parts(whole, scope_choice["scopes"], selected)})
         covered.update(coverage=whole[:LISTED], coverage_cut=True)
+    read = Instance.objects.select_related("compute").in_bulk([row.vm.pk for row in covered["coverage"]])
+    covered["coverage"] = [row for row in covered["coverage"] if row.vm.pk in read]  # one can be deleted meanwhile
+    for row in covered["coverage"]:
+        row.vm = read[row.vm.pk]
     return render(request, "vmbackups/index.html", {**context, "offered": _back_up_from(covered["coverage"]), **covered})
 
 

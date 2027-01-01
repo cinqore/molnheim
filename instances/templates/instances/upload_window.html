@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% trans "Uploads" %}{% endblock %}
+{% block page_heading %}{% trans "Uploads" %}{% endblock %}
+{% block content %}{% csrf_token %}
+<p class="small text-body-secondary">{% trans "Leave this window open while you go on working in the other one. It closes by itself when everything is uploaded." %}</p>
+<div data-send="{% url 'instances:vmware_begin' %}" data-lost="{% trans "The connection broke off. What has come is kept: go on when it is back." %}"></div>
+{% include "upload_state.html" %}
+{% endblock %}
+{% block script %}<script src="{% static 'js/upload_state.js' %}"></script><script src="{% static 'js/upload_send.js' %}"></script><script src="{% static 'js/upload_window.js' %}"></script>{% endblock %}

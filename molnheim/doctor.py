@@ -48,7 +48,7 @@ def validate(env):
 
 
 def check_storage(preflight):
-    for folder in map(Path, ("data", "config", "runtime-logs", "backups")):
+    for folder in map(Path, ("data", "config", "runtime-logs", "backups", "uploads")):
         free = shutil.disk_usage(folder).free // (1024 * 1024)
         if free < 64:
             raise ValueError(f"{folder} has less than 64 MiB free")

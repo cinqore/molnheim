@@ -520,6 +520,8 @@ class wvmInstance(PowerMixin, StorageMixin, NetworkMixin, SnapshotsMixin, Clonin
                         "state": link_state,
                         "model": model_type,
                         "filterref": filterref_inst,
+                        "vlan": ", ".join(net.xpath("vlan/tag/@id")),
+                        "switched": bool(net.xpath("virtualport[@type='openvswitch']")),
                         "inbound": inbound,
                         "outbound": outbound,
                         # the NIC as a form shows it: a form shown before another change is refused

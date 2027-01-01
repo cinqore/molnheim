@@ -26,6 +26,11 @@ for engine in docker podman; do
             [[ $(sha256sum "$dest/config/secret_key") == "$before" ]]
             compgen -G "$dest/backups/data-*.tar.gz" >/dev/null
             "$engine" inspect -f '{{.Config.Image}}' molnheim | grep -Eq '(^|/)molnheim:ci$'
+            # the same version once more: the panel is left alone
+            started=$("$engine" inspect -f '{{.State.StartedAt}}' molnheim)
+            if MOLNHEIM_ENGINE="$engine" sh "$dest/update.sh" 2> "$work/error"; then exit 1; fi
+            grep -q 'nothing is updated' "$work/error"
+            [[ $("$engine" inspect -f '{{.State.StartedAt}}' molnheim) == "$started" ]]
         fi
     done
     "$engine" stop -t 95 molnheim

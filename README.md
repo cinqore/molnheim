@@ -73,6 +73,21 @@ The first start builds the image, which takes some minutes. Then open [http://12
 
 For a remote server, run `ssh -L 8080:127.0.0.1:8080 user@server` on your computer first, or [set up HTTPS](doc/configuration.md#https-and-reverse-proxy).
 
+Then follow [your first hour](doc/first-hour.md): add a host, make a VM, back it up and restore it.
+
+### With the ready-made image
+
+Every version is also published as an image for x86-64 and ARM, so that nothing is built on your machine:
+
+```bash
+mkdir molnheim && cd molnheim
+curl -fsSLo compose.yml https://raw.githubusercontent.com/cinqore/molnheim/main/compose.image.yml
+docker compose up -d --wait
+docker compose exec molnheim cat config/setup_token
+```
+
+To update it: `docker compose pull && docker compose up -d --wait`. [Which tags there are](doc/install.md#the-ready-made-image).
+
 ### Without internet access
 
 1. On a machine with internet access and Docker or Podman, pack Molnheim into one file, `molnheim-offline.tar`:
@@ -97,7 +112,7 @@ To update, do the same with a new file: your settings and data stay, and a backu
 
 **Good to know**
 
-- The data is in four named volumes. To [choose folders or names](doc/install.md#storage), set them in `.env` before the first start.
+- The data is in five named volumes. To [choose folders or names](doc/install.md#storage), set them in `.env` before the first start.
 - To update, follow the [upgrade guide](doc/upgrading.md).
 - `docker compose exec molnheim molnheim help` lists the [administrative commands](doc/configuration.md#container-operations).
 
@@ -105,6 +120,7 @@ To update, do the same with a new file: your settings and data stay, and a backu
 
 | To | Read |
 | --- | --- |
+| Begin | [Your first hour](doc/first-hour.md) |
 | Install and update | [Installation](doc/install.md) · [Upgrading](doc/upgrading.md) · [Configuration](doc/configuration.md) |
 | Add hosts and VMs | [Hosts](doc/compute-nodes.md) · [VM administration](doc/configuration.md#vm-administration) · [Large environments](doc/large-environments.md) |
 | Keep them running | [Availability](doc/availability.md) · [Backups](doc/backups.md) · [Monitoring and notifications](doc/monitoring.md) |

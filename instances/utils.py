@@ -672,6 +672,17 @@ def get_random_mac_address():
     return mac
 
 
+CLONES = 20  # of one VM asked for at once
+
+
+def numbered(name, count):
+    """The names of several clones: one that ends in a number counts on from it, another gets -01, -02 and so on."""
+    head, digits = re.fullmatch(r"(.*?)(\d*)", name).groups()
+    if not digits:
+        head, digits = f"{name}-", "01"
+    return [f"{head}{number:0{len(digits)}d}" for number in range(int(digits), int(digits) + count)]
+
+
 def get_clone_disk_name(disk, prefix, clone_name):
     """A volume name for the clone's copy of disk: the clone's name in place of
     the source's (prefix), else before the disk's device and name, so two disks

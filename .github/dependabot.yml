@@ -18,6 +18,8 @@ updates:
     directory: /dev
     schedule:
       interval: monthly
+    # a lowest version that takes the new one is left alone: conf/runtime.lock says what the image gets
+    versioning-strategy: increase-if-necessary
     cooldown:
       default-days: 7
     groups:

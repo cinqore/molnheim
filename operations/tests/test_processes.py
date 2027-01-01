@@ -147,6 +147,8 @@ class ProcessTestCase(TransactionTestCase):
         nxt = self.spawn(_worker, self.dir)
         try:
             self.assertTrue(self.wait(lambda: Operation.objects.get(pk=op.pk).state in Operation.TERMINAL))
+            if Operation.objects.get(pk=op.pk).state == Operation.CANCELLED:  # the job made anew comes a moment after
+                self.assertTrue(self.wait(op.children.exists))
         finally:
             os.kill(nxt.pid, signal.SIGTERM)
             nxt.join(15)

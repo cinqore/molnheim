@@ -102,7 +102,7 @@ def domain(vm):
     agent = "" if vm.name == "files-01" else "<channel type='unix'><target type='virtio' name='org.qemu.guest_agent.0' state='connected'/></channel>"
     return f"""<domain type='test' xmlns:test='http://libvirt.org/schemas/domain/test/1.0'><name>{vm.name}</name><uuid>{vm.uuid}</uuid><memory>{memory << 20}</memory><vcpu>{cpus}</vcpu>
 <os><type arch='x86_64' machine='q35'>hvm</type></os><devices><disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='/srv/vm-disks/{vm.name}.qcow2'/><target dev='vda' bus='virtio'/></disk>{media}
-<interface type='network'><mac address='52:54:00:00:{vm.pk % 256:02x}:01'/><source network='{("default", "vlan100", "vlan110")[vm.pk % 3]}'/><model type='{"e1000" if old else "virtio"}'/></interface>{agent}<graphics type='vnc'/>
+<interface type='{"bridge" if vm.pk == 2 else "network"}'><mac address='52:54:00:00:{vm.pk % 256:02x}:01'/>{"<source bridge='ovs0'/><vlan><tag id='100'/></vlan><virtualport type='openvswitch'/>" if vm.pk == 2 else f"<source network='{('default', 'vlan100', 'vlan110')[vm.pk % 3]}'/>"}<model type='{"e1000" if old else "virtio"}'/></interface>{agent}<graphics type='vnc'/>
 </devices><test:runstate>1</test:runstate></domain>"""
 
 

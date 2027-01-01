@@ -54,7 +54,9 @@ def linux(vms):
     """Those that may be Linux, all that the server can look after: without the ones whose guest agent or definition says another system, or whose
     definition has what only Windows is given."""
     newest = SavedConfig.objects.filter(instance=OuterRef("pk")).order_by("-pk").values("xml")[:1]
-    for vm in vms.annotate(kept=Subquery(newest)):
+    hosts = Compute.objects.prefetch_related("tags").in_bulk()  # each once, not with every VM of it
+    for vm in vms.defer("open_findings", "tuning_ack", "elsewhere").annotate(kept=Subquery(newest)):
+        vm.compute = hosts.get(vm.compute_id) or vm.compute
         name = vm.file_systems.get("os") or (defined_os(vm.kept)[0] if vm.kept else "")
         if not name.strip().lower().startswith(NOT_LINUX) and (name or "<hyperv" not in (vm.kept or "")):
             yield vm
@@ -66,7 +68,7 @@ class Inventory:
     def __init__(self, server):
         places = server.places()
         self.vms, self.names, self.hosts = {}, {}, {}
-        for vm in linux(Instance.objects.filter(is_template=False).select_related("compute").prefetch_related("compute__tags")):
+        for vm in linux(Instance.objects.filter(is_template=False)):
             if not places.covers(vm):
                 continue
             self.vms[_uuid(vm.uuid)] = vm

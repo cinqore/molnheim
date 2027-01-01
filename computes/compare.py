@@ -129,7 +129,7 @@ def run():
     _running.start()
 
 
-def _known():
+def known():
     """[(cluster's answers, {id: host of it now})]"""
     hosts = {}
     for host in Compute.objects.all():
@@ -137,15 +137,15 @@ def _known():
     return [(cluster.compared, hosts.get((cluster.datacenter, cluster.customer, cluster.name), {})) for cluster in Cluster.objects.exclude(compared={})]
 
 
-def unmovable():
-    """[{host, source, what}]: hosts that lack what VMs of another one would need there."""
-    return [{"host": hosts[target], "source": hosts[source], "what": what} for told, hosts in _known() for target, source, what in told["needs"]
+def unmovable(compared=None):
+    """[{host, source, what}]: hosts that lack what VMs of another one would need there. compared: what known gave, read once for several"""
+    return [{"host": hosts[target], "source": hosts[source], "what": what} for told, hosts in compared or known() for target, source, what in told["needs"]
             if target in hosts and source in hosts and not hosts[target].maintenance]
 
 
-def unlike():
+def unlike(compared=None):
     """[{host, what}]: hosts set up otherwise than most of their cluster."""
-    return [{"host": hosts[pk], "what": what} for told, hosts in _known() for pk, what in told.get("unlike", ()) if pk in hosts]
+    return [{"host": hosts[pk], "what": what} for told, hosts in compared or known() for pk, what in told.get("unlike", ()) if pk in hosts]
 
 
 def of(host):
@@ -153,10 +153,10 @@ def of(host):
     return next((row["what"] for row in unlike() if row["host"].pk == host.pk), [])
 
 
-def unusable():
+def unusable(compared=None):
     """[{host, storage: [(what, which)]}]: hosts that cannot use some of their cluster's storage."""
     rows = {}
-    for told, hosts in _known():
+    for told, hosts in compared or known():
         for pk, item, detail in told["storage"]:
             if pk in hosts:
                 rows.setdefault(pk, {"host": hosts[pk], "storage": []})["storage"].append((item, detail))

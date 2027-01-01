@@ -142,6 +142,46 @@ STUB
     grep -q 'Cannot verify database compatibility' error
     test ! -f recovered
 )
+# It tells from which version to which, and leaves the panel that runs alone when it is the same one.
+cat > bin/docker <<'STUB'
+#!/bin/sh
+echo "$*" >> "$PWD/commands"
+case "$1 $2" in
+    load*) echo "Loaded image: molnheim:next" ;;
+    "image inspect")
+        case "$*" in
+            *Labels*old-image) printf 'org.opencontainers.image.version=0.1\norg.opencontainers.image.revision=aaaaaaaaaaaaaaaaaaaa\n' ;;
+            *Labels*) printf 'org.opencontainers.image.version=0.2\norg.opencontainers.image.created=2030-01-01T10:00:00Z\n' ;;
+            *) echo sha256:new-image ;;
+        esac ;;
+    inspect*)
+        case "$*" in
+            *"/srv/molnheim/data"*) echo "$(pwd -P)/data" ;;
+            *"/srv/molnheim/config"*) echo "$(pwd -P)/config" ;;
+            *Running*) echo true ;;
+            *) cat runs ;;
+        esac ;;
+esac
+STUB
+(cd ../panel
+    export MOLNHEIM_ENGINE=docker
+    mv backups/*.tar.gz second/
+    echo sha256:old-image > runs
+    sh update.sh > out
+    grep -qx 'Updating Molnheim from 0.1, aaaaaaaaaaaa to 0.2, built 2030-01-01T10:00:00Z' out
+    echo sha256:new-image > runs
+    mv backups/*.tar.gz second/
+    : > commands
+    if sh update.sh > out 2> error; then exit 1; fi
+    grep -q 'is running already, and .env is unchanged: nothing is updated' error
+    if grep -q '^stop\|up -d' commands; then exit 1; fi
+    echo '# another setting' >> .env  # applied by an update to the same version
+    sh update.sh > out
+    grep -q 'anew, the version that is installed' out
+    grep -q 'up -d' commands
+    mv backups/*.tar.gz second/
+    sh update.sh --again > /dev/null
+)
 # The bundle: packed with a stand-in for Docker, unpacked and installed as the guide says
 mkdir -p "$tmp/source/deploy/offline" "$tmp/bin" "$tmp/away"
 cp "$root"/deploy/offline/*.sh "$root/deploy/offline/.env.example" "$root/deploy/offline/docker-compose.yml" "$tmp/source/deploy/offline/"

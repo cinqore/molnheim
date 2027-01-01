@@ -271,5 +271,5 @@ class PoolListTests(TestCase):
         # what may be done with each, as on its page
         self.assertEqual([row.xpath(".//td[6]//button/@name") for row in rows],
                          [["stop", "unset_autostart"], ["stop", "set_autostart"], ["start", "set_autostart", "delete"]])
-        self.assertEqual(page.xpath("//div[contains(@class,'progress-bar')]/@class"),
+        self.assertEqual(page.xpath("//table//div[contains(@class,'progress-bar')]/@class"),
                          ["progress-bar ", "progress-bar bg-danger"])

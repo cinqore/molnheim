@@ -128,6 +128,8 @@ def os_family(name):
 def defined_os(xml):
     """(name, family) of the libosinfo id a tool such as virt-install wrote
     into the definition (http://almalinux.org/almalinux/9: almalinux 9)."""
+    if "libosinfo" not in xml:  # most have none: not worth to read all of it
+        return "", ""
     ids = etree.fromstring(xml).xpath("/domain/metadata/*[local-name()='libosinfo']/*[local-name()='os']/@id")
     if not ids:
         return "", ""

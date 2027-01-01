@@ -39,7 +39,7 @@ def index(request):
         "tab": "patches", "servers": servers, "one": servers[0] if len(servers) == 1 else None, "installs": any(server.may_install for server in servers),
         "read": bool(places), "states": known, "strangers": [state for state in states if state.host is None],
         "plans": PatchPlan.objects.select_related("state__instance").order_by("due", "state__name"), "zone": timezone.get_current_timezone_name(),
-        "missing": [vm for vm in reader.linux(Instance.objects.filter(is_template=False, patch_state=None).select_related("compute").prefetch_related("compute__tags").order_by("name"))
+        "missing": [vm for vm in reader.linux(Instance.objects.filter(is_template=False, patch_state=None).order_by("name"))
                     if any(place.covers(vm) for place in places)] if places else [],
         "totals": {"security": sum(state.security > 0 for state in known), "reboot": sum(state.reboot for state in known),
                    "clean": sum(not state.total and state.read_at is not None for state in known)}})

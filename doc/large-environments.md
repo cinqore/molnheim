@@ -1,6 +1,6 @@
 # Large environments
 
-Molnheim changes how it works above 500 hosts and VMs together: lists are by cluster or by search, the inventory reads a branch as you open it, and the overviews show what the monitor last read instead of asking every host. There is nothing to turn on. It was tried with 2,300 hosts and 23,000 VMs in 293 clusters.
+Molnheim changes how it works above 500 hosts and VMs together: lists are by cluster or by search, the inventory reads a branch as you open it, and the overviews show what the monitor last read instead of asking every host. There is nothing to turn on. It was tried with 2,300 hosts and 23,000 VMs in 293 clusters, on SQLite and on PostgreSQL. The slowest pages, such as the dashboard and Health, took one to three seconds there, and most others less than one.
 
 ## Choose PostgreSQL
 

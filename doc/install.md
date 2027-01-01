@@ -9,11 +9,27 @@ Follow [Get started](../README.md#get-started) in the readme. It builds the imag
 
 For a guided installation, run `./install.sh` in the checkout. It checks Docker, asks for the host name and port, offers folders instead of volumes, and waits until the panel answers. It keeps an existing `.env`.
 
+## The ready-made image
+
+`compose.image.yml` runs the published image instead of building one. The [readme](../README.md#with-the-ready-made-image) has the commands. It uses the same volumes and the same `.env` as a build from the source, so an installation can change from one to the other under the same project name.
+
+| Tag | What it is |
+| --- | --- |
+| `ghcr.io/cinqore/molnheim:0.1` | The newest build of version 0.1, which the file uses |
+| `ghcr.io/cinqore/molnheim:latest` | The newest build of any version |
+| `ghcr.io/cinqore/molnheim:sha-COMMIT` | One build, which never changes |
+
+To stay on one build, or to use the image of a fork, set `MOLNHEIM_IMAGE` in `.env`. Administration shows at the foot of its menu which build runs.
+
+If `docker compose pull` answers `denied` or `unauthorized`, the image is not public. Sign in first with `docker login ghcr.io`, your GitHub name and a token that may read packages.
+
 ## Without internet access
 
 The [readme](../README.md#without-internet-access) has the steps. They work with Docker Compose and with Podman; use the same one for as long as the installation lives. On Synology DSM, install Container Manager and use `/volume1/docker/molnheim` in place of `/opt/molnheim`.
 
 The settings are in `/opt/molnheim/.env`, as plain `KEY=value` lines without quotes. Run `sh /opt/molnheim/update.sh` after a change.
+
+`update.sh` says from which version to which it updates. When the image is the one that runs already and `.env` is unchanged, it stops and changes nothing: run `install.sh` of the new bundle again and read its message, or start the same version anew with `update.sh --again`.
 
 | To | Do this |
 | --- | --- |

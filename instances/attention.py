@@ -247,16 +247,13 @@ def _vms(**found):
 
 def _unprotected():
     """The VMs without a usable backup; none is missed where nothing is backed up."""
-    from vmbackups.models import BackupPolicy, BackupTarget
+    from vmbackups.models import BackupTarget
     from vmbackups.utils import pending_deletes
-    from vmbackups.views import protection
+    from vmbackups.views import uncovered
 
     if not BackupTarget.objects.exists():
         return []
-    schedules = ((policy, vm) for policy in BackupPolicy.objects.filter(enabled=True)
-                 for vm in policy.vms().only("pk", "compute"))
-    coverage = protection(schedules=schedules, deleting=pending_deletes())["coverage"]
-    return [row for row in coverage if not row.point or row.overdue]
+    return uncovered(pending_deletes())
 
 
 def _unpatched():
@@ -294,12 +291,14 @@ def _missed():
 
 
 def _waiting():
-    count = Operation.objects.filter(state=Operation.QUEUED, created_at__lt=timezone.now() - WAITS).count()
+    # one that waits for another job, such as the next of several clones, says so itself
+    count = Operation.objects.filter(state=Operation.QUEUED, created_at__lt=timezone.now() - WAITS).exclude(intent__has_key="waits").count()
     return [{"what": "queue", "count": count}] if count else []
 
 
 def found():
     """The findings: of the VMs as the monitor last read them, a few minutes ago at most."""
+    compared = compare.known()
     rows = {
         "expired": expired().select_related("compute"),
         "agents": _vms(agent_acknowledged=False).exclude(agent_issue="").select_related("compute"),
@@ -307,9 +306,9 @@ def found():
         "disks": _vms(disk_acknowledged=False).exclude(disk_warning=""),
         "filling": filling(),
         "together": broken(),
-        "storage": compare.unusable(),
-        "unmovable": compare.unmovable(),
-        "unlike": compare.unlike(),
+        "storage": compare.unusable(compared),
+        "unmovable": compare.unmovable(compared),
+        "unlike": compare.unlike(compared),
         "waiting": _waiting(),
         "backups": _broken_backups(),
         "missed": _missed(),

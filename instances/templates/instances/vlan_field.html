@@ -1,0 +1,6 @@
+{# The VLAN of a network card, where its source (the select "of") takes one: card_vlan.js. current: what it has #}{% load i18n %}
+<div class="{{ size|default:'col-12' }}" data-vlan-of="{{ of }}"{% if not takes %} hidden{% endif %}>
+    <label class="form-label" for="{{ name }}">{% trans "VLAN" %}</label>
+    <input class="form-control font-monospace" type="text" inputmode="numeric" id="{{ name }}" name="{{ name }}" value="{{ current }}" autocomplete="off" maxlength="200" list="vlans-in-use" aria-describedby="{{ name }}-help"{% if not takes %} disabled{% endif %}>
+    <div class="form-text" id="{{ name }}-help">{% trans "A number from 1 to 4094, or several for a trunk, as 100, 110-115. Empty: that of the network, if it has one." %}</div>
+</div>

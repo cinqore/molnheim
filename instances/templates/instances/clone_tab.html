@@ -37,6 +37,11 @@
                data-failed="{% trans 'DHCP lookup failed. The address is unchanged.' %}"
                data-suggested="{% trans 'Suggested an unused DHCP name. Use Look up DHCP MAC to apply its reservation.' %}"
                data-manual="{% trans 'DHCP lookup failed. Enter the name manually.' %}" data-no-name="{% trans "No unused DHCP name found. Enter a clone name manually." %}">{% trans "Enter a name or suggest an unused DHCP reservation. Changing the name updates the volume names." %}</p>
+            <div class="row g-2 mt-2 align-items-end">
+                <div class="col-5 col-sm-3"><label class="form-label" for="clone-count">{% trans "Number of clones" %}</label>
+                    <input class="form-control" id="clone-count" name="clone-count" type="number" min="1" max="20" value="1" inputmode="numeric" required aria-describedby="clone-names"></div>
+                <output class="col small text-body-secondary pb-2" id="clone-names" for="clone-count clone_name"></output>
+            </div>
             {% elif app_settings.CLONE_INSTANCE_AUTO_NAME == 'True' %}
             <label class="form-label" for="clone_instance_auto_name">{% trans "Clone name" %}</label>
             <input class="form-control" id="clone_instance_auto_name" type="text" value="{% trans "Automatic" %}" disabled>
@@ -73,19 +78,21 @@
             {% for network in instance.config_networks %}
             <div class="border rounded p-3 mb-3" role="group" aria-labelledby="clone-net-{{ forloop.counter0 }}">
                 <h3 class="h6 mb-1" id="clone-net-{{ forloop.counter0 }}">{% bs_icon 'ethernet' %} eth{{ forloop.counter0 }}</h3>
-                <p class="small text-body-secondary mb-3">{% blocktrans with network=network.nic|default:_("none") %}The VM's card is in {{ network }}.{% endblocktrans %}</p>
+                <p class="small text-body-secondary mb-3">{% blocktrans with network=network.nic|default:_("none") %}The VM's card is in {{ network }}.{% endblocktrans %}{% if network.vlan %} VLAN {{ network.vlan }}.{% endif %}</p>
                 <div class="row g-3">
-                    {% if network.type != "hostdev" %}
+                    {% if network.type != "hostdev" %}{% takes_vlan network vlan_hints.sources as takes %}
                     <div class="col-12">
-                        <label class="form-label" for="clone-net-source-{{ forloop.counter0 }}">{% trans "Network or VLAN" %}</label>
+                        <label class="form-label" for="clone-net-source-{{ forloop.counter0 }}">{% trans "Network" %}</label>
                         <select class="form-select" id="clone-net-source-{{ forloop.counter0 }}" name="clone-net-source-{{ forloop.counter0 }}" data-shown>
-                            <option value="" selected>{% blocktrans with nic=network.nic|default:_("none") %}{{ nic }}, as it is{% endblocktrans %}</option>
-                            <optgroup label="{% trans "Networks" %}">{% for name in networks_host %}<option value="net:{{ name }}">{{ name }}</option>{% endfor %}</optgroup>
-                            <optgroup label="{% trans "Interfaces" %}">{% for name in interfaces_host %}<option value="iface:{{ name }}">{{ name }}</option>{% endfor %}</optgroup>
+                            <option value="" selected{% if takes %} data-vlans{% endif %}>{% blocktrans with nic=network.nic|default:_("none") %}{{ nic }}, as it is{% endblocktrans %}</option>
+                            <optgroup label="{% trans "Networks" %}">{% for name in networks_host %}<option value="net:{{ name }}"{% if "net:"|add:name in vlan_hints.sources %} data-vlans{% endif %}>{{ name }}</option>{% endfor %}</optgroup>
+                            <optgroup label="{% trans "Interfaces" %}">{% for name in interfaces_host %}<option value="iface:{{ name }}"{% if "iface:"|add:name in vlan_hints.sources %} data-vlans{% endif %}>{{ name }}</option>{% endfor %}</optgroup>
                         </select>
                     </div>
+                    {% with n=forloop.counter0|stringformat:"s" %}{% with of="clone-net-source-"|add:n name="clone-net-vlan-"|add:n %}{% include "instances/vlan_field.html" with current=network.vlan takes=takes %}{% endwith %}{% endwith %}
                     {% endif %}
-                    <div class="col-12">
+                    <p class="col-12 small text-body-secondary mb-0" data-several hidden>{% trans "Each clone gets an address of its own." %}</p>
+                    <div class="col-12" data-single>
                         <label class="form-label" for="clone-net-mac-{{ forloop.counter0 }}">{% trans "New MAC address" %}</label>
                         <div class="input-group">
                             <input class="form-control font-monospace" id="clone-net-mac-{{ forloop.counter0 }}" name="clone-net-mac-{{ forloop.counter0 }}" type="text" value="{{ network.mac }}" data-new-mac>
@@ -114,8 +121,9 @@
             <div{% if not forloop.first %} class="border-top pt-3 mt-3"{% endif %}>
                 <p class="small mb-2"><strong>{{ disk.dev }}</strong> <span class="text-body-secondary text-break">{% if disk.storage %}{% blocktrans with pool=disk.storage %}{{ pool }} pool{% endblocktrans %}{% else %}{{ disk.path }}{% endif %}, {{ disk.format }}</span></p>
                 {% if not disk.storage %}<p class="small text-warning-emphasis mb-2"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {% trans "This disk is in no storage pool of the host, so it cannot be copied. Make a pool of its directory first." %}</p>{% endif %}
-                <label class="form-label small" for="disk_name-{{ disk.dev }}">{% trans "New volume name" %}</label>
-                <input class="form-control" id="disk_name-{{ disk.dev }}" name="disk-{{ disk.dev }}" type="text" value="{{ disk.image|last_part }}" data-image="{{ disk.image|last_part }}">
+                <p class="small text-body-secondary mb-0" data-several hidden>{% trans "Each clone's volume is named after the clone." %}</p>
+                <div data-single><label class="form-label small" for="disk_name-{{ disk.dev }}">{% trans "New volume name" %}</label>
+                <input class="form-control" id="disk_name-{{ disk.dev }}" name="disk-{{ disk.dev }}" type="text" value="{{ disk.image|last_part }}" data-image="{{ disk.image|last_part }}"></div>
                 {# a running or paused VM's disks are copied by a backup job, which does not preallocate #}
                 {% if disk.format == 'qcow2' and instance.status == 5 %}
                 <div class="form-check mt-2">

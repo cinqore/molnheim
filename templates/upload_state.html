@@ -1,0 +1,15 @@
+{# how far the uploads of exports are (upload_state.js) #}{% load i18n %}{% load upload_place from common_tags %}{% upload_place as to %}
+<div {% if id %}id="{{ id }}" {% endif %}class="uploads {{ class }}" data-uploads data-user="{{ request.user.pk }}" data-next="{{ next|default:to.next }}" data-nobody="{{ to.nobody }}"
+     data-left="{% trans "%(time)s left" %}" data-of="{% trans "%(done)s of %(total)s" %}" data-done="{% trans "Uploaded. Next: the host." %}" data-waits="{% trans "Waits for the one before" %}"
+     data-stopped="{% trans "Stopped: choose the same files again, and it goes on where it was." %}" hidden>
+    <ul class="list-unstyled mb-0" data-rows aria-label="{% trans "Uploads" %}"></ul>
+    <template><li class="upload-row" data-id="">
+        <div class="d-flex align-items-baseline gap-2"><strong class="text-break" data-name></strong><span class="ms-auto upload-share" data-percent></span></div>
+        <div class="progress" role="progressbar" aria-label="{% trans "Upload" %}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-bar><div class="progress-bar"></div></div>
+        <div class="d-flex align-items-center gap-2"><span class="small me-auto" data-told></span>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-again hidden>{% trans "Go on" %}</button>
+            {% if show %}<button class="btn btn-sm btn-link" type="button" data-show>{% trans "Show" %}</button>{% else %}<span data-show hidden></span>{% endif %}
+            <a class="btn btn-sm btn-primary" data-next{% if show %} data-vm-panel="{% trans "Import from VMware" %}" data-panel-name=""{% endif %}>{% trans "Next" %}</a>
+            <button class="btn-close" type="button" data-leave aria-label="{% trans "Close" %}"></button></div>
+    </li></template>
+</div>

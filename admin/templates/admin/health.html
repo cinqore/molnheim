@@ -11,7 +11,7 @@
   <p class="mb-2">{% blocktrans %}A proxy stands in front of the panel, and everyone behind it is seen as {{ proxy }}. Failed sign-ins of all users count together, and the log does not tell where anyone came from.{% endblocktrans %}</p>
   <p class="mb-1">{% trans "Add this line to .env on the Docker host and recreate the container. Use gateway in the place of the address when it is the one of Docker's own gateway, as for a proxy on the Docker host itself." %}</p>
   <pre class="mb-0 user-select-all">MOLNHEIM_TRUSTED_PROXIES={{ proxy }}</pre></div>{% endif %}
-<p class="text-body-secondary small">Molnheim {{ version }} · {{ commit|truncatechars:14 }} · Django {{ django }} · {{ database }} · {{ checked_at|when:"s" }}</p>
+<p class="text-body-secondary small">Molnheim {{ version }} · {{ commit|truncatechars:14 }}{% if built %} · {% blocktrans with date=built|when:"d" %}built {{ date }}{% endblocktrans %}{% endif %} · Django {{ django }} · {{ database }} · {{ checked_at|when:"s" }}</p>
 <div class="fleet-grid fleet-four mb-4">
   <div class="fleet-tile">
     <span><i class="bi bi-activity"></i> {% trans "Job worker" %}</span>

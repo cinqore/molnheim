@@ -169,6 +169,7 @@ urlpatterns = [
     path("<int:pk>/services/", services.services, name="services"),
     path("<int:pk>/services/<int:check_id>/", services.change, name="service_change"),
     path("import/", vmware.import_vm, name="import_vm"),
+    path("import/window/", vmware.upload_window, name="vmware_window"),
     path("import/upload/", vmware_upload.begin, name="vmware_begin"),
     path("import/<uuid:key>/files/<int:number>/", vmware_upload.part, name="vmware_part"),
     path("import/<uuid:key>/remove/", vmware_upload.remove, name="vmware_remove"),

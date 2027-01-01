@@ -448,7 +448,15 @@ def import_vm(request):
     for name in ("host", "panel", "new"):
         query.pop(name, None)
     chosen = reverse("instances:import_vm_on", args=[NOBODY, host.pk]) if host else f"{reverse('instances:index')}?{urlencode({'new': 1, 'vmware': NOBODY})}{'&' + query.urlencode() if query else ''}"
-    return render(request, "instances/import_vm.html", {"waiting": vmware_upload.waiting(request.user), "next": chosen, "nobody": NOBODY})
+    return render(request, "instances/import_vm.html", {"waiting": vmware_upload.waiting(request.user), "next": chosen, "nobody": NOBODY, "uploads_here": True})
+
+
+@superuser_only
+@require_http_methods(["GET"])
+def upload_window(request):
+    """The small window that sends the exports, so that the panel can be used meanwhile."""
+    request.in_panel = True  # without the menus
+    return render(request, "instances/upload_window.html")
 
 
 @superuser_only

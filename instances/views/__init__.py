@@ -63,7 +63,7 @@ from vmbackups.utils import backup_problem, vm_tab
 
 from .. import cloudinit
 from .. import usage as vm_usage
-from .. import levels, pies, restart_copy, trends, utils, wastebasket
+from .. import levels, pies, restart_copy, trends, utils, vlans, wastebasket
 from ..api.serializers import DestroyOptionsSerializer
 from ..forms import ConsoleForm
 from ..snapshot_review import note_review
@@ -657,6 +657,11 @@ def _instance_page(request, pk, instance, compute, restart_context=None):
         return sorted(instance.proxy.get_ifaces())
 
     @functools.cache
+    def vlan_hints():
+        """The sources of a network card that take a VLAN, and the VLANs in use on the host"""
+        return {"sources": vlans.choices(instance.compute, instance.proxy), "used": vlans.offered(instance.compute, instance.proxy)["vlans"]}
+
+    @functools.cache
     def storages_host():
         return sorted(instance.proxy.get_storages(True))
 
@@ -799,6 +804,7 @@ def _instance_page(request, pk, instance, compute, restart_context=None):
         "tpm_support": tpm_support,
         "networks_host": networks_host,
         "interfaces_host": interfaces_host,
+        "vlan_hints": vlan_hints,
         "nwfilters_host": nwfilters_host,
         "storages_host": storages_host,
         "pool_facts": pool_facts,

@@ -33,6 +33,13 @@ When dependencies change, regenerate [the runtime lock](conf/runtime.lock) using
 
 `python dev/pictures.py` takes the website's pictures of that panel. Keep every name in it invented: the pictures are published.
 
+The pages are tested in Chrome and in WebKit, the engine of Safari:
+
+```sh
+MOLNHEIM_BROWSER_TESTS=1 python manage.py test molnheim.tests.test_browser   # needs playwright and Chrome
+MOLNHEIM_WEBKIT_TESTS=1 xvfb-run -a python manage.py test molnheim.tests.test_webkit   # needs webkit2gtk-driver
+```
+
 ## Before tagging
 
 The Docker job builds the image and updates a panel of the image that was published last to it, on a copy as `rehearse-update.sh` does. `bash dev/test-update.sh OLD NEW` does the same with two images of yours.

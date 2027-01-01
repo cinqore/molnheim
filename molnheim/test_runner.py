@@ -69,3 +69,9 @@ class TestRunner(DiscoverRunner):
                     suffix=str(index + 1), verbosity=self.verbosity, keepdb=self.keepdb
                 )
         return old_config
+
+    def suite_result(self, suite, result, **kwargs):
+        if os.environ.get("GITHUB_ACTIONS") == "true":  # the run's page then names the tests, and not only a code
+            for test, trace in [*result.failures, *result.errors][:9]:
+                print(f"::error title=Test failed::{test}: {trace.strip().splitlines()[-1][:300]}", flush=True)
+        return super().suite_result(suite, result, **kwargs)

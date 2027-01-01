@@ -72,19 +72,13 @@ CHECK = """() => {
 }"""
 
 
-@tag("processes")  # its server and browser are no matter of a pool's worker
-@skipUnless(os.getenv("MOLNHEIM_BROWSER_TESTS") == "1", "MOLNHEIM_BROWSER_TESTS=1 runs them")
-@override_settings(ALLOWED_HOSTS=["*"])
-class BrowserTests(StaticLiveServerTestCase):
+class PagesCase(StaticLiveServerTestCase):
+    """A panel with a little of everything, for the tests in Chrome and in WebKit"""
     serialized_rollback = True  # the settings the migrations made
     LOOKS = {"light": ("molnheim-light", 1300, 900), "dark": ("molnheim-dark", 1300, 900), "phone": ("molnheim-light", 390, 844),
              "another theme": ("darkly", 1300, 900)}
 
     def setUp(self):
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError as err:
-            raise SkipTest("playwright is not installed") from err
         # libvirt's test driver in place of a host: one running VM, one pool and one network
         real = libvirt.open
         self.driver = real("test:///default")  # kept open: what is defined stays for the others
@@ -116,18 +110,11 @@ class BrowserTests(StaticLiveServerTestCase):
         client = Client()
         client.force_login(self.user)
         self.session = client.cookies["sessionid"].value
-        self.addCleanup(os.environ.pop, "DJANGO_ALLOW_ASYNC_UNSAFE", None)
-        os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "1"  # playwright's loop runs in this thread; the ORM is used beside it
-        self.playwright = sync_playwright().start()
-        self.addCleanup(self.playwright.stop)
-        self.browser = self.playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL", "chrome"),
-                                                       args=["--no-sandbox"] if os.geteuid() == 0 else [])
-        self.addCleanup(self.browser.close)
 
     def pages(self):
         vm = reverse("instances:instance", args=[self.vm.pk])
         scope = "?site=Site&customer=Example&cluster=Main"
-        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), vm + "#disks", vm + "#processor", vm + "#network",
+        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), reverse("instances:vmware_window"), vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
                 reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 
@@ -142,6 +129,25 @@ class BrowserTests(StaticLiveServerTestCase):
                 reverse("instances:scheduled", args=[self.vm.pk]), reverse("instances:snapshot_schedules"), reverse("instances:snapshot_schedule", args=[self.snapshots.pk]),
                 reverse("add_host"), reverse("compute_update", args=[self.host.pk]), reverse("notify:targets"), reverse("notify:target_new") + "?kind=rocketchat", reverse("notify:target_new") + "?kind=snmp",
                 reverse("patches:index"), reverse("accounts:profile"), reverse("appsettings")]
+
+
+@tag("processes")  # its server and browser are no matter of a pool's worker
+@skipUnless(os.getenv("MOLNHEIM_BROWSER_TESTS") == "1", "MOLNHEIM_BROWSER_TESTS=1 runs them")
+@override_settings(ALLOWED_HOSTS=["*"])
+class BrowserTests(PagesCase):
+    def setUp(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as err:
+            raise SkipTest("playwright is not installed") from err
+        super().setUp()
+        self.addCleanup(os.environ.pop, "DJANGO_ALLOW_ASYNC_UNSAFE", None)
+        os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "1"  # playwright's loop runs in this thread; the ORM is used beside it
+        self.playwright = sync_playwright().start()
+        self.addCleanup(self.playwright.stop)
+        self.browser = self.playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL", "chrome"),
+                                                       args=["--no-sandbox"] if os.geteuid() == 0 else [])
+        self.addCleanup(self.browser.close)
 
     def open(self, look, signed_in=True):
         theme, width, height = self.LOOKS[look]
@@ -752,14 +758,21 @@ class BrowserTests(StaticLiveServerTestCase):
                     broken.append(1)
                     return route.abort()
                 return route.continue_()
-            page.route("**/files/**", once)
+            page.context.route("**/files/**", once)
             field = page.locator("#vmware-files")
             field.set_input_files([{"name": "a.iso", "mimeType": "", "buffer": b"x"}])
             self.assertTrue(page.is_visible("#vmware-upload [data-error]") and page.is_disabled("#vmware-upload [type=submit]"))
             field.set_input_files([{"name": "db.vmdk", "mimeType": "", "buffer": disk}])
-            page.click("#vmware-upload [type=submit]")
-            page.wait_for_url("**vmware=*")
-            page.wait_for_selector("#creation-steps [aria-current=step]:has-text('2.')")
+            with page.context.expect_page() as opened:  # a window of its own sends it, while this one goes elsewhere
+                page.click("#vmware-upload [type=submit]")
+            page.wait_for_selector("[data-going]")
+            page.goto(self.live_server_url + reverse("operations:jobs"))
+            if not opened.value.is_closed():
+                opened.value.wait_for_event("close")
+            page.click(".upload-dock [data-next]")
+            frame = page.frame_locator(PANEL)
+            frame.locator("#creation-steps [aria-current=step]:has-text('2.')").wait_for()
+            self.assertEqual(page.locator(".upload-dock .upload-row").count(), 0)
             (upload,) = VMwareUpload.objects.all()
             self.assertEqual(((vmware_upload.folder(upload) / "db.vmdk").read_bytes() == disk, broken), (True, [1]))
             self.assertEqual(vmware_upload.look(upload)["disks"], [{"name": "db.vmdk", "size": 4096 * 512}])

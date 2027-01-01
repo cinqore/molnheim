@@ -92,7 +92,7 @@ On a cluster's **Storage** page, **New pool** makes a storage pool on all its ho
 
 Export the VM in vSphere as an OVF or OVA template, after it is shut down there. Then open the menu beside **New VM** and choose **Import from VMware**. The steps are those of a new VM, with one before them:
 
-1. **Upload**: drop the OVA, the OVF with all its VMDK files, or a single VMDK. The page shows how far it is and how long it still takes. If the upload breaks off, choose the same files again: it goes on where it was.
+1. **Upload**: drop the OVA, the OVF with all its VMDK files, or a single VMDK. Several exports can be chosen together: they are uploaded one after another, and each then has steps of its own. A small window of its own does the sending, so you can go on working in the panel; the foot of each page shows how far it is, how long it still takes, and a button for the next step when it is done. Leave the small window open. If the upload breaks off, choose the same files again: it goes on where it was.
 2. **Host**, **Name and size**, **Disk and network** and **Options**: the panel reads the name, processors, memory, disks, network cards and firmware from the export, and you can change them.
 
 The rest is a job, which shows its progress: the panel copies the export over SSH, with the key it uses for the host, into the storage pool you chose. The host converts the disks to qcow2 there with `qemu-img`, and the copy is deleted. While the job runs, the pool needs room for the export and for the new disks. If it fails or is cancelled, the upload stays, so that you can try again.
@@ -126,5 +126,9 @@ Set `MOLNHEIM_READ_ONLY_HOSTS=192.0.2.11,kvm02.example.com` and recreate the con
 **Add VLANs** opens the same steps for an Open vSwitch bridge. Write the numbers, such as `100, 110, 120-125`. One network is made for each, named after its VLAN: `vlan100`, `vlan110` and so on. The bridge and the name are filled in from the networks that are there. The switch ports the hosts are on must carry the VLANs too.
 
 A Linux bridge takes no VLAN number here. Make a bridge for each VLAN on the host, and a network for each bridge.
+
+### The VLAN of one VM
+
+A network card that is connected to an Open vSwitch bridge, or to a network on one, can be in a VLAN of its own. Open the VM's **Network** tab, press **Edit** at the card and write the number, or several for a trunk. A running VM is in the new VLAN at once where its libvirt allows it. Otherwise the change waits for the next start, and the panel says so. The form for a new card and the steps of a clone have the same field. The guest's own address does not change by itself: it asks for a new one, or you set it.
 
 A cluster's **Networking** page compares its hosts. It marks a network that a host lacks, or has with another VLAN, bridge, address range or MTU. **Create where it is missing** makes it on the others as most hosts have it.

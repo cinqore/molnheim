@@ -9,6 +9,7 @@ import libvirt
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.test import TransactionTestCase
 from django.urls import reverse
 
@@ -21,7 +22,9 @@ from logs.models import Logs
 from operations.utils import words
 from operations.jobs import Cancelled, Context
 from vrtManager.util import ConnectionFailed, OperationError
+from operations import claims
 from operations.models import Claim, Operation, acquire
+from instances.utils import numbered
 
 
 def proxy():
@@ -106,10 +109,10 @@ class CloneJobTestCase(TransactionTestCase):
 
     def test_the_cards_are_moved_before_the_start(self):
         self.proxy.get_networks.return_value, self.proxy.get_ifaces.return_value = ["vlan20"], ["br0"]
-        with patch("instances.jobs.wvmInterface") as iface:
+        with patch("instances.vlans.wvmInterface") as iface, patch("instances.vlans.read", return_value={"bridges": ["br0"], "networks": [], "vlans": []}):
             iface.return_value.get_type.return_value = "bridge"
-            self.clone_with(**{"clone-net-source-0": "iface:br0", "clone-start": "true"})
-        self.proxy.move_cards.assert_called_once_with({0: ("br0", "bridge")})
+            self.clone_with(**{"clone-net-source-0": "iface:br0", "clone-net-vlan-0": "30", "clone-start": "true"})
+        self.proxy.move_cards.assert_called_once_with({0: ("br0", "bridge", True, [30])})
         names = [call[0] for call in self.proxy.method_calls]
         self.assertLess(names.index("move_cards"), names.index("start"))
         Operation.objects.all().delete()
@@ -118,6 +121,36 @@ class CloneJobTestCase(TransactionTestCase):
         _op, result = self.clone_with(name="copy2", **{"disk-vda": "copy2.qcow2", "clone-net-source-0": "net:vlan20", "clone-start": "true"})
         self.proxy.start.assert_not_called()  # it would be in the VM's network
         self.assertTrue(result["warning"])
+
+    def test_several_clones_are_made_one_after_another(self):
+        Instance.objects.create(compute=self.compute, name="web-07", uuid="12121212-3434-5656-7878-909090909091")
+
+        def ask(**fields):
+            self.client.cookies.pop("messages", None)
+            response = self.client.post(reverse("instances:clone", args=[self.source.pk]), {
+                "name": "web-08", "submission_key": f"key-{uuid4().hex[:12]}", "clone-vcpu": "2", **fields})
+            return [str(message) for message in get_messages(response.wsgi_request)]
+
+        self.assertIn("web-07", ask(**{"name": "web-06", "clone-count": "3"})[0])
+        self.assertIn("1 to 20", ask(**{"clone-count": "21"})[0])
+        self.assertFalse(Operation.objects.exists())
+        self.assertIn("3 of 3", ask(**{"clone-count": "3"})[0])
+        ops = list(Operation.objects.order_by("created_at"))
+        self.assertEqual([(op.intent["name"], op.intent["clone"]["disk-vda"], op.intent["clone"]["vcpu"], "waits" in op.intent) for op in ops],
+                         [("web-08", "web-08.qcow2", 2, False), ("web-09", "web-09.qcow2", 2, True), ("web-10", "web-10.qcow2", 2, True)])
+        self.assertEqual(len({op.intent["clone"]["clone-net-mac-0"] for op in ops}), 3)
+        # each starts when the one before has ended
+        for op in ops:
+            self.assertEqual(acquire("molnheim-test:1:a", "molnheim-test") and claims.waited_for(op), None)
+            with transaction.atomic():
+                claims.take_waited(op, None)
+            for other in ops[ops.index(op) + 1:]:
+                self.assertEqual(claims.waited_for(other), op)
+            Claim.objects.filter(operation=op).delete()
+
+    def test_the_names_of_several_clones(self):
+        for name, names in {"web": ["web-01", "web-02"], "web-09": ["web-09", "web-10"], "db7": ["db7", "db8"], "x99": ["x99", "x100"]}.items():
+            self.assertEqual(numbered(name, 2), names)
 
     def test_clone_disconnect_survives_queue(self):
         op, result = self.clone_with(**{"clone-disconnect": "true"})

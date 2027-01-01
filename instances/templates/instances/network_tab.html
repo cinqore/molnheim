@@ -22,7 +22,7 @@
                     <div class="nic-route me-auto">
                         <h3 class="h6 mb-0" id="nic-{{ forloop.counter0 }}">eth{{ forloop.counter0 }}</h3>
                         <span class="nic-wire{% if network.state == 'up' %} nic-up{% endif %}" aria-hidden="true"></span>
-                        <span class="fw-semibold">{{ network.nic|default:"—" }}</span>
+                        <span class="fw-semibold">{{ network.nic|default:"—" }}</span>{% if network.vlan %} <span class="badge text-bg-secondary">VLAN {{ network.vlan }}</span>{% endif %}
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         {# a NIC that is a host device is changed in the XML editor #}
@@ -70,7 +70,7 @@
                 </details>
                 {% endif %}
             {# the dialogs of Edit and Add QoS #}
-            {% if network.type != "hostdev" %}
+            {% if network.type != "hostdev" %}{% takes_vlan network vlan_hints.sources as takes %}
             <form action="{% url 'instances:change_network' instance.id %}" method="post" name="edit_network{{ forloop.counter0 }}">{% csrf_token %}
                 <div class="modal side-dialog side-small" id="editInstanceNetwork{{ forloop.counter0 }}" tabindex="-1" aria-labelledby="editInstanceNetworkLabel{{ forloop.counter0 }}" aria-hidden="true">
                     <div class="modal-dialog">
@@ -84,7 +84,7 @@
                             </div>
                             <div class="modal-body">
                                 {% if instance.status != 5 %}
-                                    <p class="small text-body-secondary">{% trans "The VM is running: the changes apply at its next start." %}</p>
+                                    <p class="small text-body-secondary">{% if takes %}{% trans "The VM is running: a new VLAN applies at once, other changes at its next start." %}{% else %}{% trans "The VM is running: the changes apply at its next start." %}{% endif %}</p>
                                 {% endif %}
                                 <input type="hidden" name="net-old-mac-{{ forloop.counter0 }}" value="{{ network.mac }}">
                                 <input type="hidden" name="net-seen-{{ forloop.counter0 }}" value="{{ network.seen }}">
@@ -93,19 +93,20 @@
                                         <label class="form-label" for="net-source-{{ forloop.counter0 }}">{% trans "Source" %}</label>
                                         <select class="form-select" id="net-source-{{ forloop.counter0 }}" name="net-source-{{ forloop.counter0 }}">
                                             {# the NIC keeps its source, whatever its kind, unless another is chosen #}
-                                            <option value="" selected>{% blocktrans with nic=network.nic|default:_("none") %}{{ nic }}, as it is{% endblocktrans %}</option>
+                                            <option value="" selected{% if takes %} data-vlans{% endif %}>{% blocktrans with nic=network.nic|default:_("none") %}{{ nic }}, as it is{% endblocktrans %}</option>
                                             <optgroup label="{% trans "Networks" %}">
                                                 {% for c_net in networks_host %}
-                                                <option value="net:{{ c_net }}">{{ c_net }}</option>
+                                                <option value="net:{{ c_net }}"{% if "net:"|add:c_net in vlan_hints.sources %} data-vlans{% endif %}>{{ c_net }}</option>
                                                 {% endfor %}
                                             </optgroup>
                                             <optgroup label="{% trans "Interfaces" %}">
                                                 {% for c_iface in interfaces_host %}
-                                                <option value="iface:{{ c_iface }}">{{ c_iface }}</option>
+                                                <option value="iface:{{ c_iface }}"{% if "iface:"|add:c_iface in vlan_hints.sources %} data-vlans{% endif %}>{{ c_iface }}</option>
                                                 {% endfor %}
                                             </optgroup>
                                         </select>
                                     </div>
+                                    {% with n=forloop.counter0|stringformat:"s" %}{% with of="net-source-"|add:n name="net-vlan-"|add:n %}{% include "instances/vlan_field.html" with current=network.vlan takes=takes %}{% endwith %}{% endwith %}
                                     <div class="col-sm-6">
                                         <label class="form-label" for="net-model-{{ forloop.counter0 }}">{% trans "Model" %}</label>
                                         <select class="form-select" id="net-model-{{ forloop.counter0 }}" name="net-model-{{ forloop.counter0 }}">

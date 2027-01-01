@@ -1,6 +1,8 @@
 # Modified for Molnheim.
+import logging
+
 from django.utils.translation import gettext_noop
-from libvirt import VIR_DOMAIN_AFFECT_CONFIG, VIR_DOMAIN_AFFECT_LIVE, VIR_DOMAIN_XML_SECURE
+from libvirt import VIR_DOMAIN_AFFECT_CONFIG, VIR_DOMAIN_AFFECT_LIVE, VIR_DOMAIN_XML_SECURE, libvirtError
 from lxml import etree
 from vrtManager import util
 from . import PERSISTENT_XML
@@ -8,26 +10,13 @@ from . import PERSISTENT_XML
 
 class NetworkMixin:
     def add_network(
-        self, mac_address, source, source_type="net", model="virtio", nwfilter=None
+        self, mac_address, source, source_type="net", model="virtio", nwfilter=None, switched=False, tags=None
     ):
-
-        if source_type == "net":
-            interface_type = "network"
-        elif source_type == "bridge":
-            interface_type = "bridge"
-        else:
-            interface_type = "direct"
-
         # Built with lxml so posted values are escaped, never parsed as XML.
-        iface = etree.Element("interface", type=interface_type)
+        iface = etree.Element("interface")
         if mac_address:  # otherwise libvirt generates one
             etree.SubElement(iface, "mac", address=mac_address)
-        if interface_type == "network":
-            etree.SubElement(iface, "source", network=source)
-        elif interface_type == "direct":
-            etree.SubElement(iface, "source", dev=source, mode="bridge")
-        else:
-            etree.SubElement(iface, "source", bridge=source)
+        self._connect(iface, source, source_type, switched, tags)
         if model and model != "default":  # default: no model, libvirt chooses
             etree.SubElement(iface, "model", type=model)
         if nwfilter:
@@ -95,23 +84,68 @@ class NetworkMixin:
         )
         iface.insert(1, etree.Element("source", **source_attrs))
 
+    @staticmethod
+    def _tag(iface, tags):
+        """Puts a card in these VLANs, several for a trunk, or in none; one that is in them keeps how."""
+        tags = [str(tag) for tag in tags]
+        if iface.xpath("vlan/tag/@id") == tags:
+            return
+        for old in iface.findall("vlan"):
+            iface.remove(old)
+        if tags:
+            vlan = etree.SubElement(iface, "vlan", **({"trunk": "yes"} if len(tags) > 1 else {}))
+            for tag in tags:
+                etree.SubElement(vlan, "tag", id=tag)
+
+    def _connect(self, iface, source, source_type, switched, tags):
+        """Connects a card to a source (None: where it is), and puts it in the VLANs tags (None: those it has, or none at another source).
+        switched: the source is an Open vSwitch bridge, or a network on one. The VLAN and the switch port a card had were of the old source."""
+        before = iface.get("type"), iface.xpath("string(source/@network|source/@bridge|source/@dev)")
+        kind = {"net": "network", "bridge": "bridge"}.get(source_type, "direct")
+        if source is not None and before != (kind, source):
+            for old in iface.findall("vlan") + iface.findall("virtualport"):
+                iface.remove(old)
+            self._point(iface, source, source_type)
+            if kind == "bridge" and switched:  # libvirt takes it for a Linux bridge otherwise, and the VM does not start
+                etree.SubElement(iface, "virtualport", type="openvswitch")
+        if tags is not None:
+            self._tag(iface, tags)
+
     def move_cards(self, places):
         """Connects network cards of the persistent definition elsewhere: places
-        is {the card's number: (source, its type)}. The VLAN and the switch port
-        a card had were of the old network, so they go; the rest stays."""
+        is {the card's number: (source, its type, switched, tags)}, as _connect takes them."""
         tree = etree.fromstring(self._XMLDesc(PERSISTENT_XML))
         cards = tree.findall("./devices/interface")
-        for number, (source, source_type) in places.items():
+        for number, where in places.items():
             if number >= len(cards) or cards[number].get("type") == "hostdev":
                 raise util.OperationError(gettext_noop("The VM has no network interface %(mac)s"), mac=f"eth{number}")
-            for old in ("vlan", "virtualport"):
-                for node in cards[number].findall(old):
-                    cards[number].remove(node)
-            self._point(cards[number], source, source_type)
+            self._connect(cards[number], *where)
             self.check_card(cards[number])
         self._defineXML(etree.tostring(tree).decode())
 
-    def change_network(self, old_mac, mac, source, source_type, model, nwfilter):
+    def switch_vlan(self, mac_address):
+        """Puts a card of the running VM in the VLANs of its definition, if it is connected to the same source. Returns whether it is in them now:
+        an old libvirt refuses, and the VM then gets them at its next start."""
+        ahead, now = self._nic(PERSISTENT_XML, mac_address), self._nic(VIR_DOMAIN_XML_SECURE, mac_address)
+        if ahead is None or now is None:
+            return False
+
+        def source(nic):
+            return nic.get("type"), nic.xpath("string(source/@network)") or nic.xpath("string(source/@bridge|source/@dev)")
+
+        if source(ahead) != source(now):
+            return False
+        tags = ahead.xpath("vlan/tag/@id")
+        if now.xpath("vlan/tag/@id") != tags:
+            self._tag(now, tags)
+            try:
+                self.instance.updateDeviceFlags(etree.tostring(now).decode(), VIR_DOMAIN_AFFECT_LIVE)
+            except libvirtError as error:
+                logging.getLogger(__name__).warning("the VLAN of %s was not switched live: %s", mac_address, error)
+                return False
+        return True
+
+    def change_network(self, old_mac, mac, source, source_type, model, nwfilter, switched=False, tags=None):
         """Edit the NIC with old_mac in the persistent definition, in place.
 
         Settings this form does not edit (QoS, link state, driver, PCI address)
@@ -126,8 +160,7 @@ class NetworkMixin:
         if iface.get("type") == "hostdev":
             raise util.OperationError(gettext_noop("A network interface that is a host device is changed in the XML editor"))
 
-        if source is not None:
-            self._point(iface, source, source_type)
+        self._connect(iface, source, source_type, switched, tags)
 
         iface.find("mac").set("address", mac)
         for old_model in iface.findall("model"):

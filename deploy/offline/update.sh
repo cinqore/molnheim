@@ -3,6 +3,8 @@
 set -eu
 umask 077
 cd "$(dirname "$0")"
+again=
+case "$#:${1:-}" in 0:) ;; 1:--again) again=1 ;; *) echo "Usage: sh update.sh [--again]" >&2; exit 1 ;; esac
 fail() { echo "$*" >&2; exit 1; }
 [ -f .env ] || fail "Run sh install.sh -d DIR from the bundle first."
 envfile=.env
@@ -85,6 +87,28 @@ if [ "$image" != molnheim:latest ] && [ "$image" != "$short" ]; then
     echo "Using configured $image instead of $source." >&2
 fi
 "$engine" image inspect "$image" >/dev/null || fail "Configured image not loaded. Check MOLNHEIM_IMAGE."
+# "0.1, 7b3db7a3df93, built 2027-01-01T10:00:00Z", as far as the image tells
+build() {
+    "$engine" image inspect -f '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}
+{{end}}' "$1" 2>/dev/null | awk '{i=index($0,"="); v[substr($0,1,i-1)]=substr($0,i+1)}
+        END{p="org.opencontainers.image."; text=v[p "version"]; if(text=="") text="an unknown version"
+            r=v[p "revision"]; if(r!="" && r!="unknown") text=text ", " substr(r,1,12)
+            c=v[p "created"]; if(c!="" && c!="unknown") text=text ", built " c
+            print text}'
+}
+new=$("$engine" image inspect -f '{{.Id}}' "$image")
+if [ -z "$old" ]; then
+    echo "Installing Molnheim $(build "$image")"
+elif [ "${old#sha256:}" != "${new#sha256:}" ]; then
+    echo "Updating Molnheim from $(build "$old") to $(build "$image")"
+elif [ -z "$again" ] && [ -f .env.healthy ] && cmp -s .env .env.healthy &&
+    [ "$("$engine" inspect -f '{{.State.Running}}' molnheim)" = true ]; then
+    echo "Molnheim $(build "$image") is running already, and .env is unchanged: nothing is updated." >&2
+    echo "If you expected a newer version, install.sh of the new bundle did not finish. Run it again and read its message." >&2
+    fail "To start the same version anew: sh update.sh --again"
+else
+    echo "Starting Molnheim $(build "$image") anew, the version that is installed"
+fi
 # Only retry a known healthy deployment with the same SQLite migration history.
 schema() {
     "$engine" run --rm --network none --pull=never -v "$data:/check:ro" \

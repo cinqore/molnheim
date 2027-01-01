@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from libvirt import libvirtError
-from vrtManager.instance import wvmInstance
+from vrtManager.instance import PERSISTENT_XML, wvmInstance
 
 DOMAIN_XML = """<domain><devices>
 <interface type='network'><mac address='52:54:00:00:00:01'/><source network='default'/><model type='virtio'/></interface>
@@ -49,17 +49,56 @@ class TestChangeNetwork(unittest.TestCase):
 
         inst = stopped_instance()
         inst._XMLDesc = MagicMock(return_value=DOMAIN_XML.replace("<bandwidth>", "<vlan><tag id='10'/></vlan><virtualport type='openvswitch'/><bandwidth>"))
-        inst.move_cards({1: ("lab", "net"), 0: ("br0", "bridge")})
+        inst.move_cards({1: ("lab", "net", False, None), 0: ("br0", "bridge", False, None)})
         first, second, third = etree.fromstring(inst.wvm.defineXML.call_args[0][0]).findall("devices/interface")
         self.assertEqual([(nic.get("type"), dict(nic.find("source").attrib)) for nic in (first, second, third)],
                          [("bridge", {"bridge": "br0"}), ("network", {"network": "lab"}), ("direct", {"dev": "eth0", "mode": "vepa"})])
         # the VLAN and the port were of the network it left
         self.assertEqual([node.tag for node in second], ["mac", "source", "model", "bandwidth", "link", "address"])
-        for places in ({7: ("lab", "net")}, {0: ("gone", "net")}):
+        for places in ({7: ("lab", "net", False, None)}, {0: ("gone", "net", False, None)}):
             inst = stopped_instance()
             with self.assertRaises(libvirtError):
                 inst.move_cards(places)
             inst.wvm.defineXML.assert_not_called()
+
+    def test_a_card_gets_its_vlan(self):
+        from lxml import etree
+
+        def card(at, *args, **kwargs):
+            inst = stopped_instance()
+            inst._XMLDesc = MagicMock(return_value=at)
+            mac = "52:54:00:00:00:02"
+            inst.change_network(mac, mac, *args, "virtio", "", **kwargs)
+            return etree.fromstring(inst.wvm.defineXML.call_args[0][0]).findall("devices/interface")[1]
+
+        on_switch = DOMAIN_XML.replace("<bandwidth>", "<vlan><tag id='10'/></vlan><virtualport type='openvswitch'><parameters interfaceid='x'/></virtualport><bandwidth>")
+        nic = card(on_switch, None, None, tags=[20])
+        self.assertEqual((nic.xpath("vlan/tag/@id"), nic.find("vlan").get("trunk"), nic.xpath("virtualport/parameters/@interfaceid")), (["20"], None, ["x"]))
+        nic = card(on_switch, None, None, tags=[20, 30])
+        self.assertEqual((nic.xpath("vlan/tag/@id"), nic.find("vlan").get("trunk")), (["20", "30"], "yes"))
+        self.assertIsNone(card(on_switch, None, None, tags=[]).find("vlan"))
+        self.assertEqual(card(on_switch, None, None).xpath("vlan/tag/@id"), ["10"])
+        nic = card(DOMAIN_XML, "ovs0", "bridge", switched=True, tags=[20])
+        self.assertEqual((nic.xpath("virtualport/@type"), nic.xpath("vlan/tag/@id")), (["openvswitch"], ["20"]))
+
+    def test_a_running_vms_card_is_switched(self):
+        from lxml import etree
+
+        on_switch = DOMAIN_XML.replace("<bandwidth>", "<vlan><tag id='10'/></vlan><bandwidth>")
+        ahead = {"xml": on_switch.replace("id='10'", "id='20'")}
+        inst = stopped_instance()
+        inst._XMLDesc = MagicMock(side_effect=lambda flags: ahead["xml"] if flags == PERSISTENT_XML else on_switch)
+        mac = "52:54:00:00:00:02"
+        self.assertTrue(inst.switch_vlan(mac))
+        xml, _flags = inst.instance.updateDeviceFlags.call_args[0]
+        self.assertEqual(etree.fromstring(xml).xpath("vlan/tag/@id"), ["20"])
+        inst.instance.updateDeviceFlags.side_effect = libvirtError("not supported")
+        self.assertFalse(inst.switch_vlan(mac))
+        # it waits for another source: its VLAN is there
+        ahead["xml"] = ahead["xml"].replace("network='default'", "network='lab'")
+        inst.instance.updateDeviceFlags.reset_mock()
+        self.assertFalse(inst.switch_vlan(mac))
+        inst.instance.updateDeviceFlags.assert_not_called()
 
     def test_the_same_filter_keeps_its_parameters(self):
         from lxml import etree

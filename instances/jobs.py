@@ -26,7 +26,6 @@ from lxml import etree
 from vrtManager import util
 from vrtManager.connection import NVRAM_DIR, wvmConnect
 from vrtManager.create import cpu_choices, wvmCreate
-from vrtManager.interface import wvmInterface
 from vrtManager.instance import HOST_DEVICES, check_snapshot_name, wvmInstance, wvmInstances
 from vrtManager.nodedevs import check_hostdevs, creation_hostdevs
 from vrtManager.storage import FILE_POOL_TYPES
@@ -38,8 +37,8 @@ from computes import apart, automation, bmc, compare, drills, elsewhere, focus, 
 from storages import shares
 from computes.models import Compute
 from computes.reach import Reach
-from instances import addresses, days, setup, snooze, summary, utils
-from instances.activity import require_idle
+from instances import addresses, days, setup, snooze, summary, utils, vlans
+from instances.activity import current_job, require_idle
 from instances.cloudinit import chosen, user_data as cloud_data
 from instances.chosen import scope_of
 from instances.models import BinnedVM, Instance, VMProfile
@@ -150,26 +149,36 @@ def _snapshot_free_space():
     return values
 
 
-CLONE_POST_KEY_RE = re.compile(r"^(clone-net-(mac|source)-\d+|disk-[a-z0-9]+|meta-[a-z0-9]+)$")
+CLONE_POST_KEY_RE = re.compile(r"^(clone-net-(mac|source|vlan)-\d+|disk-[a-z0-9]+|meta-[a-z0-9]+)$")
 CLONE_FIELDS = ("name", "clone-title", "clone-description", "clone-vcpu", "clone-memory", "clone-start", "clone-disconnect", "redundant", "backup_policy", "vm_group", "vm_tags")
 
 
 def _clone_places(instance, data):
-    """The networks chosen for the clone's cards; an empty one stays the VM's."""
-    chosen = {key: data.pop(key) for key in [*data] if key.startswith("clone-net-source-")}
-    if not (chosen := {key: value for key, value in chosen.items() if value}):
-        return {}
-    offered = {f"net:{name}" for name in instance.proxy.get_networks()}
-    if any(value not in offered for value in chosen.values()):
+    """The networks and VLANs chosen for the clone's cards; an empty network stays the VM's."""
+    chosen = {key: data.pop(key) for key in [*data] if key.startswith(("clone-net-source-", "clone-net-vlan-"))}
+    sources = {key: value for key, value in chosen.items() if value and key.startswith("clone-net-source-")}
+    offered = {f"net:{name}" for name in instance.proxy.get_networks()} if sources else set()
+    if any(value not in offered for value in sources.values()):
         offered |= {f"iface:{name}" for name in instance.proxy.get_ifaces()}
-    places = {}
-    for key, value in chosen.items():
+    places, tagged = {}, {}
+    for key, value in sources.items():
         number = int(key.rpartition("-")[2])
         if value not in offered or number >= len(instance.config_networks) or instance.config_networks[number].get("type") == "hostdev":
             raise util.OperationError(_("The network '%(network)s' cannot be used for the clone's card eth%(number)s"),
                                       network=value.partition(":")[2] or value, number=number)
         places[str(number)] = value
-    return {"places": places}
+    for key in chosen.keys() - sources.keys():
+        number = key.rpartition("-")[2]
+        if not key.startswith("clone-net-vlan-") or int(number) >= len(instance.config_networks):
+            continue
+        card, tags = instance.config_networks[int(number)], vlans.asked(chosen[key])
+        if number not in places and ", ".join(map(str, tags)) == card.get("vlan", ""):
+            continue  # as the VM's
+        if tags:
+            where = places.get(number) or ("net:" if card["type"] == "network" else "iface:") + card["nic"]
+            vlans.check(tags, number not in places and card.get("switched") or where in vlans.choices(instance.compute, instance.proxy), where.partition(":")[2])
+        tagged[number] = tags
+    return {**({"places": places} if places else {}), **({"vlans": tagged} if tagged else {})}
 
 
 def clone_data(user, instance, fields):
@@ -285,12 +294,9 @@ def _finish_clone(op, clone, warning):
             proxy.resize_cpu(str(clone["vcpu"]), str(clone["vcpu"]))
         if clone.get("memory"):
             proxy.resize_mem(clone["memory"], clone["memory"])
-        if clone.get("places"):
-            places = {}
-            for number, value in clone["places"].items():
-                source, kind = utils.get_network_tuple(value)
-                places[int(number)] = (source, wvmInterface(c.hostname, c.login, c.type, source).get_type() if kind == "iface" else kind)
-            proxy.move_cards(places)
+        if clone.get("places") or clone.get("vlans"):
+            places, tagged = clone.get("places", {}), clone.get("vlans", {})
+            proxy.move_cards({int(number): (*vlans.place(c, proxy, places.get(number)), tagged.get(number)) for number in places.keys() | tagged.keys()})
         if clone.get("start"):
             c.refuse_start(proxy.instance)  # put in maintenance while the disks were copied: the clone stays off
             added = proxy.start()
@@ -693,10 +699,13 @@ class CloneInstance(Kind):
 
     def normalize(self, raw):
         fields = {k: str(v) for k, v in raw.items() if k in CLONE_FIELDS or CLONE_POST_KEY_RE.fullmatch(k)}
-        return {"instance": int(raw["instance"]), "fields": fields}
+        # follows: one of several clones of the VM asked for at once, which are made one after another
+        return {"instance": int(raw["instance"]), "fields": fields, **({"follows": True} if raw.get("follows") is True else {})}
 
     def plan(self, user, params):
-        instance = require_idle(_clonable(user, params["instance"]))
+        instance, follows = _clonable(user, params["instance"]), params.get("follows")
+        if not follows or (job := current_job(instance)) and job.kind != self.name:
+            require_idle(instance)
         instance.compute.refuse_new_vms()  # the clone is made on the VM's host
         if user.is_superuser and params["fields"].get("vm_group") and params["fields"]["vm_group"] not in setup.paths(instance.compute):
             raise util.OperationError(_("The VM group is no longer available on this host."))
@@ -715,8 +724,10 @@ class CloneInstance(Kind):
         for disk in instance.config_disks:
             if name := data.get(f"disk-{disk['dev']}"):
                 keys[claims.volume_key(instance.compute_id, disk["storage"], name)] = Claim.EXCLUSIVE
-        _check_clone_state(instance.proxy, data)
-        return Plan(claims=keys, resource=claims.instance_key(instance.uuid),
+        if not follows:  # the VM may be copied by the clone before; precheck looks when it is this one's turn
+            _check_clone_state(instance.proxy, data)
+        waits = {claims.reconcile_key(instance.compute_id), *([claims.instance_key(instance.uuid)] if follows else [])}
+        return Plan(claims=keys, resource=claims.instance_key(instance.uuid), queue_on=frozenset(waits),
                     label=f"{instance.compute.name}/{instance.name}",
                     intent={"compute": instance.compute_id, "uuid": str(uuid4()), "name": data["name"],
                             "clone": data, "quota": quota, "takes": [int(memory) << 10, int(vcpus)], "disks": asked})
@@ -1237,7 +1248,7 @@ class CreateInstance(Kind):
 
             intent["quota"] = quota_of(params)
             keys.update(dict.fromkeys(claims.quota_keys(user), Claim.EXCLUSIVE))
-        return Plan(claims=keys, resource=claims.compute_key(compute.pk),
+        return Plan(claims=keys, resource=claims.compute_key(compute.pk), queue_on=frozenset({claims.reconcile_key(compute.pk)}),
                     label=f"{compute.name}/{params['name']}", intent=intent)
 
     def precheck(self, op, ctx):
