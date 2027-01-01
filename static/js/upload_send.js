@@ -1,17 +1,18 @@
 // Sends exports of VMware to the panel in parts (instances/vmware_upload.py), one after another. What has come is kept there: after a break, also
-// of the page, the same files go on where they were. It works in a window of its own, so that the other goes on through the panel, or in the page
-// of the import where the browser opens none. Its element is [data-send].
+// of the page, the same files go on where they were. The page that lies beneath the side panel does it, or the import itself where it is a page of
+// its own. Its element is [data-send].
 window.uploadSend = (() => {
     const place = document.querySelector("[data-send]");
     const TRIES = 6;
-    const exports = [];  // {id, files, row}
-    let sending = false;
+    const exports = [];  // {files, row}, those that are not done
+    const find = id => exports.find(({row}) => row.id === id);
+    let sending = false, asked = null;  // the request under way
 
     function post(url, body, progress) {
         return new Promise((resolve, reject) => {
             const request = new XMLHttpRequest();
             request.open("POST", url);
-            request.setRequestHeader("X-CSRFToken", document.querySelector("[name=csrfmiddlewaretoken]").value);
+            request.setRequestHeader("X-CSRFToken", place.querySelector("[name=csrfmiddlewaretoken]").value);
             request.setRequestHeader("X-Requested-With", "XMLHttpRequest");
             request.setRequestHeader("Content-Type", typeof body === "string" ? "application/json" : "application/octet-stream");
             request.timeout = 30 * 60 * 1000;
@@ -23,16 +24,26 @@ window.uploadSend = (() => {
                 else reject(Object.assign(new Error(data?.error || request.statusText || String(request.status)), {last: Boolean(data) || request.status === 401 || request.status === 413}));
             };
             request.onerror = request.ontimeout = () => reject(new Error(place.dataset.lost));
+            request.onabort = () => reject(Object.assign(new Error(), {last: true}));
+            asked = request;
             request.send(body);
         });
     }
-    // beside what other rows there are, such as one that is done and waits for its next step
+    // in the places they have; what is there of other tabs, or is done and waits for its next step, stays
     function tell() {
-        const mine = exports.map(one => one.row), ids = new Set(mine.map(row => row.id));
-        uploadState.write([...uploadState.read().rows.filter(row => !ids.has(row.id) && row.state === "done"), ...mine]);
+        const mine = new Map(exports.map(({row}) => [row.id, {...row, at: Date.now()}]));
+        const rows = uploadState.read().map(row => {
+            const now = mine.get(row.id) || row;
+            mine.delete(row.id);
+            return now;
+        });
+        uploadState.write([...rows, ...mine.values()]);
     }
-    async function send({files, row}) {
+    async function send(one) {
+        const {files, row} = one;
         const started = await post(place.dataset.send, JSON.stringify({files: files.map(file => ({name: file.name, size: file.size}))}));
+        one.remove = started.remove;
+        if (one.stopped) throw new Error();
         const got = started.files.map(file => file.got);
         const marks = [];  // of the last seconds: how fast it goes
         let shown = 0;
@@ -60,6 +71,7 @@ window.uploadSend = (() => {
                 } catch (problem) {
                     if (problem.last || ++failed > TRIES) throw problem;
                     await new Promise(done => setTimeout(done, Math.min(15000, 1000 * 2 ** failed)));
+                    if (one.stopped) throw problem;
                 }
             }
             show(index, got[index]);
@@ -81,25 +93,41 @@ window.uploadSend = (() => {
                 one.row.state = "failed";
                 one.row.error = problem.message;
             }
+            if (one.stopped) {  // what has come of it is not wanted
+                if (one.remove) post(one.remove, "{}").catch(() => { /* it goes by itself after some days */ });
+                continue;
+            }
             tell();
+            if (one.row.state === "done") exports.splice(exports.indexOf(one), 1);
         }
         clearInterval(alive);
         sending = false;
-        place.dispatchEvent(new CustomEvent("sent", {detail: exports.every(({row}) => row.state === "done")}));
     }
     addEventListener("beforeunload", event => { if (sending) event.preventDefault(); });
-    document.addEventListener("click", event => {
-        const button = event.target.closest("[data-uploads] [data-again]");
-        const one = button && exports.find(({row}) => row.id === button.closest("[data-id]").dataset.id);
-        if (!one) return;
-        Object.assign(one.row, {state: "waits", error: ""});
-        work();
+    addEventListener("pagehide", () => {
+        for (const {row} of exports) Object.assign(row, {state: "stopped", error: ""});
+        if (exports.length) tell();
+    });
+    addEventListener("message", event => {
+        if (event.origin === location.origin && event.data?.exports) window.uploadSend.add(event.data.exports);
     });
     return {
+        has: id => Boolean(find(id)),
+        again(id) {
+            Object.assign(find(id).row, {state: "waits", error: ""});
+            tell();
+            work();
+        },
+        stop(id) {
+            const one = find(id);
+            one.stopped = true;
+            exports.splice(exports.indexOf(one), 1);
+            if (one.row.state === "sends") asked?.abort();
+        },
         add(groups) {
             for (const {name, files} of groups) {
-                const id = files.map(file => `${file.name}:${file.size}`).join("|");
-                const before = exports.find(({row}) => row.id === id);
+                const id = uploadState.idOf(files);
+                const before = find(id);
                 if (before && before.row.state !== "failed") continue;
                 if (before) exports.splice(exports.indexOf(before), 1);
                 exports.push({files, row: {id, name, state: "waits", done: 0, total: files.reduce((sum, file) => sum + file.size, 0), speed: 0, error: ""}});

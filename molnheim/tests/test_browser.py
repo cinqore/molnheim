@@ -114,7 +114,7 @@ class PagesCase(StaticLiveServerTestCase):
     def pages(self):
         vm = reverse("instances:instance", args=[self.vm.pk])
         scope = "?site=Site&customer=Example&cluster=Main"
-        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), reverse("instances:vmware_window"), vm + "#disks", vm + "#processor", vm + "#network",
+        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
                 reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 
@@ -761,24 +761,51 @@ class BrowserTests(PagesCase):
             page.context.route("**/files/**", once)
             field = page.locator("#vmware-files")
             field.set_input_files([{"name": "a.iso", "mimeType": "", "buffer": b"x"}])
-            self.assertTrue(page.is_visible("#vmware-upload [data-error]") and page.is_disabled("#vmware-upload [type=submit]"))
+            self.assertTrue(page.is_visible("#vmware-upload [data-error]"))
             field.set_input_files([{"name": "db.vmdk", "mimeType": "", "buffer": disk}])
-            with page.context.expect_page() as opened:  # a window of its own sends it, while this one goes elsewhere
-                page.click("#vmware-upload [type=submit]")
-            page.wait_for_selector("[data-going]")
-            page.goto(self.live_server_url + reverse("operations:jobs"))
-            if not opened.value.is_closed():
-                opened.value.wait_for_event("close")
-            page.click(".upload-dock [data-next]")
-            frame = page.frame_locator(PANEL)
-            frame.locator("#creation-steps [aria-current=step]:has-text('2.')").wait_for()
-            self.assertEqual(page.locator(".upload-dock .upload-row").count(), 0)
+            page.wait_for_url("**vmware=*")  # sent as soon as it is chosen, and the next step follows by itself
+            page.wait_for_selector("#creation-steps [aria-current=step]:has-text('2.')")
             (upload,) = VMwareUpload.objects.all()
             self.assertEqual(((vmware_upload.folder(upload) / "db.vmdk").read_bytes() == disk, broken), (True, [1]))
             self.assertEqual(vmware_upload.look(upload)["disks"], [{"name": "db.vmdk", "size": 4096 * 512}])
             page.goto(self.live_server_url + reverse("instances:import_vm"))
             self.assertIn(str(upload.key), page.get_attribute("[data-upload]", "href"))
             self.assertEqual([problem for problem in page.problems if "ERR_FAILED" not in problem], [])
+
+    def test_an_upload_goes_on_when_the_panel_is_closed(self):
+        with tempfile.TemporaryDirectory() as folder, self.settings(MOLNHEIM_UPLOADS=folder):
+            page = self.open("light")
+            held, hold = [], [True]
+            page.context.route("**/files/**", lambda route: held.append(route) if hold else route.continue_())
+            page.goto(self.live_server_url + reverse("instances:index"))
+            page.evaluate("""href => { const link = Object.assign(document.createElement('a'), {href, id: 'import', textContent: 'x'});
+                link.dataset.vmPanel = 'Import'; document.getElementById('main').prepend(link); }""", reverse("instances:import_vm"))
+            page.click("#import")
+            frame = page.frame_locator(PANEL)
+            frame.locator("#vmware-files").set_input_files([{"name": f"{name}.ova", "mimeType": "", "buffer": name.encode() * 9} for name in ("one", "two", "six")])
+            frame.locator("[data-going]").wait_for()
+            self.assertEqual(frame.locator(".upload-row").count(), 3)
+            page.click("#vm-panel .btn-close")
+            page.wait_for_selector("#vm-panel", state="hidden")
+            rows = page.locator(".upload-dock .upload-row")
+            self.assertEqual(rows.count(), 3)
+            rows.filter(has_text="six.ova").locator("[data-leave]").click()  # one that waits, and the one under way
+            self.until(page, "document.querySelectorAll('.upload-dock .upload-row').length === 2")
+            while not held:
+                page.wait_for_timeout(50)
+            rows.filter(has_text="one.ova").locator("[data-leave]").click()
+            hold.clear()
+            page.wait_for_selector(".upload-dock .upload-row.done")
+            self.assertEqual(rows.count(), 1)
+            for _look in range(50):
+                if VMwareUpload.objects.count() == 1:
+                    break
+                page.wait_for_timeout(100)
+            self.assertEqual([upload.files[0]["name"] for upload in VMwareUpload.objects.all()], ["two.ova"])
+            rows.locator("[data-next]").click()
+            page.frame_locator(PANEL).locator("#creation-steps [aria-current=step]:has-text('2.')").wait_for()
+            self.assertEqual(rows.count(), 0)
+            self.assertEqual(page.problems, [])
 
     def test_the_page_of_a_vm_that_is_backed_up(self):
         SavedConfig.note(self.vm, VM.replace("type='test'", "type='kvm'"))

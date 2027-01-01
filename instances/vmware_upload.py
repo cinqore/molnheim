@@ -163,7 +163,7 @@ def begin(request):
         return JsonResponse({"error": str(err)}, status=400)
     VMwareUpload.objects.filter(pk=upload.pk).update(touched=timezone.now())
     return JsonResponse({"upload": str(upload.key), "part": PART, "files": files_of(upload),
-                         "to": reverse("instances:vmware_part", args=[upload.key, 0])[:-2]})
+                         "to": reverse("instances:vmware_part", args=[upload.key, 0])[:-2], "remove": reverse("instances:vmware_remove", args=[upload.key])})
 
 
 @superuser_only
@@ -209,6 +209,8 @@ def remove(request, key):
             messages.error(request, _("A VM is being made of it"))
         else:
             discard(upload)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":  # one cancelled under way
+        return JsonResponse({})
     return redirect(reverse("instances:import_vm") + ("?panel=1" if request.POST.get("panel") else ""))
 
 

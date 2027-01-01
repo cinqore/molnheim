@@ -7,7 +7,7 @@ The first release of Molnheim. This is what it can do.
 ### Virtual machines
 
 - Create a VM from an ISO file, a template, a cloud image or an existing disk.
-- Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it. Upload several at once, and go on working meanwhile.
+- Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it. Drop one or several, and the upload starts.
 - Clone a VM in steps, also while it runs, and put the clone in another network or VLAN. Make up to 20 at once, with numbered names.
 - Own the VMs you make: whoever creates, clones, imports or restores a VM becomes its owner.
 - Open the VNC, SPICE or serial console in the browser.

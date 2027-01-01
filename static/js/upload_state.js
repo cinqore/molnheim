@@ -1,10 +1,17 @@
 // How far the uploads of exports are (upload_send.js writes it), on every page that has a place for it ([data-uploads]): at the foot of the
-// window while one works elsewhere in the panel, and in the import itself. They share it through the browser's storage of the panel.
+// window, also in other tabs, and in the import itself. They share it through the browser's storage of the panel.
 window.uploadState = (() => {
     const key = "molnheim-uploads:" + document.querySelector("[data-uploads]")?.dataset.user;
     const lang = document.documentElement.lang || undefined;
-    const QUIET = 15000;  // without word from the window that sends, for so long, it is gone
-    const read = () => { try { return JSON.parse(localStorage.getItem(key)) || {at: 0, rows: []}; } catch { return {at: 0, rows: []}; } };
+    const QUIET = 15000;  // without word from the page that sends, for so long, it is gone
+    const read = () => { try { return JSON.parse(localStorage.getItem(key))?.rows || []; } catch { return []; } };
+    const idOf = files => files.map(file => `${file.name}:${file.size}`).join("|");
+    // the window whose page sends: the one beneath, for a page in the side panel
+    function sender() {
+        try { if (top.uploadSend) return top; } catch { /* another site's */ }
+        return window;
+    }
+    const sends = id => Boolean(sender().uploadSend?.has(id));
     const size = bytes => {
         const units = ["B", "KiB", "MiB", "GiB", "TiB"];
         let unit = 0;
@@ -27,42 +34,47 @@ window.uploadState = (() => {
         at("bar").setAttribute("aria-valuenow", Math.floor(share * 100));
         at("bar").firstElementChild.style.width = share * 100 + "%";
         const texts = one.state === "waits" ? [place.dataset.waits] : one.error ? [one.error] : one.state === "done" ? [place.dataset.done]
-            : stopped ? [place.dataset.stopped] : [words(place.dataset.of, {done: size(one.done), total: size(one.total)})];
+            : one.state === "stopped" || stopped ? [place.dataset.stopped] : [words(place.dataset.of, {done: size(one.done), total: size(one.total)})];
         if (one.state === "sends" && one.speed && !stopped) texts.push(size(one.speed) + "/s", words(place.dataset.left, {time: duration((one.total - one.done) / one.speed)}));
         at("told").textContent = texts.join(" · ");
         part.classList.toggle("done", one.state === "done");
         part.classList.toggle("text-danger", Boolean(one.error));
         at("next").hidden = one.state !== "done";
         at("next").href = place.dataset.next.replace(place.dataset.nobody, one.upload || "");
-        at("again").hidden = !one.error;
-        at("show").hidden = one.state === "done" || stopped || !at("show").matches("button");
-        at("leave").hidden = one.state !== "done" && !stopped;
+        at("again").hidden = !one.error || !sends(one.id);
+        // what another tab sends is stopped there
+        const busy = one.state === "sends" || one.state === "waits";
+        at("leave").hidden = busy && !stopped && !sends(one.id);
+        if (busy && sends(one.id)) at("leave").ariaLabel = at("leave").title = place.dataset.cancel;
         return part;
     }
     function draw() {
-        const now = read();
-        const stopped = Date.now() - now.at > QUIET;
+        const known = read();
         for (const place of document.querySelectorAll("[data-uploads]")) {
-            const rows = now.rows.map(one => row(place, one, stopped && one.state !== "done"));
+            const rows = known.map(one => row(place, one, (one.state === "sends" || one.state === "waits") && Date.now() - one.at > QUIET));
             const held = place.contains(document.activeElement) && document.activeElement;
-            const focus = held && [held.closest("[data-id]")?.dataset.id, held.getAttributeNames().find(name => /^data-(next|again|show|leave)$/.test(name))];
+            const focus = held && [held.closest("[data-id]")?.dataset.id, held.getAttributeNames().find(name => /^data-(next|again|leave)$/.test(name))];
             place.querySelector("[data-rows]").replaceChildren(...rows);
             place.hidden = !rows.length;
             if (focus?.[1]) place.querySelector(`[data-id="${focus[0]}"] [${focus[1]}]:not([hidden])`)?.focus();
         }
+        document.dispatchEvent(new CustomEvent("uploads-told", {detail: known}));
     }
     function write(rows) {
-        try { localStorage.setItem(key, JSON.stringify({at: Date.now(), rows})); } catch { /* told in this window alone */ }
+        try { localStorage.setItem(key, JSON.stringify({rows})); } catch { /* told in this window alone */ }
         draw();
     }
+    const leave = id => write(read().filter(one => one.id !== id));
     addEventListener("storage", event => { if (event.key === key) draw(); });
-    setInterval(() => { if (read().rows.some(one => one.state !== "done")) draw(); }, 5000);
+    setInterval(() => { if (read().some(one => one.state === "sends" || one.state === "waits")) draw(); }, 5000);
     document.addEventListener("click", event => {
-        const button = event.target.closest("[data-uploads] :is([data-leave],[data-next],[data-show])");
+        const button = event.target.closest("[data-uploads] :is([data-leave],[data-next],[data-again])");
         if (!button) return;
-        if ("show" in button.dataset) return void window.open("", "molnheim-uploads");
-        write(read().rows.filter(one => one.id !== button.closest("[data-id]").dataset.id));
+        const id = button.closest("[data-id]").dataset.id;
+        if ("again" in button.dataset) return void sender().uploadSend.again(id);
+        if (sends(id)) sender().uploadSend.stop(id);
+        leave(id);
     });
-    draw();
-    return {read, write, size};
+    setTimeout(draw);  // once the page has its other scripts
+    return {read, write, leave, sender, idOf};
 })();

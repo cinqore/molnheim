@@ -452,14 +452,6 @@ def import_vm(request):
 
 
 @superuser_only
-@require_http_methods(["GET"])
-def upload_window(request):
-    """The small window that sends the exports, so that the panel can be used meanwhile."""
-    request.in_panel = True  # without the menus
-    return render(request, "instances/upload_window.html")
-
-
-@superuser_only
 @panel_steps
 @require_http_methods(["GET", "POST"])
 def import_vm_on(request, key, compute_id):

@@ -1,7 +1,8 @@
 {% load i18n static %}
 <div id="notifications" class="toast-container position-fixed end-0 bottom-0 p-3" aria-live="polite" data-close="{% trans 'Close' %}" data-user="{{ user.pk }}"></div>
-{% if user.is_superuser and not uploads_here %}{% include "upload_state.html" with class="upload-dock shadow" show=True %}
-<script defer src="{% static 'js/upload_state.js' %}"></script>{% endif %}
+{% if user.is_superuser and not uploads_here %}{% include "upload_state.html" with class="upload-dock shadow" beneath=True %}
+<div data-send="{% url 'instances:vmware_begin' %}" data-lost="{% trans "The connection broke off. What has come is kept: go on when it is back." %}" hidden>{% csrf_token %}</div>
+<script defer src="{% static 'js/upload_state.js' %}"></script><script defer src="{% static 'js/upload_send.js' %}"></script>{% endif %}
 <dialog id="work-dock" class="small shadow" aria-labelledby="work-title" data-activity="{% url 'activity' %}" data-inventory="{% url 'inventory' %}">
   <form method="dialog" class="d-flex align-items-center p-3 border-bottom"><strong id="work-title" class="h5 mb-0">{% trans "Alarms" %}</strong><button class="btn-close ms-auto" aria-label="{% trans 'Close' %}"></button></form>
   <div id="work-tree" hidden></div>

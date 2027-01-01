@@ -1,20 +1,20 @@
-// The choice of exports of VMware, one or several, which are then sent by a window of their own (upload_window.js).
+// The choice of exports of VMware, one or several: they are sent as soon as they are dropped or chosen. In the side panel the page beneath sends
+// them (upload_send.js), so that the upload goes on when the panel is closed.
 (() => {
     const form = document.getElementById("vmware-upload");
     const field = document.getElementById("vmware-files");
-    const button = form.querySelector("[type=submit]");
     const error = form.querySelector("[data-error]");
-    const list = form.querySelector("[data-files]");
     const drop = form.querySelector(".drop-files");
     const next = key => form.dataset.next.replace(form.dataset.nobody, key);
+    const here = new Set();  // the exports chosen since the page was opened
     document.querySelectorAll("[data-upload]").forEach(link => { link.href = next(link.dataset.upload); });
 
     const base = name => name.replace(/\.[^.]+$/, "").toLowerCase();
     // [the exports: {name, files}, what is wrong with the choice]
-    function chosen() {
-        const files = [...field.files].filter(file => /\.(ova|ovf|vmdk)$/i.test(file.name));  // a manifest or a certificate is not needed
+    function exportsOf(chosen) {
+        const files = [...chosen].filter(file => /\.(ova|ovf|vmdk)$/i.test(file.name));  // a manifest or a certificate is not needed
         const of = ending => files.filter(file => file.name.toLowerCase().endsWith(ending));
-        if (!files.length) return [[], field.files.length ? form.dataset.wrong : ""];
+        if (!files.length) return [[], chosen.length ? form.dataset.wrong : ""];
         const groups = of(".ova").map(file => ({name: file.name, files: [file]}));
         const described = of(".ovf").map(file => ({name: file.name, files: [file]}));
         const loose = [];
@@ -32,56 +32,35 @@
         }
         return [[...groups, ...described], ""];
     }
-    field.addEventListener("change", () => {
-        const [exports, why] = chosen();
+    function begin(files) {
+        const [exports, why] = exportsOf(files);
         error.textContent = why;
         error.hidden = !why;
-        list.replaceChildren(...exports.map(one => {
-            const row = document.createElement("li");
-            row.className = "upload-file";
-            for (const text of [one.files.map(file => file.name).join(", "), uploadState.size(one.files.reduce((sum, file) => sum + file.size, 0))]) {
-                row.append(Object.assign(document.createElement("span"), {textContent: text}));
-            }
-            return row;
-        }));
-        button.disabled = !exports.length;
-    });
-    for (const kind of ["dragenter", "dragover"]) drop.addEventListener(kind, event => { event.preventDefault(); drop.classList.add("over"); });
-    for (const kind of ["dragleave", "drop"]) drop.addEventListener(kind, event => { event.preventDefault(); drop.classList.remove("over"); });
-    drop.addEventListener("drop", event => {
-        field.files = event.dataTransfer.files;
-        field.dispatchEvent(new Event("change"));
-    });
-
-    const stay = event => event.preventDefault();
-    form.addEventListener("submit", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const [exports] = chosen();
         if (!exports.length) return;
-        const other = window.open("", "molnheim-uploads", "popup,width=460,height=420");
-        const going = form.querySelector("[data-going]");
-        const give = () => {
-            other.postMessage({exports}, location.origin);
-            going.hidden = false;
-            removeEventListener("beforeunload", stay);
-        };
-        if (!other) {
-            uploadSend.add(exports);  // the browser opens no window: this one sends them, and has to stay
-            form.querySelector("[data-stay]").hidden = false;
-        } else if (other.uploadSend) {
-            give();
-        } else {
-            addEventListener("beforeunload", stay);  // the window that opens has not got the files yet
-            addEventListener("message", function ready(message) {
-                if (message.source !== other || message.data !== "uploads-ready") return;
-                removeEventListener("message", ready);
-                give();
-            });
-            other.location = form.dataset.window;
-        }
-        window.unsavedForms?.forget();
+        for (const one of exports) here.add(uploadState.idOf(one.files));
+        const sender = uploadState.sender();
+        // as a message, the files no longer belong to this page, which may be closed before they are sent
+        sender.postMessage({exports}, location.origin);
+        form.querySelector(sender === window ? "[data-stay]" : "[data-going]").hidden = false;
+    }
+    field.addEventListener("change", () => {
+        begin([...field.files]);
         field.value = "";
-        field.dispatchEvent(new Event("change"));
+        window.unsavedForms?.forget();
+    });
+    for (const kind of ["dragenter", "dragover"]) drop.addEventListener(kind, () => drop.classList.add("over"));
+    for (const kind of ["dragleave", "drop"]) drop.addEventListener(kind, () => drop.classList.remove("over"));
+    // beside the area too: the browser would open the file in place of the page
+    for (const kind of ["dragover", "drop"]) document.addEventListener(kind, event => event.preventDefault());
+    drop.addEventListener("drop", event => begin([...event.dataTransfer.files]));
+    form.addEventListener("submit", event => event.preventDefault());
+
+    // the only one chosen here goes on to its next step by itself
+    document.addEventListener("uploads-told", event => {
+        const row = here.size === 1 && event.detail.find(({id}) => here.has(id));
+        if (!row || row.state !== "done") return;
+        here.clear();
+        uploadState.leave(row.id);
+        location.assign(next(row.upload));
     });
 })();
