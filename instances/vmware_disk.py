@@ -212,6 +212,8 @@ def pieces(start):
 def write(path, parts):
     """Writes the parts to a new file, telling how far it is."""
     got, last = 0, time.monotonic()
+    if os.path.lexists(path):
+        os.unlink(path)  # of a copy that broke off
     with open(path, "xb") as target:
         for part in parts:
             target.write(part)
@@ -226,7 +228,7 @@ def write(path, parts):
 
 def fetch(data):
     """Reads a disk from a VMware server, whose certificate is the one of the fingerprint (SHA-1 or SHA-256), and writes it. {"reached": False} when
-    the host has no way there: the panel may have one."""
+    the host has no way there: the panel may have one. {"broken": why} when the copy broke off, which another may not."""
     path, place = staged(data), urlsplit(data["url"])
     wanted = re.sub("[^0-9a-f]", "", data["print"].lower())
     context = ssl.create_default_context()
@@ -240,8 +242,11 @@ def fetch(data):
     if len(wanted) not in (40, 64) or hashlib.new("sha1" if len(wanted) == 40 else "sha256", shown).hexdigest() != wanted:
         raise ValueError("%s has another certificate than VMware told" % place.hostname)
     connection.sock.settimeout(180)
-    connection.request("GET", place.path + ("?" + place.query if place.query else ""), headers={"Cookie": data["cookie"]} if data.get("cookie") else {})
-    answer = connection.getresponse()
+    try:
+        connection.request("GET", place.path + ("?" + place.query if place.query else ""), headers={"Cookie": data["cookie"]} if data.get("cookie") else {})
+        answer = connection.getresponse()
+    except (OSError, http.client.HTTPException) as err:
+        return {"reached": True, "broken": str(err) or type(err).__name__}
     if answer.status != 200:
         raise ValueError("%s answered HTTP %d" % (place.hostname, answer.status))
     done = threading.Lock()
@@ -255,12 +260,23 @@ def fetch(data):
             os._exit(1)
 
     threading.Thread(target=until_gone, daemon=True).start()
-    told = answer.length
-    found = write(path, iter(lambda: answer.read(1 << 20), b""))
-    if told is not None and found["size"] != told:
-        raise ValueError("the copy from %s broke off" % place.hostname)
+    told, broken = answer.length, []
+
+    def parts():
+        try:
+            while True:
+                part = answer.read(1 << 20)
+                if not part:
+                    return
+                yield part
+        except (OSError, http.client.HTTPException) as err:  # of the reading: one of the writing is none to try again
+            broken.append(str(err) or type(err).__name__)
+
+    found = write(path, parts())
     done.acquire()
-    return {"reached": True, **found}
+    if not broken and told is not None and found["size"] != told:
+        broken.append("the copy from %s broke off" % place.hostname)
+    return {"reached": True, "broken": broken[0]} if broken else {"reached": True, **found}
 
 
 def clean(data):

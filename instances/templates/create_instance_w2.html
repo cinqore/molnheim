@@ -445,6 +445,21 @@
                                     {% elif request.user.is_superuser %}
                                     <p class="form-text mt-0"><a href="{% url 'instances:cloud_templates' %}"{% if request.in_panel %} target="_blank"{% endif %}>{% trans "Make a cloud-init template" %}</a> {% trans "to install packages and run commands at the first start." %}</p>
                                     {% endif %}
+                                    {% if registrations %}
+                                    <label for="registration" class="form-label">{% trans "Register with" %}</label>
+                                    <select class="form-select" id="registration" name="registration" aria-describedby="registration-help">
+                                        <option value="">{% trans "Nothing" %}</option>
+                                        {% for server, keys in registrations %}<optgroup label="{{ server }}">{% for value, label in keys %}<option value="{{ value }}"{% if vm_form.registration.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+                                    </select>
+                                    <div id="registration-help" class="form-text mb-2">{% trans "With this activation key, at the first start. The VM must reach the server." %}</div>
+                                    {% endif %}
+                                    {% if request.user.is_superuser %}
+                                    <div class="form-check mb-2">
+                                        <input id="own_snapshots" class="form-check-input" type="checkbox" name="own_snapshots" value="true"{% if vm_form.own_snapshots.value %} checked{% endif %} aria-describedby="own-snapshots-help">
+                                        <label for="own_snapshots" class="form-check-label">{% trans "May take snapshots of itself" %}</label>
+                                        <div id="own-snapshots-help" class="form-text">{% trans "Installs the command molnheim-snapshot, for use before an upgrade. It can do nothing else. The VM must reach the panel." %}</div>
+                                    </div>
+                                    {% endif %}
                                     <label for="cloud_hostname" class="form-label">{% trans "Cloud-init hostname" %}</label>
                                     <input id="cloud_hostname" name="cloud_hostname" class="form-control" maxlength="63" value="{{ vm_form.cloud_hostname.value|default:'' }}" placeholder="{% trans 'Use VM name' %}">
                                     {% field_error vm_form.cloud_hostname "cloud_hostname" %}

@@ -1,0 +1,62 @@
+#!/bin/sh
+# Takes a snapshot of this VM in Molnheim, and waits until it is taken.
+#
+#   molnheim-snapshot [name]
+#
+# It ends with 0 once the snapshot is there, so that an upgrade can wait for it:
+#   molnheim-snapshot before-upgrade && zypper --non-interactive update
+#
+# /etc/molnheim-snapshot.conf has the panel's address and the token of this VM. Run it as root.
+set -u
+conf=${MOLNHEIM_SNAPSHOT_CONF:-/etc/molnheim-snapshot.conf}
+if [ ! -r "$conf" ]; then
+    echo "molnheim-snapshot: $conf cannot be read: run this as root" >&2
+    exit 2
+fi
+ca=""
+. "$conf"
+name=${1:-$(date +%Y%m%d-%H%M%S)}
+case "$name" in
+-h | --help)
+    echo "usage: molnheim-snapshot [name]"
+    exit 0
+    ;;
+esac
+machine=$(cat /sys/class/dmi/id/product_uuid 2>/dev/null)
+
+# the token goes in by the standard input: others see the arguments of a command
+ask() {
+    printf 'header = "Authorization: Bearer %s"\nheader = "X-Machine: %s"\n' "$token" "$machine" |
+        curl -sS --max-time 60 ${ca:+--cacert "$ca"} -K - "$@"
+}
+
+answer=$(ask --data-urlencode "name=$name" "$url") || exit 1
+tries=0
+while :; do
+    case "$answer" in
+    "taken "*)
+        echo "Snapshot ${answer#taken } is taken"
+        exit 0
+        ;;
+    "working "*)
+        job=${answer#working }
+        ;;
+    "")
+        ;;
+    "failed "*)
+        echo "molnheim-snapshot: ${answer#failed }" >&2
+        exit 1
+        ;;
+    *)
+        echo "molnheim-snapshot: $url does not answer as Molnheim does" >&2
+        exit 1
+        ;;
+    esac
+    tries=$((tries + 1))
+    if [ "$tries" -gt 900 ]; then
+        echo "molnheim-snapshot: no answer whether it was taken" >&2
+        exit 1
+    fi
+    sleep 2
+    answer=$(ask "$url$job/" 2>/dev/null) || answer=""
+done

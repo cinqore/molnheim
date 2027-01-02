@@ -2282,3 +2282,4 @@ body:has(.upload-dock:not([hidden])) #notifications { bottom:9rem !important; }
 .vmware-vms { max-height:26rem; overflow:auto; }
 /* beside the one server's name, when there is nothing to search */
 @media (min-width:576px) { #import-server:not(:has(#vmware-server, .alert)) .vmware-find:has(> [data-find][hidden]) { margin-top:-2.6rem; } }
+.patch-register:not(:has([name=registers]:checked)) .patch-register-more { display:none; }

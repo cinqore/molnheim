@@ -9,6 +9,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from instances import guest_snapshot
 from instances.jobs import MIGRATE_OPTIONS
 from instances.models import Flavor, Instance
 from instances.utils import host_domain_states
@@ -283,6 +284,8 @@ class CreateInstanceViewSet(viewsets.ViewSet):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         data = dict(serializer.validated_data)
         key = data.pop("submission_key")
+        if data.get("own_snapshots"):
+            data["panel"] = guest_snapshot.origin(request)
         op = jobs.submit("instance.create", request.user, {**data, "compute": compute_pk, "arch": arch,
                                                            "machine": machine}, key)
         return Response(OperationSerializer(op, context={"request": request}).data, status=status.HTTP_202_ACCEPTED,

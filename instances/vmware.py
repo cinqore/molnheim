@@ -30,12 +30,13 @@ from admin.decorators import superuser_only
 from appsettings.settings import app_settings
 from computes.models import Cluster, Compute
 from computes.remote import ssh
+from logs.audit import write
 from molnheim.middleware import error_text, leave_panel, panel_steps
 from molnheim.common_tags import binary_size
 from operations import claims, jobs
 from operations.jobs import Cancelled, register
 from operations.models import Claim, Operation
-from operations.utils import busy_message
+from operations.utils import busy_message, said, say
 from storages.models import managed_pool
 from vmbackups.models import BackupTargetPool
 from vrtManager import util
@@ -43,7 +44,7 @@ from vrtManager.connection import CONN_SSH
 from vrtManager.create import wvmCreate
 
 from . import vmware_upload
-from .models import VMwareUpload
+from .models import Instance, VMwareUpload
 from .setup import tag_names
 from .forms import GUEST_PROFILES
 from .jobs import CreateInstance, _import_names
@@ -58,6 +59,10 @@ NOBODY = str(UUID(int=0))  # in an address that a script completes with the uplo
 
 
 # -- the host ----------------------------------------------------------------
+
+class BrokeOff(util.OperationError):
+    """A copy ended before its end: another may not."""
+
 
 def _command(compute):
     script = quote(Path(__file__).with_name("vmware_disk.py").read_text(encoding="utf-8"))
@@ -123,7 +128,7 @@ def ask(compute, data, seconds, at_progress=None, body=None):
                         if line.startswith(b"@reply "):
                             reply = json.loads(line[7:])
                             if wrong:
-                                raise util.OperationError(gettext_noop("The copy broke off: %(error)s"), error=str(wrong[0]))
+                                raise BrokeOff(gettext_noop("The copy broke off: %(error)s"), error=str(wrong[0]))
                             if reply["return"] != "success":
                                 raise util.OperationError(gettext_noop("%(host)s: %(error)s"), host=compute.name, error=reply["message"])
                             return reply
@@ -285,7 +290,7 @@ class ImportVMware(CreateInstance):
     def normalize(self, raw):
         params = super().normalize({key: value for key, value in raw.items() if key not in ("source", "source_disks", "source_sizes")})
         count = len(raw["source_disks"])
-        params.update(**self.came_from(raw), source=str(raw["source"]), source_disks=[str(name) for name in raw["source_disks"]],
+        params.update(**self.came_from(raw), start=raw.get("start") is True, source=str(raw["source"]), source_disks=[str(name) for name in raw["source_disks"]],
                       source_sizes=[int(size) for size in raw.get("source_sizes", [])][:count], devices=params["devices"][:1] * count,
                       hdd_size=0, storage="", template="", iso="")
         # the volumes the disks become: the VM is made from them
@@ -395,7 +400,19 @@ class ImportVMware(CreateInstance):
         finally:
             op.params = data
         self.made(data)
-        return result
+        return {**result, **self._start(op)} if data["start"] else result
+
+    @staticmethod
+    def _start(op):
+        """The new VM is there either way: that it does not start is a warning of the job."""
+        vm = Instance.objects.get(compute=op.intent["compute"], uuid=op.intent["uuid"])
+        try:
+            vm.compute.refuse_start(vm.proxy.instance)  # put in maintenance during the copy, or no room left
+            vm.proxy.start()
+        except (libvirtError, util.OperationError) as err:
+            return {"warning": say(gettext_noop("The VM is imported, but did not start: %(error)s"), error=said(err))}
+        write(op.username, vm.compute.name, vm.name, f"VM {vm.name}: power on after the import", True, op.client_ip, vm.uuid)
+        return {}
 
     def reconcile(self, op):
         """The worker stopped: what it had sent goes, and so does the upload of a VM that was made."""
@@ -436,6 +453,7 @@ class ImportForm(forms.Form):
     memory = forms.IntegerField(label=gettext_lazy("Memory (MiB)"), min_value=64, max_value=64 * 2**20)
     firmware = forms.ChoiceField(label=gettext_lazy("Firmware"), help_text=gettext_lazy("As the VM had it in VMware, or it does not start."))
     storage = forms.ChoiceField(label=gettext_lazy("Storage pool for the disks"))
+    start = forms.BooleanField(label=gettext_lazy("Start the VM when it is ready"), required=False)
     drivers = forms.ChoiceField(label=gettext_lazy("Disks and network cards"), initial=SAFE, choices=(
         (SAFE, gettext_lazy("SATA and e1000e: the guest starts as it is")), (VIRTIO, gettext_lazy("VirtIO: faster, the guest needs its drivers"))),
         help_text=gettext_lazy("Start with SATA when in doubt. Health tells later how to change to VirtIO."))
@@ -461,8 +479,8 @@ def group_of(compute, path):
     return {"vm_group": path[:80], "cluster_id": cluster.pk} if path and cluster else {}
 
 
-def vm_params(compute, conn, data, networks, disks):
-    """The job's parameters of a VM: data as the form has them, networks of its cards, disks [{name, size}]"""
+def vm_params(compute, conn, data, networks, disks, macs=()):
+    """The job's parameters of a VM: data as the form has them, networks of its cards, disks [{name, size}], macs of the cards, "" for a new one"""
     params = own_params(compute, None, conn, {
         "name": data["name"], "guest_profile": data["guest_profile"], "vcpu": data["vcpu"], "memory": data["memory"] / 1024, "hdd_size": 0, "storage": "",
         "networks": ",".join(networks), "iso": ""})
@@ -471,7 +489,7 @@ def vm_params(compute, conn, data, networks, disks):
     model = "virtio" if virtio else next((model for model in ("e1000e", "e1000", "virtio") if model in models), "virtio")
     buses = conn.get_disk_bus_types(params["arch"], params["machine"])
     bus = "virtio" if virtio else next((bus for bus in ("sata", "scsi", "ide") if bus in buses), "virtio")
-    return {**params, "firmware": data["firmware"], "net_model": model, "import_pool": data["storage"], "devices": [["disk", bus]],
+    return {**params, "firmware": data["firmware"], "net_model": model, "mac": ",".join(macs) if any(macs) else "", "start": data["start"], "import_pool": data["storage"], "devices": [["disk", bus]],
             "source_disks": [disk["name"] for disk in disks], "source_sizes": [int(disk.get("size") or 0) for disk in disks]}
 
 

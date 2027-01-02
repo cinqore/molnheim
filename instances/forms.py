@@ -209,6 +209,8 @@ class NewVMForm(forms.Form):
     cloud_hostname = forms.CharField(label=_("Cloud-init hostname"), max_length=63, required=False)
     cloud_identity_id = forms.CharField(label=_("SSH public key"), max_length=20, required=False)
     cloud_template = forms.CharField(label=_("Cloud-init template"), max_length=20, required=False)
+    registration = forms.CharField(label=_("Register with"), max_length=280, required=False)
+    own_snapshots = forms.BooleanField(label=_("May take snapshots of itself"), required=False)
     cloud_init = forms.BooleanField(label=_("Cloud-init seed"), required=False)
     add_input = forms.CharField(label=_("Input device"), max_length=16)
     video = forms.CharField(label=_("Video"), max_length=16)

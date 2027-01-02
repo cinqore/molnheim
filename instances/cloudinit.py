@@ -96,6 +96,15 @@ def user_data(template, keys, name, hostname):
     return HEADER + "\n" + yaml.safe_dump(content, sort_keys=False, allow_unicode=True, width=1000)
 
 
+def with_more(user_data, files, commands):
+    """The user-data with files and commands of the panel's own, the commands after those it has"""
+    content = yaml.safe_load(user_data) or {}
+    for name, more in (("write_files", files), ("runcmd", commands)):
+        if more:
+            content[name] = [*(content.get(name) or []), *more]
+    return HEADER + "\n" + yaml.safe_dump(content, sort_keys=False, allow_unicode=True, width=1000)
+
+
 class TemplateForm(forms.ModelForm):
     data = forms.CharField(max_length=LONGEST, strip=False, label=gettext_lazy("User-data"),
                            widget=forms.Textarea(attrs={"rows": 20, "class": "form-control font-monospace", "spellcheck": "false"}))

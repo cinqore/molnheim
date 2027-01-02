@@ -114,7 +114,7 @@ class PagesCase(StaticLiveServerTestCase):
     def pages(self):
         vm = reverse("instances:instance", args=[self.vm.pk])
         scope = "?site=Site&customer=Example&cluster=Main"
-        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), reverse("instances:import_server"), reverse("instances:vmware_servers"), reverse("instances:vmware_server_new"), vm + "#disks", vm + "#processor", vm + "#network",
+        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), reverse("instances:import_server"), reverse("instances:vmware_servers"), reverse("instances:vmware_server_new"), reverse("patches:add"), vm + "own-snapshots/", vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
                 reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 

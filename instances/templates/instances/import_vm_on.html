@@ -39,7 +39,8 @@
         <section class="card mb-3"><div class="card-body">
             {% if lacks %}<div class="alert alert-warning">{% blocktrans with name=lacks %}The VM had {{ name }}, which this host does not offer: it may not start.{% endblocktrans %}</div>{% endif %}
             {% bootstrap_field form.firmware %}
-            <p class="small text-body-secondary mb-0">{% trans "The new VM is shut off. Look at its settings, start it, and remove VMware Tools in the guest. Shut the VM down in VMware first: two with the same address disturb each other." %}</p>
+            {% bootstrap_field form.start %}
+            <p class="small text-body-secondary mb-0">{% trans "Shut the VM down in VMware before the new one starts: two with the same address disturb each other. Remove VMware Tools in the guest afterwards." %}</p>
         </div></section>
     </div>
     {% include "instances/wizard_controls.html" with importing=True %}

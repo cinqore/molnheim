@@ -24,6 +24,7 @@ class FakeManager:
         self.systems = {}  # id: {name, uuid, errata, packages, last_checkin}
         self.reboot, self.refused, self.asked, self.moved = [], set(), [], False
         self.cves = {}
+        self.keys, self.pending, self.no_admin = [], [], False  # activation keys, the Salt keys that wait
         self.read_only, self.picked_up, self.actions = False, False, {}  # action: {system, errata or None for a restart, state, message}
         key = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
@@ -76,6 +77,10 @@ class FakeManager:
                     action = fake.actions[int(args["actionId"])]
                     wanted = {"schedule/listCompletedSystems": "done", "schedule/listFailedSystems": "failed"}[method]
                     return self.answer([{"server_id": action["system"], "server_name": "x", "message": action["message"]}] if action["state"] == wanted else [])
+                if method == "activationkey/listActivationKeys":
+                    return self.answer(fake.keys)
+                if method == "saltkey/pendingList":
+                    return self.answer(error="Method requires org admin role") if fake.no_admin else self.answer(fake.pending)
                 if method == "errata/listCves":
                     return self.answer(fake.cves.get(args["advisoryName"], []))
                 pk = int(args["sid"])
@@ -97,11 +102,14 @@ class FakeManager:
     def change(self, handler, method, body):
         """The calls that change something, with the parameters their Java methods have and no others: another set is a 400."""
         wants = {"system/scheduleApplyErrata": {"sid", "errataIds", "earliestOccurrence"}, "system/scheduleReboot": {"sid", "earliestOccurrence"},
-                 "schedule/cancelActions": {"actionIds"}}
+                 "schedule/cancelActions": {"actionIds"}, "saltkey/accept": {"minionId"}}
         if set(body) != wants.get(method):
             return handler.answer(status=400)
         if self.read_only:
             return handler.answer(status=403)
+        if method == "saltkey/accept":
+            self.pending.remove(body["minionId"])
+            return handler.answer(1)
         if method == "schedule/cancelActions":
             if self.picked_up:
                 return handler.answer(error="Cannot cancel actions in PICKED UP state")

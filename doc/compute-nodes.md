@@ -108,16 +108,20 @@ Uploads wait in `/srv/molnheim/uploads`, a volume of its own ([Storage](install.
 
 ### From a connected server
 
-An administrator connects the server once: **Administration → VMware → Connect**, with its address, a user and a password. A vCenter offers the VMs of all its hosts, an ESXi host its own. If its certificate is not from an authority the panel trusts, the page shows its fingerprint: compare it with the server's own, and approve it. The panel then talks only to that certificate. The password is stored encrypted.
+An administrator connects the server once: **Administration → VMware → Connect**, with its address, a user and a password. A vCenter offers the VMs of all its hosts, an ESXi host its own. If its certificate is not from an authority the panel trusts, the page shows its fingerprint: compare it with the server's own, and approve it. The panel then talks only to that certificate. The password is stored encrypted. The panel asks each server every hour. After two failures in a row it is in **Health → Needs attention**, and goes out as the event **VMware server does not let the panel in**.
 
 The user needs to see the VMs (**Read-only**), and on those it may import:
 
 - **vApp → Export**
-- **Virtual machine → Interaction → Power off**, for shutting down a guest before its import
+- **Virtual machine → Interaction → Power off** and **Power on**, for shutting down a guest before its import, and for starting it again if the import fails
 
 In the import, choose up to 20 VMs, then the host. The form has the name, size and firmware of each, one storage pool for all disks, and which network here each network in VMware becomes. Each VM is a job of its own.
 
 - **A VM must be off while it is copied.** Tick **Shut the running ones down in VMware first**, and the job asks the guest to shut down, which takes VMware Tools. A VM that runs without that tick is refused. The VM stays in VMware, off and unchanged. Do not run both: they have the same address.
+- **If an import fails**, a VM that the panel shut down for it is started in VMware again. If that fails too, the panel tells you.
+- **Keep the MAC addresses** is ticked, so that the DHCP server gives the same address. Windows sees another network card all the same, and a static address is set anew there. Without the tick each card gets a new address.
+- **Start the VM when it is ready** starts the new one after the import.
+- **A copy that breaks off** goes on by itself after 15 seconds, one minute and three minutes. Disks that are here whole are kept; the one that broke off is read from its start, as VMware cannot send a part of it.
 - **Ways.** The KVM host reads the disks itself, over HTTPS (port 443) from the vCenter and from the ESXi host the VM is on. If it does not reach them, the data goes through the panel, which takes longer and needs no room there. The panel always needs port 443 to the vCenter.
 - **Room.** Until a VM is made, the storage pool holds its disks as they came from VMware as well as the converted ones.
 - **What does not work.** VMware offers no export with the free ESXi licence. Nor does it export encrypted VMs, the content of a virtual TPM, or raw device mappings in physical mode. A VM arrives without its snapshots, as it is now.

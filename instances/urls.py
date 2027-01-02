@@ -3,7 +3,7 @@ from django.urls import path
 from computes import cover
 from molnheim.middleware import panel_page
 
-from . import chosen, export, mine, own_vm, setup, services, views, vmware, vmware_server, vmware_upload
+from . import chosen, export, guest_snapshot, mine, own_vm, setup, services, views, vmware, vmware_server, vmware_upload
 from .views.drift import keep_running
 from .cloudinit import template as cloud_template
 from .cloudinit import templates as cloud_templates
@@ -173,6 +173,10 @@ urlpatterns = [
     path("import/server/<int:pk>/vms/", vmware_server.vms, name="import_server_vms"),
     path("import/server/<str:key>/<int:compute_id>/", vmware_server.bring, name="import_server_on"),
     path("vmware/", vmware_server.servers, name="vmware_servers"),
+    path("guest/snapshot/", guest_snapshot.take, name="guest_snapshot"),
+    path("guest/snapshot/<uuid:job>/", guest_snapshot.state, name="guest_snapshot_state"),
+    path("guest/molnheim-snapshot", guest_snapshot.command, name="guest_command"),
+    path("<int:pk>/own-snapshots/", guest_snapshot.token, name="guest_token"),
     path("vmware/new/", vmware_server.server, name="vmware_server_new"),
     path("vmware/<int:pk>/", vmware_server.server, name="vmware_server"),
     path("vmware/<int:pk>/approve/", vmware_server.approve, name="vmware_server_approve"),

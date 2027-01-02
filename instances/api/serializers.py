@@ -167,6 +167,8 @@ class CreateInstanceSerializer(serializers.Serializer):
     cloud_hostname = serializers.CharField(max_length=63, required=False, allow_blank=True)
     cloud_identity_id = serializers.CharField(max_length=20, required=False, allow_blank=True)
     cloud_template = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    registration = serializers.CharField(max_length=280, required=False, allow_blank=True)  # "server:activation key" (patches.registration)
+    own_snapshots = serializers.BooleanField(required=False)  # the VM may take snapshots of itself (instances.guest_snapshot)
     video = serializers.CharField(initial="vga")
     listener_addr = serializers.ChoiceField(choices=settings.QEMU_CONSOLE_LISTENER_ADDRESSES)
     submission_key = serializers.CharField(write_only=True)

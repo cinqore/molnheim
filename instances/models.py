@@ -1192,6 +1192,16 @@ class RestartCopy(models.Model):
     error = models.JSONField(default=list, editable=False)  # operations.utils.say
 
 
+class GuestToken(models.Model):
+    """What a VM takes snapshots of itself with (instances.guest_snapshot). digest: SHA-256 of the token, which the panel does not keep"""
+    instance = models.OneToOneField(Instance, on_delete=models.CASCADE, related_name="guest_token")
+    digest = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True)
+    names = models.JSONField(default=list)  # the snapshots it took
+
+
 class VMwareServer(models.Model):
     """A vCenter or an ESXi host that VMs are imported from (instances.vmware_server). Its certificate is one the system trusts, or the one approved."""
     name = models.CharField(max_length=64, blank=True, default="")
@@ -1202,6 +1212,8 @@ class VMwareServer(models.Model):
     offered = models.JSONField(default=dict, blank=True)  # the certificate it showed that is not trusted: {fingerprint, subject, issuer, until}
     about = models.CharField(max_length=200, blank=True, default="")  # what it says it is; empty: it never let the panel in
     error = models.TextField(blank=True, default="")  # of the last time it was asked
+    tried_at = models.DateTimeField(null=True)
+    failures = models.PositiveIntegerField(default=0)  # in a row
 
     class Meta:
         ordering = ["name", "pk"]

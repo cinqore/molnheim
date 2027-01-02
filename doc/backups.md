@@ -168,6 +168,22 @@ Users with the **Can back up instances** permission back up the VMs they may cha
 
 **Backups → Schedules → Snapshot schedules** takes an external snapshot of chosen VMs, or of those with a tag, on chosen days and deletes its own older ones beyond the number kept. A snapshot is no backup: it is on the VM's own storage. A VM with snapshots cannot be migrated, so balancing and maintenance skip it, and media in its drives must be ejected first.
 
+### Snapshots by the VM itself
+
+A VM can take a snapshot of itself, before an upgrade for example:
+
+```
+molnheim-snapshot before-upgrade && zypper --non-interactive update
+```
+
+The command ends well only when the snapshot is taken, so what follows `&&` does not run without one. From Salt it is a `cmd.run` like any other.
+
+- **For a new VM** with a cloud-init seed, tick **May take snapshots of itself** in **New VM**. For one that is there, open its **Snapshots → Let the VM take snapshots of itself**, make a token, and run the lines that are shown in the VM as root.
+- The VM needs `curl`, and must reach the panel over HTTPS. If the panel's certificate is not trusted there, add a line `ca=/path/to/ca.pem` to `/etc/molnheim-snapshot.conf`.
+- The token is good for that alone: an external snapshot of this VM, one a minute at most, and five at a time. It cannot delete one or go back to one. Whoever is root in the VM can use it.
+- A clone has the token of the VM it was made of, but is refused: make one for it.
+- As with any snapshot, the VM cannot be migrated until it is deleted, and it grows with every write.
+
 ### Verifying
 
 **Single files** (a ready backup's Restore menu, superusers) lists the folders of a backup, and downloads a file, or a folder as `.tar.gz`. A host of the backup's target opens the disks read-only in a small VM of its own, so nothing on the VM or in the backup changes. The host needs `guestfish` (package `guestfs-tools` or `libguestfs-tools`; openSUSE and SLES: `guestfs-tools`), an SSH connection in the panel, and an SSH user that may read the backup files, usually root. Each folder takes some seconds. Encrypted disks cannot be opened. Every download is in the log.

@@ -67,6 +67,7 @@ GROUPS = [
         "panel.changed": Event(43, _("Users, access or settings changed"), _("What administrators change in the panel."), INFO),
         "panel.summary": Event(46, _("Weekly summary"), _("On Monday morning: backups, storage, patches, alarms and what needs attention."), INFO),
         "panel.release": Event(55, _("New version of Molnheim"), _("Only where the panel asks for new versions: Administration, Settings, General."), INFO, True),
+        "panel.vmware": Event(56, _("VMware server does not let the panel in"), _("A connected vCenter or ESXi host: its password, certificate or address changed, or it is off. Asked every hour."), WARNING, True),
         "panel.login": Event(44, _("User signed in"), _("With the address the user came from."), INFO),
         "panel.login_failed": Event(45, _("Sign-in failed or locked out"), _("A wrong password, or an address or user locked out."), WARNING),
     }),

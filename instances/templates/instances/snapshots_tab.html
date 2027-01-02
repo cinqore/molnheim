@@ -132,6 +132,7 @@
                 {% endif %}
             </div>
             {% if instance.internal_snapshots and instance.status != 5 %}<p class="small text-body-secondary mt-1 mb-0">{% trans "Shut the VM down to revert to an internal snapshot." %}</p>{% endif %}
+            {% if request.user.is_superuser and not instance.is_template %}<p class="small border-top mt-3 pt-3 mb-0"><a data-own-panel="{% trans "Snapshots by the VM itself" %}" href="{% url 'instances:guest_token' instance.pk %}">{% trans "Let the VM take snapshots of itself" %}</a></p>{% endif %}
             {% if request.user.is_superuser and instance.internal_snapshots or keep %}
             <form method="post" action="{% url 'instances:manage' instance.pk %}" class="d-flex flex-wrap align-items-center gap-2 border-top mt-3 pt-3">{% csrf_token %}
                 <label for="snapshot-keep">{% trans "Internal snapshots to keep" %}</label>

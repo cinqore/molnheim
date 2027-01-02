@@ -19,10 +19,12 @@ from logs.audit import audit
 from operations import claims, jobs
 from operations.utils import busy_message
 from molnheim.middleware import error_text, leave_panel, panel_steps, same_origin_referer
+from patches import registration
 from vrtManager import util
 from vrtManager.create import cpu_choices, wvmCreate
 from vrtManager.nodedevs import check_hostdevs
 from ..forms import FlavorForm, NewVMForm
+from ..guest_snapshot import origin
 from ..setup import tag_names
 from ..models import CloudTemplate, Flavor, Instance, sizes
 from . import CDROM_BUSES, from_script, get_safe_redirect
@@ -221,6 +223,7 @@ def create_instance(request, compute_id, arch, machine):
             "storages": storages,
             "pool_facts": pool_facts,
             "cloud_keys": UserSSHKey.objects.filter(user=request.user).only("keyname").order_by("keyname"),
+            "registrations": registration.choices(compute),
             "cloud_templates": CloudTemplate.objects.only("name", "description"),
             "input_device_buses": ["default", "virtio", "usb"],
             "dom_caps": dom_caps,
@@ -259,7 +262,7 @@ def create_instance(request, compute_id, arch, machine):
                                 data[field + "_list"] = values
                         data["host_devices"] = request.POST.getlist("host_devices")
                         images = data["images"].split(",") if data["images"] else []
-                        raw = {**data, **folder_params(request), "compute": compute.id, "arch": arch, "machine": machine, "redundant": request.POST.get("redundant", "") if request.user.is_superuser else "",
+                        raw = {**data, **folder_params(request), "compute": compute.id, "arch": arch, "machine": machine, "panel": origin(request) if data.get("own_snapshots") else "", "redundant": request.POST.get("redundant", "") if request.user.is_superuser else "",
                                "vm_tags": ",".join(tag_names(request.POST.getlist("vm-tags"))) if request.user.is_superuser else "",
                                "backup_policy": request.POST.get("backup_policy", "")[:18] if request.user.is_superuser else "",
                                "devices": [[request.POST.get(f"device{i}", ""), request.POST.get(f"bus{i}", "")]

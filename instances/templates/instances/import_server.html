@@ -10,7 +10,7 @@
 <div class="text-center py-4">
     <p class="fw-semibold mb-1">{% trans "No VMware server is connected yet" %}</p>
     <p class="text-body-secondary">{% trans "Connect a vCenter or a single ESXi host once. Its VMs are then listed here, and come directly from there." %}</p>
-    <a class="btn btn-primary" href="{% url 'instances:vmware_server_new' %}"{% if request.in_panel %} target="_top"{% endif %}>{% trans "Connect a server" %}</a>
+    <a class="btn btn-primary" href="{% url 'instances:vmware_server_new' %}?import=1{% if request.in_panel %}&amp;panel=1{% endif %}">{% trans "Connect a server" %}</a>
 </div>
 <div class="steps-foot mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a></div>
 {% else %}

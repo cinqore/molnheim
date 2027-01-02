@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load i18n common_tags %}
+{% block title %}{% trans "Snapshots by the VM itself" %}{% endblock %}
+{% block page_heading %}{% trans "Snapshots by the VM itself" %}{% endblock %}
+{% block content %}
+<p>{% blocktrans with name=instance.name %}With a token of its own, {{ name }} can take a snapshot of itself: in a script, before an upgrade or from Salt.{% endblocktrans %}</p>
+{% if steps %}
+<div class="alert alert-info" role="status">{% trans "Run this in the VM as root. The token is shown only now." %}</div>
+<pre class="border rounded p-3 small text-break" id="guest-steps" tabindex="0">{{ steps }}</pre>
+{% if plain %}<div class="alert alert-warning">{% trans "You opened the panel without HTTPS: the token would be sent unencrypted. Open it with HTTPS and make a new one." %}</div>{% endif %}
+<p class="mb-1">{% trans "Then, in the VM:" %}</p>
+<pre class="border rounded p-3 small">molnheim-snapshot before-upgrade</pre>
+{% elif row %}
+<p>{% blocktrans with day=row.created_at|date:"Y-m-d H:i" %}The VM has had a token since {{ day }}.{% endblocktrans %} {% if row.used_at %}{% blocktrans with day=row.used_at|date:"Y-m-d H:i" %}Last used {{ day }}.{% endblocktrans %}{% else %}{% trans "It was not used yet." %}{% endif %}</p>
+{% endif %}
+<ul class="small text-body-secondary">
+    <li>{% trans "The token only takes snapshots of this VM. It changes nothing, and neither deletes nor goes back to one." %}</li>
+    <li>{% blocktrans %}One a minute at most, and {{ most }} at a time: delete old ones on the Snapshots page.{% endblocktrans %}</li>
+    <li>{% trans "The VM must reach the panel. A clone does not take over the token: make one for it." %}</li>
+</ul>
+<form method="post" class="d-flex flex-wrap gap-2">{% csrf_token %}
+    <button class="btn btn-primary" name="make"{% if row %} data-confirm="{% trans "Make a new token? The one that the VM has now is good no more." %}"{% endif %}>{% if row %}{% trans "Make a new token" %}{% else %}{% trans "Make a token" %}{% endif %}</button>
+    {% if row %}<button class="btn btn-outline-danger" name="remove" value="1" data-confirm="{% trans "Take back the token? The VM can take no snapshots itself then." %}">{% trans "Take back" %}</button>{% endif %}
+</form>
+{% endblock %}

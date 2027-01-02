@@ -291,7 +291,8 @@ class Session:
         return _state(_told(self._of(Ref("VirtualMachine", vm), "runtime.powerState").get("runtime.powerState")))
 
     def details(self, vm):
-        """What the VM has: {id, name, state, vcpu, memory, guest (its words), uefi, secure, tpm, encrypted, used, disks: [{key, size}], cards: [their networks]}"""
+        """What the VM has: {id, name, state, vcpu, memory, guest (its words), uefi, secure, tpm, encrypted, used, disks: [{key, size}], cards: [their networks],
+        macs: [of the cards]}"""
         known = self._of(Ref("VirtualMachine", vm), "name", "config", "network", "runtime.powerState", "summary.storage.committed")
         config = known.get("config")
         if config is None:
@@ -303,7 +304,7 @@ class Session:
         devices = list(child(config, "hardware").iterfind(f"{{{VIM}}}device"))
         controllers = {text(device, "key"): f"{kind_of(device)}{text(device, 'busNumber')}" for device in devices if child(device, "busNumber") is not None}
         buses = {key: number(device, "busNumber") for device in devices if (key := text(device, "key")) in controllers}
-        disks, cards, tpm = [], [], False
+        disks, cards, macs, tpm = [], [], [], False
         for device in devices:
             if kind_of(device) == "VirtualDisk":
                 control = text(device, "controllerKey")
@@ -313,13 +314,14 @@ class Session:
                 backing = child(device, "backing")
                 group = text(backing, "port", "portgroupKey")
                 cards.append(names.get(group) or _plain(text(backing, "deviceName")) or group)
+                macs.append(text(device, "macAddress").lower())
             elif kind_of(device) == "VirtualTPM":
                 tpm = True
         return {"id": str(vm), "name": _plain(_told(known.get("name"))), "state": _state(_told(known.get("runtime.powerState"))), "vcpu": number(config, "hardware", "numCPU") or 1,
                 "memory": number(config, "hardware", "memoryMB") or 1024, "guest": [text(config, "guestId"), text(config, "guestFullName")],
                 "uefi": text(config, "firmware") == "efi", "secure": text(config, "bootOptions", "efiSecureBootEnabled") == "true", "tpm": tpm,
                 "encrypted": child(config, "keyId") is not None, "used": int(_told(known.get("summary.storage.committed")) or 0),
-                "disks": [{"key": disk["key"], "size": disk["size"]} for disk in sorted(disks, key=lambda disk: disk["at"])], "cards": cards}
+                "disks": [{"key": disk["key"], "size": disk["size"]} for disk in sorted(disks, key=lambda disk: disk["at"])], "cards": cards, "macs": macs}
 
     # -- what an import does -------------------------------------------------
 
@@ -331,6 +333,9 @@ class Session:
             if error.kind == "ToolsUnavailable":
                 raise VsphereError(_("VMware Tools does not run in the VM, so it cannot be asked to shut down: shut it down yourself")) from None
             raise
+
+    def power_on(self, vm):
+        self.call("PowerOnVM_Task", Ref("VirtualMachine", vm))
 
     def export(self, vm):
         return Lease(self, vm)

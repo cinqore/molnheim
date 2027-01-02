@@ -8,7 +8,7 @@ The first release of Molnheim. This is what it can do.
 
 - Create a VM from an ISO file, a template, a cloud image or an existing disk.
 - Import a VM from VMware in steps: upload the OVA, OVF or VMDK in the browser, and the panel copies it to the host and converts it. Drop one or several, and the upload starts.
-- Connect a vCenter or an ESXi host, and import one VM or several directly from it, without an export.
+- Connect a vCenter or an ESXi host, and import one VM or several directly from it, without an export. They keep their MAC addresses, a copy that breaks off goes on, and a VM whose import fails is started in VMware again.
 - Clone a VM in steps, also while it runs, and put the clone in another network or VLAN. Make up to 20 at once, with numbered names.
 - Own the VMs you make: whoever creates, clones, imports or restores a VM becomes its owner.
 - Open the VNC, SPICE or serial console in the browser.
@@ -17,6 +17,7 @@ The first release of Molnheim. This is what it can do.
 - Switch the VLAN of a network card on an Open vSwitch bridge while the VM runs.
 - Set up a guest with cloud-init.
 - Take snapshots by hand or on a schedule, and go back to one.
+- Let a VM take a snapshot of itself with one command, before an upgrade for example.
 - See every saved version of a VM's settings, compare two and restore one.
 - Keep deleted VMs in a wastebasket for some days.
 - Give a VM an end day, a tag, a note or a place in a VM group.
@@ -74,6 +75,7 @@ The first release of Molnheim. This is what it can do.
 - Be told when a host is slow to answer, and see which part is slow.
 - Check web pages, ports and certificates in the VMs.
 - See missing patches from one or several SUSE Multi-Linux Manager or Uyuni servers, each for the organizations, clusters or VM groups you choose, and install them.
+- Have new VMs register with such a server at their first start, with the activation key you choose.
 - Send events to Rocket.Chat, a webhook, e-mail, syslog, SNMP, or browsers and phones, with quiet hours.
 - Get a weekly summary.
 - Be told when a new version of Molnheim is out, if you switch that on.

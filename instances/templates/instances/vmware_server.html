@@ -7,7 +7,7 @@
 <p class="text-body-secondary">{% trans "Connect a vCenter, or an ESXi host without one, to import its VMs directly. The panel only reads there, and shuts a VM down when you ask for it with its import." %}</p>
 <div class="row g-4"><div class="col-12 col-xl-7">
 {% if server.offered %}
-<form method="post" action="{% url 'instances:vmware_server_approve' server.pk %}" class="card card-body border-warning mb-4">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ server.offered.fingerprint }}">
+<form method="post" action="{% url 'instances:vmware_server_approve' server.pk %}{% if 'import' in request.GET %}?import=1{% endif %}" class="card card-body border-warning mb-4">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ server.offered.fingerprint }}">
     <h2 class="h6">{% trans "Is this its certificate?" %}</h2>
     <p class="small">{{ server.error }}. {% trans "Most have one that only they vouch for. Compare the fingerprint with the one the server shows, in the browser's details of its certificate. The user name and password are sent only after you approve it." %}</p>
     <dl class="row small mb-2"><dt class="col-sm-3">SHA-256</dt><dd class="col-sm-9 font-monospace text-break">{{ server.offered.fingerprint }}</dd>

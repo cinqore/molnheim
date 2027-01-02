@@ -1,4 +1,5 @@
 import json
+import re
 import ssl
 import urllib.parse
 
@@ -28,13 +29,16 @@ class ServerForm(forms.ModelForm):
 
     class Meta:
         model = PatchServer
-        fields = ["name", "url", "username", "password", "ca", "unchecked", "everything", "organizations", "clusters", "vm_groups", "enabled", "installs"]
+        fields = ["name", "url", "username", "password", "ca", "unchecked", "everything", "organizations", "clusters", "vm_groups", "enabled", "installs", "registers", "accepts", "bootstrap"]
         labels = {"name": _("Name"), "url": _("Address"), "username": _("User"), "ca": _("CA certificate"), "unchecked": _("Do not check the server's certificate"), "enabled": _("Read the patches every six hours"),
-                  "installs": _("Install patches from the panel")}
+                  "installs": _("Install patches from the panel"), "registers": _("Offer its activation keys for new VMs"), "accepts": _("Accept the Salt keys of these VMs"), "bootstrap": _("Bootstrap script")}
         help_texts = {"name": _("Tells several servers apart. Empty: its address."), "url": _("Such as https://manager.example.com"),
                       "username": _("The name the panel's own user has on that server."),
                       "unchecked": _("Simple, but anyone who can answer at that address gets the user name and password. Pasting the CA certificate is safer."),
                       "installs": _("Administrators can then have the server install patches on VMs and hosts. Its user there must not be read-only."),
+                      "registers": _("A VM made with cloud-init can then register there at its first start. The user needs the role Activation Key Administrator to see the keys."),
+                      "accepts": _("Without it, accept each key on the server. The user needs the role Organization Administrator. The server tells only the name of a waiting machine: another one in your network could take the name of a new VM before it. So only the names of VMs made within the last day are accepted."),
+                      "bootstrap": _("Its name in /pub/bootstrap/ on the server."),
                       "ca": _("PEM. Only when its certificate is signed by a CA the panel does not trust, as a new server's is. On the server: /srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT")}
         widgets = {"ca": forms.Textarea(attrs={"rows": 5, "spellcheck": "false", "class": "font-monospace small", "placeholder": "-----BEGIN CERTIFICATE-----"}),
                    "username": forms.TextInput(attrs={"autocomplete": "off"}), "url": forms.TextInput(attrs={"inputmode": "url"})}
@@ -43,6 +47,7 @@ class ServerForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.saved = (self.instance.url, self.instance.username, self.instance.password)
         self.initial.pop("password", None)
+        self.fields["bootstrap"].required = False
         self.initial["everything"] = "yes" if self.instance.everything else "no"
         names = {*Cluster.objects.values_list("customer", flat=True), *Compute.objects.values_list("customer", flat=True), *self.instance.organizations}
         self.fields["organizations"].choices = [(name or DEFAULT, name or gettext("Default")) for name in sorted(names, key=str.casefold)]
@@ -66,6 +71,12 @@ class ServerForm(forms.ModelForm):
         host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
         return f"https://{host}" + (f":{port}" if port else "")
 
+    def clean_bootstrap(self):
+        name = self.cleaned_data["bootstrap"].strip() or "bootstrap.sh"
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", name):
+            raise ValidationError(_("Only the name of the script, such as bootstrap.sh"))
+        return name
+
     def clean_ca(self):
         text = self.cleaned_data["ca"].strip()
         if text:
@@ -83,6 +94,8 @@ class ServerForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if not data.get("registers"):
+            data["accepts"] = False
         if data.get("everything"):
             data.update(organizations=[], clusters=Cluster.objects.none(), vm_groups=[])
         elif "everything" in data and not (data.get("organizations") or data.get("clusters") or data.get("vm_groups")):

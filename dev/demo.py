@@ -444,6 +444,9 @@ def watching(now, boss):
                                            disk=(40 + 9 * n - back // 3) * GIB, backup=(90 + 6 * n - back) * GIB, hours=24) for back in range(62) for n, vm in enumerate(Instance.objects.select_related("compute"))], batch_size=500)
     UsagePrice.objects.update_or_create(pk=1, defaults={"currency": "EUR", "vcpus": 6, "memory": "2.5", "disk": "0.08", "backup": "0.03"})
     manager = PatchServer.objects.create(name="Production", url="https://manager.example.com", username="molnheim", password="demo", installs=True, read_at=now, tried_at=now)
+    manager.registers, manager.accepts = True, True
+    manager.keys = [{"key": "1-sles15-sp7", "description": "SLES 15 SP7"}, {"key": "1-sles15-sap", "description": "SLES for SAP"}]
+    manager.save()
     lab = PatchServer.objects.create(name="Research", url="https://uyuni.lab.example.com", username="molnheim", password="demo", installs=True, everything=False, organizations=["Midgard Labs"], read_at=now, tried_at=now)
     known = [("EXAMPLE-2026-4412", "Security update for the Linux Kernel", "security", True), ("EXAMPLE-2026-4398", "Security update for openssl-3", "security", False), ("EXAMPLE-2026-4371", "Security update for curl", "security", False),
              ("EXAMPLE-2026-4350", "Recommended update for systemd", "bugfix", False), ("EXAMPLE-2026-4322", "Recommended update for timezone", "bugfix", False)]

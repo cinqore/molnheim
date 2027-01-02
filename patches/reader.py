@@ -30,7 +30,16 @@ _running = {}  # the thread that reads a server, by its key
 def test(server):
     """The number of systems the user sees there; raises PatchError."""
     with Client(server, timeout=10) as client:
+        _read_activation_keys(client, server)
         return len(client.get("system/listSystems"))
+
+
+def _read_activation_keys(client, server):
+    from .registration import read_keys
+
+    if server.registers:
+        server.keys = read_keys(client)
+        PatchServer.objects.filter(pk=server.pk).update(keys=server.keys)
 
 
 def _uuid(text):
@@ -171,6 +180,7 @@ def read(server):
                     unread += 1
             PatchState.objects.filter(server=server).exclude(system__in=[row["id"] for row in systems]).delete()
             _read_cves(client, server)
+            _read_activation_keys(client, server)
         error = ""
     except PatchError as failed:
         error = str(failed)[:1000]

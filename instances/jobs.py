@@ -39,7 +39,7 @@ from computes.models import Compute
 from computes.reach import Reach
 from instances import addresses, days, setup, snooze, summary, utils, vlans
 from instances.activity import current_job, require_idle
-from instances.cloudinit import chosen, user_data as cloud_data
+from instances.cloudinit import chosen, user_data as cloud_data, with_more
 from instances.chosen import scope_of
 from instances.models import BinnedVM, Instance, VMProfile
 from instances.monitoring import sample
@@ -1208,6 +1208,12 @@ class CreateInstance(Kind):
             raise util.OperationError(_("A %(arch)s VM cannot have a %(model)s network card"), arch=data["arch"], model=data["net_model"])
         if data["add_cdrom"] != "None" and data["add_cdrom"] not in cdrom_buses:
             raise util.OperationError(_("A CD-ROM cannot use the %(bus)s bus"), bus=data["add_cdrom"])
+        if (data.get("registration") or data.get("own_snapshots")) and not data["cloud_init"]:
+            raise util.OperationError(_("Only a VM with a cloud-init seed can be set up at its first start"))
+        if data.get("registration"):
+            registration.chosen(c, data["registration"])
+        if data.get("own_snapshots") and not re.fullmatch(r"https?://[A-Za-z0-9.:\[\]-]+", data.get("panel", "")):
+            raise util.OperationError(_("The address of the panel is not known"))
         if data["cloud_init"]:
             _cloud_keys(user, data)
             chosen(data)
@@ -1304,7 +1310,7 @@ class CreateInstance(Kind):
 
         ctx.record_intent()
         ctx.set_phase(gettext_noop("Copying disks"))
-        created = []  # volumes this job allocated
+        created, token = [], ""  # volumes this job allocated, and what the VM takes its own snapshots with
         volume_list = []
         try:
             if data["hdd_size"]:
@@ -1349,7 +1355,12 @@ class CreateInstance(Kind):
                     ctx.record_intent(cloud_template=recipe.name)
                 else:
                     user_data = render_to_string("user_data", {"instance_keys": keys})
-                seed = conn.create_seed(_seed_pool(data), op.intent["uuid"], hostname, user_data)
+                # what the panel adds is not kept with the VM's settings: it has a key and a token
+                files, commands = registration.first_start(*registration.chosen(c, data["registration"])) if data.get("registration") else ([], [])
+                if data.get("own_snapshots"):
+                    token = guest_snapshot.new()
+                    files += guest_snapshot.first_start(data["panel"], token)
+                seed = conn.create_seed(_seed_pool(data), op.intent["uuid"], hostname, with_more(user_data, files, commands) if files else user_data)
                 created.append(seed)
                 volume_list.append(volume(seed, "cdrom", data["add_cdrom"]))
 
@@ -1409,6 +1420,10 @@ class CreateInstance(Kind):
         vm = record_vm(op)
         if op.intent.get("cloud_template"):  # what it was set up with, in its settings
             VMProfile.objects.update_or_create(instance=vm, defaults={"cloud": user_data})
+        if token:
+            guest_snapshot.keep(vm, op.user, token)
+        if data.get("registration"):
+            registration.expect(vm, registration.chosen(c, data["registration"])[0], data.get("cloud_hostname") or data["name"])
         return {}
 
     def reconcile(self, op):
@@ -2476,7 +2491,8 @@ register_periodic(snooze.run)
 
 
 from . import expiry, grow, restart_copy, services, usage_report, wastebasket  # noqa: E402,F401
-from . import remediation, vmware, vmware_server  # noqa: E402,F401  their kinds; they use the names above
+from patches import registration  # noqa: E402
+from . import guest_snapshot, remediation, vmware, vmware_server  # noqa: E402,F401  their kinds; they use the names above
 
 register_periodic(wastebasket.run)
 register_periodic(expiry.run)

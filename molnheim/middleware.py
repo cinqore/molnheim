@@ -3,7 +3,7 @@ import functools
 import re
 import uuid
 
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -184,9 +184,18 @@ class OwnPanelMiddleware:
         if not getattr(request, "own_panel", False):
             if response.status_code != 302 or not getattr(request, "sent_from_panel", False):
                 return response
-        if response.status_code == 302 and not self.leads_to_one(response["Location"]):
+        if response.status_code == 302 and not self.stays(response["Location"]):
             response = render(request, "panel_done.html", {"goto": response["Location"]})  # as to the job a form started
+        elif response.status_code == 302 and not urlsplit(response["Location"]).netloc:
+            # said here: after a redirect the browser still names the page that the first address was opened from
+            place = urlsplit(response["Location"])
+            response["Location"] = urlunsplit(place._replace(query=urlencode([*((key, value) for key, value in parse_qsl(place.query, keep_blank_values=True) if key != "panel"), ("panel", "1")])))
         return allow_panel(response) if response.status_code == 200 else response
+
+    @classmethod
+    def stays(cls, address):
+        """Whether the next page is one of a panel too, or says itself that it is shown in one"""
+        return cls.leads_to_one(address) or "1" in parse_qs(urlsplit(address).query).get("panel", ())
 
     @staticmethod
     def leads_to_one(address):

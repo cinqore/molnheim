@@ -42,6 +42,7 @@ class FakeServer:
 
     def __init__(self, vms, esxi=False, port=0, name=""):
         self.vms, self.esxi, self.calls, self.refuse, self.sent = vms, esxi, [], {}, []
+        self.parts, self.breaks = [], 0  # the disks that were read, and how many of the next readings break off
         self.name = name or ("VMware ESXi" if esxi else "VMware vCenter Server")
         pem, self.der = certificate()
         fake = self
@@ -67,11 +68,17 @@ class FakeServer:
                                             b'<priorVersions><version>8.0.2.0</version></priorVersions></namespace></namespaces>')
                 _empty, _nfc, vm, number = self.path.split("/")
                 fake.sent.append((vm, self.headers.get("Cookie")))
+                fake.parts.append(number)
                 data = fake.vms[vm]["disks"][int(number.removeprefix("disk-").removesuffix(".vmdk"))][0]
                 self.send_response(200)  # as ESXi does: how long it is shows at its end
                 self.send_header("Content-Type", "application/x-vnd.vmware-streamVmdk")
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
+                if fake.breaks:  # the connection ends in the middle of it
+                    fake.breaks -= 1
+                    self.wfile.write(b"%x\r\n%s" % (len(data), data[:len(data) // 2]))
+                    self.close_connection = True
+                    return
                 for start in range(0, len(data), 1 << 16):
                     part = data[start:start + (1 << 16)]
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
@@ -128,6 +135,10 @@ class FakeServer:
     def ShutdownGuest(self, request):  # noqa: N802
         self.vms[request.findtext(f"{VIM}_this")]["state"] = "poweredOff"
         return ""
+
+    def PowerOnVM_Task(self, request):  # noqa: N802
+        self.vms[request.findtext(f"{VIM}_this")]["state"] = "poweredOn"
+        return '<returnval type="Task">task-1</returnval>'
 
     def ExportVm(self, request):  # noqa: N802
         self.lent = request.findtext(f"{VIM}_this")

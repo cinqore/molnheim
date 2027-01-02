@@ -32,14 +32,16 @@
             <h2 class="h5 card-title">{% trans "Networks" %}</h2>
             <p class="small text-body-secondary">{% trans "Which network here each one in VMware becomes." %}</p>
             {% for field in form.network_fields %}{% bootstrap_field field %}{% endfor %}
+            {% bootstrap_field form.keep_mac %}
         </div></section>
     </div>
     <div data-step="{% trans 'Options' %}">
         <section class="card mb-3"><div class="card-body">
             {% if form.shut_down %}{% bootstrap_field form.shut_down %}{% endif %}
+            {% bootstrap_field form.start %}
             {% if tpm %}<div class="alert alert-warning">{% blocktrans with names=tpm|join:", " %}What the TPM holds does not come along: {{ names }}. Keep the recovery key of a guest that uses BitLocker.{% endblocktrans %}</div>{% endif %}
             {% setup_choice compute groups=True %}
-            <p class="small text-body-secondary mb-0">{% trans "The new VMs are shut off, and those in VMware stay there, shut down. Look at the settings, start a new one, and remove VMware Tools in the guest. Do not run both: they have the same address." %}</p>
+            <p class="small text-body-secondary mb-0">{% trans "The VMs in VMware stay there, shut down. If an import fails, the panel starts the VM there again. Do not run both: they have the same address. Remove VMware Tools in the guest afterwards." %}</p>
         </div></section>
     </div>
     {% include "instances/wizard_controls.html" with importing=True %}

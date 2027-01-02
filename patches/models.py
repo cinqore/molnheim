@@ -24,6 +24,10 @@ class PatchServer(models.Model):
     unchecked = models.BooleanField(default=False)  # any certificate is taken
     enabled = models.BooleanField(default=True)
     installs = models.BooleanField(default=False)  # the panel may have it install patches (patches.install)
+    registers = models.BooleanField(default=False)  # new VMs may register there (patches.registration)
+    accepts = models.BooleanField(default=False)  # the panel accepts their Salt keys
+    bootstrap = models.CharField(max_length=100, default="bootstrap.sh")  # the script in /pub/bootstrap/ that they run
+    keys = models.JSONField(default=list, blank=True)  # its activation keys, as last read: [{key, description}]
     asked = models.BooleanField(default=False)  # to be read at the worker's next pass
     tried_at = models.DateTimeField(null=True)
     read_at = models.DateTimeField(null=True)  # the last reading that ended
@@ -104,6 +108,15 @@ class PatchState(models.Model):
     def sign(self):
         """What an acknowledgement holds for: another security patch, or a restart due, is told of again."""
         return hashlib.sha256("\n".join([str(self.reboot), *sorted(self.security_names)]).encode()).hexdigest()
+
+
+class Registration(models.Model):
+    """A new VM that is to register at its first start (patches.registration), until it did or a day has gone"""
+    instance = models.OneToOneField(Instance, on_delete=models.CASCADE, related_name="+")
+    server = models.ForeignKey(PatchServer, on_delete=models.CASCADE, related_name="+")
+    hostname = models.CharField(max_length=64)
+    made_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True)
 
 
 class Advisory(models.Model):

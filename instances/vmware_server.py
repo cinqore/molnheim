@@ -1,9 +1,12 @@
 """VMs brought from a vCenter or an ESXi host that is connected in Administration. The server lends the disks of a shut-off VM for a while
 (vsphere.Lease). The KVM host reads them from there, or the panel passes them on where the host has no way. From then on it is an import as of an
 uploaded export (vmware.ImportVMware)."""
+import logging
 import re
 import ssl
+import threading
 import time
+from datetime import timedelta
 from http.client import HTTPException
 from urllib.parse import urlencode, urlsplit
 
@@ -11,9 +14,11 @@ from django import forms
 from django.contrib import messages
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import close_old_connections
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, gettext_noop
 from django.views.decorators.cache import never_cache
@@ -26,20 +31,25 @@ from computes.models import Compute
 from logs.audit import audit
 from molnheim.middleware import error_text, leave_panel, panel_steps
 from operations import claims, jobs
-from operations.jobs import register
+from operations.alerts import alert
+from operations.jobs import register, register_periodic
+from operations.models import Operation
 from operations.notify_forms import SecretField
-from operations.utils import busy_message
+from operations.utils import busy_message, say
 from vrtManager import util
 from vrtManager.create import wvmCreate
 
 from . import vsphere
 from .models import Instance, VMwareServer
 from .own_vm import default_machine
-from .vmware import MOST, SAFE, SHORT, ImportForm, ImportVMware, ask, chosen_for_all, places_on, profile_of, vm_params
+from .vmware import MOST, SAFE, SHORT, BrokeOff, ImportForm, ImportVMware, ask, chosen_for_all, places_on, profile_of, vm_params
 
 AT_ONCE = 20  # VMs of one import
 KEPT = 300  # seconds that is kept what a server told of its VMs
+EVERY, AGAIN, TOLD = timedelta(hours=1), timedelta(minutes=10), 2  # how often a server is asked, after one failure, and how many are told of
+_looking = None  # the thread that asks
 SHUTDOWN = 15 * 60  # seconds that a guest may take
+TRIES = (15, 60, 180)  # seconds of rest before a disk whose copy broke off is read again
 CHOICE = re.compile(rf"(\d{{1,9}}):({vsphere.REF.pattern}(?:,{vsphere.REF.pattern}){{0,{AT_ONCE - 1}}})")
 
 
@@ -75,10 +85,38 @@ def connect(server):
             changes["error"] = str(again)
     except vsphere.VsphereError as error:
         changes["error"] = str(error)
+    changes.update(tried_at=timezone.now(), failures=server.failures + 1 if changes["error"] else 0)
     for name, value in changes.items():
         setattr(server, name, value)
     server.save(update_fields=list(changes))
     return not server.error
+
+
+def _look_all(servers):
+    try:
+        for server in servers:
+            before = server.failures
+            well = connect(server)
+            if server.failures == TOLD or well and before >= TOLD:  # once is none: it may be restarting
+                alert(say(gettext_noop("The VMware server %(name)s does not let the panel in") if not well else gettext_noop("The VMware server %(name)s lets the panel in again"), name=str(server)),
+                      say(gettext_noop("VMware: %(error)s"), error=server.error) if not well else say(gettext_noop("VMs can be imported from it.")),
+                      event="panel.vmware", resolved=well, path="/instances/vmware/")
+    except Exception:
+        logging.getLogger(__name__).exception("asking the VMware servers failed")
+    finally:
+        close_old_connections()
+
+
+@register_periodic
+def look():
+    """Asks each server now and then, so that a changed password or certificate is not first seen at an import. In a thread: one that is off answers late."""
+    global _looking
+    now = timezone.now()
+    due = [server for server in VMwareServer.objects.exclude(about="")
+           if server.tried_at is None or now - server.tried_at >= (AGAIN if 0 < server.failures < TOLD else EVERY)]
+    if due and not (_looking and _looking.is_alive()):
+        _looking = threading.Thread(target=_look_all, args=(due,), name="vmware", daemon=True)
+        _looking.start()
 
 
 def _details(server, vms):
@@ -89,7 +127,7 @@ def _details(server, vms):
         with vsphere.Session(server) as session:
             known = {keys[vm]: session.details(vm) for vm in vms}
         cache.set_many(known, KEPT)
-    return [{**known[keys[vm]], "cards": known[keys[vm]]["cards"] or [""]} for vm in vms]
+    return [{**known[keys[vm]], "cards": known[keys[vm]]["cards"] or [""], "macs": known[keys[vm]]["macs"] or [""]} for vm in vms]
 
 
 def _refusal(vm):
@@ -127,7 +165,8 @@ def _relayed(disk):
 
 @register
 class ImportFromServer(ImportVMware):
-    """Brings a VM from a vCenter or an ESXi host. There it is only shut down, if that was asked for, and its disks are read: it stays as it was."""
+    """Brings a VM from a vCenter or an ESXi host. There it is only shut down, if that was asked for, and its disks are read: it stays as it was.
+    One that was shut down for an import that fails is started there again."""
 
     name = "instance.import_server"
     label = gettext_noop("Import VM from VMware")
@@ -152,15 +191,66 @@ class ImportFromServer(ImportVMware):
     def made(self, params):
         """The VM stays in VMware, shut down: to delete it there is for who knows that the new one works."""
 
-    def bring(self, op, ctx, compute, staged, stop_if_cancelled):
+    def run(self, op, ctx):
+        try:
+            return super().run(op, ctx)
+        except BaseException:
+            if op.intent.get("shut_down"):
+                try:
+                    made = self._defined(self._connection(op), op)
+                except libvirtError as error:  # the host is gone: the new VM may be there, and two never run
+                    self._left_off(op, error)
+                else:
+                    if not made:
+                        self._on_again(op)
+            raise
+
+    def reconcile(self, op):
+        outcome = super().reconcile(op)
+        if op.intent.get("shut_down") and outcome.state in (Operation.FAILED, Operation.CANCELLED):  # the worker stopped before it could
+            self._on_again(op)
+        return outcome
+
+    @staticmethod
+    def _connection(op):
+        compute = Compute.objects.get(pk=op.params["compute"])
+        return wvmCreate(compute.hostname, compute.login, compute.type)
+
+    @staticmethod
+    def _on_again(op):
+        """Starts the VM that was shut down for nothing. It never hides why the import failed: what goes wrong here is told apart."""
         try:
             with vsphere.Session(VMwareServer.objects.get(pk=op.params["server"])) as session:
-                self._off(session, op, ctx, stop_if_cancelled)
-                ctx.set_phase(gettext_noop("Copying the disks from VMware"))
-                with session.export(op.params["vm"]) as lease:
-                    self._copy(lease, op, ctx, compute, staged, stop_if_cancelled)
-        except vsphere.VsphereError as error:
-            raise util.OperationError(gettext_noop("VMware: %(error)s"), error=str(error)) from error
+                if session.state(op.params["vm"]) == "off":
+                    session.power_on(op.params["vm"])
+        except (vsphere.VsphereError, VMwareServer.DoesNotExist) as error:
+            ImportFromServer._left_off(op, error)
+
+    @staticmethod
+    def _left_off(op, error):
+        alert(say(gettext_noop("%(name)s is still shut down in VMware"), name=op.params["source"]),
+              say(gettext_noop("Its import did not succeed, and the panel could not start it there again: %(error)s"), error=str(error)), vm_name=op.params["name"])
+
+    def bring(self, op, ctx, compute, staged, stop_if_cancelled):
+        had = {}  # the size of each disk that is here whole, by its number: another try goes on with the others
+        for rest in (*TRIES, None):
+            try:
+                with vsphere.Session(VMwareServer.objects.get(pk=op.params["server"])) as session:
+                    self._off(session, op, ctx, stop_if_cancelled)
+                    ctx.set_phase(gettext_noop("Copying the disks from VMware"))
+                    with session.export(op.params["vm"]) as lease:
+                        self._copy(lease, op, ctx, compute, staged, stop_if_cancelled, had)
+                break
+            except (vsphere.VsphereError, BrokeOff) as error:
+                if rest is None or isinstance(error, (vsphere.Fault, vsphere.Untrusted)) or not op.intent.get("copying"):
+                    if isinstance(error, BrokeOff):
+                        raise
+                    raise util.OperationError(gettext_noop("VMware: %(error)s"), error=str(error)) from error
+            ctx.set_phase(gettext_noop("The copy broke off: it goes on soon"))
+            until = time.monotonic() + rest
+            while time.monotonic() < until:
+                stop_if_cancelled()
+                time.sleep(min(2, rest))
         return [f"{staged}/{name}" for name in op.params["source_disks"]]
 
     @staticmethod
@@ -168,8 +258,9 @@ class ImportFromServer(ImportVMware):
         """The VM has to be off: a running one's disks are not lent."""
         vm = op.params["vm"]
         state = session.state(vm)
-        if state == "on" and op.params["shut_down"]:
+        if state == "on" and op.params["shut_down"] and not op.intent.get("copying"):  # one started since has other disks than those copied already
             ctx.set_phase(gettext_noop("Shutting the VM down in VMware"))
+            ctx.record_intent(shut_down=True)
             session.shut_down(vm)
             for _look in range(SHUTDOWN // 5):
                 stop_if_cancelled()
@@ -181,7 +272,7 @@ class ImportFromServer(ImportVMware):
         if state != "off":
             raise util.OperationError(gettext_noop("The VM runs or is suspended in VMware: shut it down there first"))
 
-    def _copy(self, lease, op, ctx, compute, staged, stop_if_cancelled):
+    def _copy(self, lease, op, ctx, compute, staged, stop_if_cancelled, had):
         names, keys = op.params["source_disks"], op.params["disk_keys"]
         if len(lease.disks) != len(names):
             raise util.OperationError(gettext_noop("VMware gives %(given)s of the VM's %(all)s disks. One that is a whole LUN (RDM) or an independent disk cannot be exported."),
@@ -189,9 +280,12 @@ class ImportFromServer(ImportVMware):
         known = {disk["key"]: disk for disk in lease.disks}
         # by the controller and place they have; where the server calls them otherwise, in its order, which is the VM's too
         disks = [known[key] for key in keys] if set(known) == set(keys) else lease.disks
-        weight, before = self.weight(op.params), 0
-        for name, disk in zip(names, disks):
-            got = 0
+        weight = self.weight(op.params)
+        ctx.record_intent(copying=True)
+        for number, (name, disk) in enumerate(zip(names, disks)):
+            if number in had:
+                continue
+            got, before = 0, sum(had.values())
 
             def at_copy(now, before=before):
                 nonlocal got
@@ -206,7 +300,9 @@ class ImportFromServer(ImportVMware):
             answer = ask(compute, {"do": "fetch", **file, **disk}, self.time_limit, at_copy)
             if not answer["reached"]:  # only the panel has a way to the server
                 answer = ask(compute, {"do": "pieces", **file}, self.time_limit, at_copy, body=_relayed(disk))
-            before += answer["size"]
+            if answer.get("broken"):
+                raise BrokeOff(gettext_noop("The copy broke off: %(error)s"), error=answer["broken"])
+            had[number] = answer["size"]
 
 
 # -- Administration ----------------------------------------------------------
@@ -286,12 +382,15 @@ def server(request, pk=None):
 
 def _tried(request, row):
     _forget(row)
+    onward = "?import=1" if "import" in request.GET else ""  # come from an import, which goes on with the server
     if connect(row):
         messages.success(request, _("Connected to %(server)s.") % {"server": row.about})
+        if onward:
+            return redirect(f"{reverse('instances:import_server')}?server={row.pk}" + ("&panel=1" if getattr(request, "own_panel", False) else ""))
         return redirect("instances:vmware_servers")
     if not row.offered:
         messages.error(request, _("Saved, but the server cannot be used: %(error)s") % {"error": row.error})
-    return redirect("instances:vmware_server", row.pk)
+    return redirect(reverse("instances:vmware_server", args=[row.pk]) + onward)
 
 
 @needs("manage_settings")
@@ -372,9 +471,11 @@ def vms(request, pk):
 
 class ServerImportForm(forms.Form):
     """One form for one VM or several: what each is called and has, and what holds for all. guests: as vsphere.Session.details tells"""
-    storage, drivers = (ImportForm.base_fields[name] for name in ("storage", "drivers"))
+    storage, drivers, start = (ImportForm.base_fields[name] for name in ("storage", "drivers", "start"))
+    keep_mac = forms.BooleanField(label=gettext_lazy("Keep the MAC addresses"), required=False, initial=True, help_text=gettext_lazy(
+        "The DHCP server then gives the same address. Never run both VMs at once. Without it, each card gets a new one."))
     shut_down = forms.BooleanField(label=gettext_lazy("Shut the running ones down in VMware first"), required=False,
-                                   help_text=gettext_lazy("Their guests are asked to, which takes VMware Tools. They stay off there, and are off here too until you start them."))
+                                   help_text=gettext_lazy("Their guests are asked to, which takes VMware Tools. They stay off there."))
     EACH = ("name", "guest_profile", "vcpu", "memory", "firmware")
 
     def __init__(self, *args, guests, pools, networks, firmwares, **kwargs):
@@ -418,7 +519,7 @@ class ServerImportForm(forms.Form):
     def of(self, number):
         """What one VM has, as vmware.vm_params takes it"""
         data = self.cleaned_data
-        return {**{name: data[f"{name}{number}"] for name in self.EACH}, "storage": data["storage"], "drivers": data["drivers"]}
+        return {**{name: data[f"{name}{number}"] for name in self.EACH}, **{name: data[name] for name in ("storage", "drivers", "start")}}
 
 
 @superuser_only
@@ -453,7 +554,8 @@ def bring(request, key, compute_id):
             for number, guest in enumerate(guests):
                 disks = [{"name": f"disk-{place}.vmdk", "size": disk["size"]} for place, disk in enumerate(guest["disks"])]
                 op = jobs.submit("instance.import_server", request.user, {
-                    **vm_params(compute, conn, form.of(number), [form.cleaned_data[form.nets[card]] for card in guest["cards"]], disks), **shared,
+                    **vm_params(compute, conn, form.of(number), [form.cleaned_data[form.nets[card]] for card in guest["cards"]], disks,
+                                guest["macs"] if form.cleaned_data["keep_mac"] else ()), **shared,
                     "server": choice.server.pk, "vm": guest["id"], "used": guest["used"], "disk_keys": [disk["key"] for disk in guest["disks"]],
                     "shut_down": guest["state"] == "on", "source": guest["name"]}, f"{sent[:60]}-{number}" if number else sent)
                 made.append(op)

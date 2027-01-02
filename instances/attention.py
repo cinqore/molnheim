@@ -31,13 +31,13 @@ from . import services, snooze
 from .activity import percent_done
 from .expiry import expired
 from .forecast import filling
-from .models import HostAlarm, Instance, PoolSample, PowerSchedule
+from .models import HostAlarm, Instance, PoolSample, PowerSchedule, VMwareServer
 
 
 SNAPSHOT_OLD = timedelta(days=30)
 KEPT = 120  # seconds
 WAITS = timedelta(hours=1)  # a job queued for longer is told of
-OF_PANEL = ("pool", "panel", "backups", "missed", "waiting")  # the kinds that are of no single host
+OF_PANEL = ("pool", "panel", "backups", "missed", "waiting", "vmware")  # the kinds that are of no single host
 OF_HOST = ("unwritten", "loss", "tools", "storage", "unlike")  # those that a host has once
 JOBS = 100  # the newest failed ones the page lists
 LEVELS = ("emergency", "critical", "warning", "notice", "information")  # the list's order
@@ -60,6 +60,7 @@ KINDS = {
     "unmovable": (_("VMs that could not migrate"), "warning"),
     "unlike": (_("Host set up differently from its cluster"), "warning"),
     "waiting": (_("Jobs that wait"), "warning"),
+    "vmware": (_("VMware server not connected"), "warning"),
     "unprotected": (_("Missing or overdue backup"), None),
     "backups": (_("Backups that cannot be used"), "warning"),
     "missed": (_("Scheduled backups not taken"), "warning"),
@@ -180,6 +181,8 @@ def _about(item):
         return f"{row.instance.name}: {row.name}"
     if kind == "patches":
         return (row.instance or row.compute).name
+    if kind == "vmware":
+        return str(row)
     return row.vm.name if kind == "unprotected" else row.name
 
 
@@ -310,6 +313,7 @@ def found():
         "unmovable": compare.unmovable(compared),
         "unlike": compare.unlike(compared),
         "waiting": _waiting(),
+        "vmware": VMwareServer.objects.exclude(about="").filter(failures__gte=2),
         "backups": _broken_backups(),
         "missed": _missed(),
         "patches": _unpatched(),

@@ -83,6 +83,7 @@ PANELS = [
     (gettext_lazy("Cluster"), {"cluster_new", "placement", "cluster_redundancy", "redundancy_others", "restart_rule", "keep_apart", "power:order", "auto_balance", "cover_add", "resource_what_if", "resource_vms", "plan_mail"}),
     (gettext_lazy("Network"), {"network_new"}),
     (gettext_lazy("Service checks"), {"instances:services"}),
+    (gettext_lazy("Snapshots by the VM itself"), {"instances:guest_token"}),
     (gettext_lazy("Host"), {"compute_diagnostics", "compute_live", "compute_sensor", "host_failure", "host_power", "bulk_migrate", "compute_delete"}),
     (gettext_lazy("Profile"), {f"accounts:{name}" for name in (
         "profile", "change_password", "otp_enroll", "api_token_create", "api_token_created", "api_token_delete", "ssh_key_create", "ssh_key_delete")}),

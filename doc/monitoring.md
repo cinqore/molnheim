@@ -176,7 +176,7 @@ Under **Administration → Patch management**, connect a SUSE Multi-Linux Manage
 
 - There can be several servers, as for different organizations. **What it is for** says which VMs and hosts a server is for: all of them, or those of some organizations, clusters or VM groups. Two servers may be for the same cluster: a VM belongs to the one where it is registered, and to the one that heard of it last when it is registered at both.
 - The panel signs in with a user name and a password, not with an API token. Make a separate user for it on the server, under **Users → User List → Create User**:
-  - **Role:** Regular User. It needs no administrator role.
+  - **Role:** Regular User. It needs an administrator role only to [register new VMs](#new-vms-register-at-their-first-start).
   - **System groups:** those with the systems that the panel is to see. An Organization Administrator sees all systems without groups, but may also change much more.
   - **Read-only API user:** yes, while the panel is to install nothing. No, if you turn on **Install patches from the panel**.
 - The password is kept in the panel's database, as the hosts' passwords are, and is not shown again.
@@ -194,6 +194,16 @@ Under **Administration → Patch management**, connect a SUSE Multi-Linux Manage
   - A snapshot taken before patches is deleted 7 days after an installation that went well. **Keep patch snapshots** on the Settings page changes the days; 0 keeps them. The snapshot of a failed installation stays, and one the VM was taken back to.
 - To patch all hosts of a cluster, open **Infrastructure → Cluster → Rolling maintenance** and let the panel do all of it. For each host in turn it moves the running VMs to the others, installs the patches, restarts the host if a patch needs it, waits until it answers, and brings the VMs back. It stops, with the host left in maintenance, when a VM cannot move, an installation fails or a host has not answered for 45 minutes. The page tells why, and lets you go on or finish by hand.
 - Rules can ask for **Missing security patches**, **Missing patches** and **Restart needed after patches**.
+
+### New VMs register at their first start
+
+Turn on **Offer its activation keys for new VMs** for the server. Then choose a key under **Register with** in **New VM**, beside the cloud-init options. At its first start the VM downloads the server's own bootstrap script, `/pub/bootstrap/bootstrap.sh` or the one you name, and runs it with that key. What it says is in `/var/log/molnheim-register.log` in the VM.
+
+- The VM needs a cloud-init seed, and an image that has cloud-init. A VM installed from an ISO file or imported from VMware does not register by itself.
+- It must reach the server on port 443 for the script and packages, and on 4505 and 4506 for Salt, and find it by its name.
+- The panel's user there needs the role **Activation Key Administrator** to see the keys. They are read with the patches, and by **Save and test**.
+- **Accept the Salt keys of these VMs** has the panel accept the key of each such VM, for which its user needs the role **Organization Administrator**. Without it, accept the keys on the server. The server's API tells only the name of a waiting machine, not its fingerprint. So another machine in your network could take the name of a new VM before it does. The panel accepts a name only once, within a day of making the VM, and not when two machines could be meant.
+- A VM that is not there a day later is told of.
 
 ## Live host statistics
 

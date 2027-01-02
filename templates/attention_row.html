@@ -60,6 +60,9 @@
     {% elif item.kind == "bmc" %}
         <a class="fw-semibold" href="{% url 'overview' row.pk %}">{{ row.name }}</a>
         <div class="small">{{ row.bmc_why|words }} · {% trans "If the host is lost, the panel cannot switch it off and starts none of its VMs elsewhere." %}</div>
+    {% elif item.kind == "vmware" %}
+        <a class="fw-semibold" href="{% url 'instances:vmware_server' row.pk %}">{{ row }}</a>
+        <div class="small">{{ row.error }} · {% trans "No VM can be imported from it." %}</div>
     {% elif item.kind == "panel" %}
         <a class="fw-semibold" href="{% url 'vmbackups:panel' %}">{% trans "Molnheim backup" %}</a>
         <div class="small">{{ row.why|words }}</div>
@@ -123,6 +126,8 @@
     {% elif item.kind == "bmc" %}
         <a class="btn btn-sm btn-outline-primary" data-own-panel="{% trans 'Host' %}" href="{% url 'compute_update' row.pk %}">{% trans "Edit connection" %}</a>
         {% include "attention_check.html" with host=row %}
+    {% elif item.kind == "vmware" %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'instances:vmware_server' row.pk %}">{% trans "Open" context "verb" %}</a>
     {% elif item.kind == "panel" %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'vmbackups:panel' %}">{% trans "Open" context "verb" %}</a>
     {% elif item.kind == "pool" %}

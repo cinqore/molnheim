@@ -14,7 +14,7 @@ from django.test import TransactionTestCase
 from django.urls import reverse
 from instances import cloudinit
 from instances.jobs import CreateInstance
-from instances.models import CloudTemplate, VMProfile
+from instances.models import CloudTemplate, GuestToken, Instance, VMProfile
 from operations.utils import words
 from operations.jobs import Context
 from operations.models import Operation, acquire
@@ -71,6 +71,25 @@ class CloudInitCreateTestCase(TransactionTestCase):
         self.assertEqual(user_data.split(), ["#cloud-config", "ssh_authorized_keys:", "-", "ssh-ed25519", "AAAA", "laptop"])
         cdrom = self.conn.create_instance.call_args.kwargs["volumes"][-1]
         self.assertEqual((cdrom["path"], cdrom["device"], cdrom["bus"]), (SEED, "cdrom", "sata"))
+
+    def test_it_registers_and_may_take_its_own_snapshots(self):
+        from patches.models import PatchServer, Registration
+        template = CloudTemplate.objects.create(name="web", data="#cloud-config\nruncmd: [[first]]\n")
+        server = PatchServer.objects.create(url="https://uyuni.example.com", registers=True, keys=[{"key": "1-web", "description": ""}])
+        self.assertEqual(self.post(registration=f"{server.pk}:1-web").status_code, 400)  # only with a seed
+        self.assertEqual(self.post(cloud_init=True, registration=f"{server.pk}:1-other").status_code, 400)
+        self.assertEqual(self.post(cloud_init=True, cloud_template=str(template.pk), cloud_hostname="Web-1", registration=f"{server.pk}:1-web", own_snapshots=True).status_code, 202)
+        self.assertEqual(self.run_job().params["panel"], "http://testserver")
+        seed = yaml.safe_load(self.conn.create_seed.call_args.args[3])
+        self.assertEqual([(file["path"], file["permissions"]) for file in seed["write_files"]], [
+            ("/usr/local/sbin/molnheim-register", "0700"), ("/usr/local/bin/molnheim-snapshot", "0755"), ("/etc/molnheim-snapshot.conf", "0600")])
+        self.assertEqual(seed["runcmd"], [["first"], ["/usr/local/sbin/molnheim-register"]])
+        self.assertIn("url=http://testserver/instances/guest/snapshot/", seed["write_files"][2]["content"])
+        vm = Instance.objects.get()
+        self.assertEqual(GuestToken.objects.get(instance=vm).created_by, self.admin)
+        self.assertEqual(Registration.objects.get(instance=vm).hostname, "web-1")
+        kept = VMProfile.objects.get(instance=vm).cloud  # neither the key nor the token
+        self.assertEqual(yaml.safe_load(kept), {"runcmd": [["first"]]} | {name: value for name, value in yaml.safe_load(kept).items() if name == "ssh_authorized_keys"})
 
     def test_a_template_sets_the_vm_up(self):
         template = CloudTemplate.objects.create(name="web", data=(

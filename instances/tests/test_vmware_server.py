@@ -15,12 +15,13 @@ from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
-from instances import vmware, vmware_server, vsphere
+from instances import attention, vmware, vmware_server, vsphere
 from instances.jobs import CreateInstance
 from instances.models import Instance, VMwareServer
 from libvirt import VIR_ERR_NO_DOMAIN, libvirtError
 from operations.jobs import Cancelled
 from operations.models import Operation
+from operations.utils import words
 from vrtManager.util import OperationError
 
 from .fake_vsphere import FakeServer
@@ -184,6 +185,27 @@ class ImportTests(VMwareCase):
         self.assertEqual(len({call.args[3] for call in submit.call_args_list}), 2)
         self.assertNotIn("secret", json.dumps(raws))
 
+    def test_an_import_goes_on_with_a_server_connected_beside_it(self):
+        VMwareServer.objects.all().delete()
+        page = self.client.get(reverse("instances:import_server"), {"panel": "1"}, headers={"Sec-Fetch-Dest": "iframe"})
+        new = reverse("instances:vmware_server_new")
+        self.assertContains(page, f"{new}?import=1&amp;panel=1")
+        data = {"name": "vc", "url": self.fake.url, "username": "panel", "password": "secret"}
+        asked = self.client.post(f"{new}?import=1&panel=1", data)
+        row = VMwareServer.objects.get()
+        self.assertEqual(asked["Location"], reverse("instances:vmware_server", args=[row.pk]) + "?import=1&panel=1")
+        approve = reverse("instances:vmware_server_approve", args=[row.pk]) + "?import=1&panel=1"
+        self.assertContains(self.client.get(asked["Location"]), reverse("instances:vmware_server_approve", args=[row.pk]) + "?import=1")
+        done = self.client.post(approve, {"fingerprint": row.offered["fingerprint"]})
+        self.assertEqual(done["Location"], reverse("instances:import_server") + f"?server={row.pk}&panel=1")
+        self.assertEqual(self.client.post(f"{new}?panel=1", {**data, "name": "b"})["Location"], reverse("instances:vmware_server", args=[row.pk + 1]) + "?panel=1")
+
+    def test_without_a_server_the_form_stays_in_the_panel(self):
+        VMwareServer.objects.all().delete()
+        for page, form in (("instances:vmware_servers", "instances:vmware_server_new"), ("patches:settings", "patches:add")):
+            self.assertEqual(self.client.get(reverse(page), {"panel": "1"})["Location"], reverse(form) + "?panel=1")
+            self.assertEqual(self.client.get(reverse(page))["Location"], reverse(form))
+
     def test_what_the_form_refuses(self):
         Instance.objects.create(compute=self.compute, name="web", uuid="11111111-2222-3333-4444-555555555555")
         with patch.object(vmware_server.jobs, "submit") as submit:
@@ -205,6 +227,7 @@ class ImportTests(VMwareCase):
         op = SimpleNamespace(params=params, intent={"uuid": "u", "total": 11}, cancel_requested=cancel)
         op.refresh_from_db = lambda fields: None
         ctx = MagicMock()
+        ctx.record_intent.side_effect = lambda **values: op.intent.update(values)
         with patch.object(CreateInstance, "run", return_value={"made": True}):
             vmware_server.ImportFromServer().run(op, ctx)
         return [call.args[0] for call in ctx.set_phase.call_args_list]
@@ -254,8 +277,77 @@ class ImportTests(VMwareCase):
         self.assertNotIn("ShutdownGuest", self.fake.calls)
         with patch.object(vmware_server, "ask", side_effect=OperationError("far enough")), self.assertRaisesRegex(OperationError, "far enough"):
             self.run_job(self.params("vm-2", shut_down=True))
-        self.assertEqual(self.fake.vms["vm-2"]["state"], "poweredOff")
-        self.assertEqual(self.fake.calls[-2:], ["HttpNfcLeaseAbort", "Logout"])
+        self.assertEqual(self.fake.vms["vm-2"]["state"], "poweredOn")  # shut down for nothing: it is started there again
+        self.assertEqual([call for call in self.fake.calls if "Lease" in call or "Power" in call or "Shut" in call], ["ShutdownGuest", "HttpNfcLeaseAbort", "PowerOnVM_Task"])
+
+    def test_one_that_was_off_stays_off(self):
+        self.host()
+        with patch.object(vmware_server, "ask", side_effect=OperationError("far enough")), self.assertRaises(OperationError):
+            self.run_job(self.params(shut_down=True))
+        self.assertEqual((self.fake.vms["vm-1"]["state"], "PowerOnVM_Task" in self.fake.calls), ("poweredOff", False))
+
+    def test_a_vm_that_cannot_be_started_again_is_told_of(self):
+        self.host()
+        self.fake.refuse["PowerOnVM_Task"] = ("NoPermission", "Permission to perform this operation was denied.")
+        with patch.object(vmware_server, "ask", side_effect=OperationError("far enough")), patch.object(vmware_server, "alert") as alert, self.assertRaisesRegex(OperationError, "far enough"):
+            self.run_job(self.params("vm-2", shut_down=True))
+        self.assertIn("still shut down", words(alert.call_args.args[0]))
+
+    @unittest.skipUnless(shutil.which("qemu-img"), "no qemu-img")
+    def test_a_copy_that_breaks_off_goes_on(self):
+        kept = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.disks(kept)
+        for relayed in (False, True):
+            with self.subTest(relayed=relayed), patch.object(vmware_server, "TRIES", (0, 0)):
+                folder, ask = self.host(), vmware.ask
+                self.fake.parts, count = [], []
+
+                def asked(compute, data, *args, **more):
+                    count.append(data["do"])
+                    if count.count(data["do"]) == 2:
+                        self.fake.breaks = 1  # the second disk, once
+                    return ask(compute, {**data, "url": "https://127.0.0.1:1/x"} if relayed and data["do"] == "fetch" else data, *args, **more)
+                with patch.object(vmware_server, "ask", side_effect=asked):
+                    phases = self.run_job(self.params())
+                self.assertEqual(self.fake.parts, ["disk-0.vmdk", "disk-1.vmdk", "disk-1.vmdk"])  # the first is not read again
+                self.assertIn("The copy broke off: it goes on soon", phases)
+                for number, name in enumerate(("web", "web-disk2")):
+                    self.assertEqual(subprocess.run(["qemu-img", "compare", kept / f"{number}.raw", folder / f"{name}.qcow2"], stdout=subprocess.DEVNULL).returncode, 0)
+        self.fake.breaks = 9
+        self.host()
+        with patch.object(vmware_server, "TRIES", (0, 0)), self.assertRaisesRegex(OperationError, "broke off"):
+            self.run_job(self.params())
+        self.assertEqual(self.fake.breaks, 6)
+        with patch.object(vmware_server, "TRIES", (0,)), patch.object(vsphere.Session, "state", side_effect=["off", "on"]), self.assertRaisesRegex(OperationError, "shut it down there first"):
+            self.run_job(self.params(shut_down=True))  # started meanwhile: what was copied is old
+
+    def test_the_servers_are_asked_now_and_then(self):
+        def look():
+            vmware_server._look_all([VMwareServer.objects.get()])
+        with patch.object(vmware_server, "alert") as alert, patch.object(vmware_server, "close_old_connections"):
+            look()
+            alert.assert_not_called()
+            VMwareServer.objects.update(password="old")
+            look()
+            self.assertEqual((alert.call_count, attention.found()["vmware"].count()), (0, 0))  # once is none
+            look()
+            look()
+            self.assertEqual(alert.call_count, 1)
+            self.assertIn("refused the user name", attention.found()["vmware"].get().error)
+            server = VMwareServer.objects.get()
+            server.password = "secret"
+            server.save()
+            look()
+            self.assertEqual((alert.call_count, alert.call_args.kwargs["resolved"], attention.found()["vmware"].count()), (2, True, 0))
+
+    def test_the_new_vm_is_started(self):
+        vm = Instance.objects.create(compute=self.compute, name="web", uuid="11111111-2222-3333-4444-555555555555")
+        op = SimpleNamespace(intent={"compute": self.compute.pk, "uuid": vm.uuid}, username="vw", client_ip=None)
+        with patch.object(Instance, "proxy", create=True) as proxy, patch.object(Compute, "refuse_start") as refuse:
+            self.assertEqual(vmware.ImportVMware._start(op), {})
+            proxy.start.assert_called_once()
+            refuse.side_effect = OperationError("in maintenance")
+            self.assertIn("in maintenance", words(vmware.ImportVMware._start(op)["warning"]))
 
     def test_what_goes_wrong_is_told_and_leaves_nothing(self):
         folder = self.host()
