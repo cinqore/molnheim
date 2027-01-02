@@ -3,17 +3,21 @@ The request is one line of JSON on the input; when the input ends, the work is s
 
 A VMDK can name other files, which QEMU would open and copy into the new disk. One that came from elsewhere could so take
 a file of the host with it: only disks that hold their own data are taken, or those whose parts lie beside them."""
+import hashlib
+import http.client
 import json
 import os
 import re
 import select
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import tarfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 MOST_OVF = 2 * 1024 * 1024
 SPARSE = b"KDMV"
@@ -156,14 +160,19 @@ def ready(data):
     return {"free": room.f_bavail * room.f_frsize}
 
 
-def receive(data, start):
-    """Writes a file whose bytes follow the request, telling how far it is. start: the first of them, read with the request."""
+def staged(data):
+    """The path of a file to write in the folder of an import, which is made"""
     os.umask(0o077)
     os.makedirs(own(data["folder"]), exist_ok=True)
-    name, size, got = data["name"], data["size"], 0
+    name = data["name"]
     if os.path.basename(name) != name or name in ("", ".", ".."):
         raise ValueError("the name of the file is not valid")
-    path, last = os.path.join(data["folder"], name), time.monotonic()
+    return os.path.join(data["folder"], name)
+
+
+def receive(data, start):
+    """Writes a file whose bytes follow the request, telling how far it is. start: the first of them, read with the request."""
+    path, last, size, got = staged(data), time.monotonic(), data["size"], 0
     with open(path, "xb") as target:
         while True:
             target.write(start)
@@ -179,6 +188,79 @@ def receive(data, start):
         target.flush()
         os.fsync(target.fileno())
     return {}
+
+
+def pieces(start):
+    """What follows the request in pieces, each after its length in four bytes; one of none is the end. For a file whose size nobody knows."""
+    def read(count):
+        nonlocal start
+        while len(start) < count:
+            more = os.read(0, 1 << 20)
+            if not more:
+                raise ValueError("the copy was stopped")
+            start += more
+        part, start = start[:count], start[count:]
+        return part
+
+    while True:
+        size = int.from_bytes(read(4), "big")
+        if not size:
+            return
+        yield read(size)
+
+
+def write(path, parts):
+    """Writes the parts to a new file, telling how far it is."""
+    got, last = 0, time.monotonic()
+    with open(path, "xb") as target:
+        for part in parts:
+            target.write(part)
+            got += len(part)
+            if time.monotonic() - last >= 1:
+                last = time.monotonic()
+                say("progress", got)
+        target.flush()
+        os.fsync(target.fileno())
+    return {"size": got}
+
+
+def fetch(data):
+    """Reads a disk from a VMware server, whose certificate is the one of the fingerprint (SHA-1 or SHA-256), and writes it. {"reached": False} when
+    the host has no way there: the panel may have one."""
+    path, place = staged(data), urlsplit(data["url"])
+    wanted = re.sub("[^0-9a-f]", "", data["print"].lower())
+    context = ssl.create_default_context()
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # by its fingerprint, before anything is sent
+    connection = http.client.HTTPSConnection(place.hostname, place.port or 443, timeout=10, context=context)
+    try:
+        connection.connect()
+    except OSError as err:
+        return {"reached": False, "why": str(err)}
+    shown = connection.sock.getpeercert(True)
+    if len(wanted) not in (40, 64) or hashlib.new("sha1" if len(wanted) == 40 else "sha256", shown).hexdigest() != wanted:
+        raise ValueError("%s has another certificate than VMware told" % place.hostname)
+    connection.sock.settimeout(180)
+    connection.request("GET", place.path + ("?" + place.query if place.query else ""), headers={"Cookie": data["cookie"]} if data.get("cookie") else {})
+    answer = connection.getresponse()
+    if answer.status != 200:
+        raise ValueError("%s answered HTTP %d" % (place.hostname, answer.status))
+    done = threading.Lock()
+
+    def until_gone():
+        """The panel ends the input when the work is to stop."""
+        while os.read(0, 4096):
+            pass
+        if done.acquire(blocking=False):
+            os.unlink(path) if os.path.exists(path) else None
+            os._exit(1)
+
+    threading.Thread(target=until_gone, daemon=True).start()
+    told = answer.length
+    found = write(path, iter(lambda: answer.read(1 << 20), b""))
+    if told is not None and found["size"] != told:
+        raise ValueError("the copy from %s broke off" % place.hostname)
+    done.acquire()
+    return {"reached": True, **found}
 
 
 def clean(data):
@@ -239,11 +321,11 @@ def main():
     line, _end, rest = line.partition(b"\n")
     data = json.loads(line.decode())
     try:
-        say("reply", {"return": "success", **({"receive": lambda told: receive(told, rest), "convert": convert, "ready": ready, "clean": clean}[data["do"]](data))})
+        say("reply", {"return": "success", **({"receive": lambda told: receive(told, rest), "pieces": lambda told: write(staged(told), pieces(rest)), "fetch": fetch, "convert": convert, "ready": ready, "clean": clean}[data["do"]](data))})
     except FileNotFoundError as err:
         say("reply", {"return": "error", "message": "qemu-img is not installed on the host" if err.filename == "qemu-img" else str(err)})
-    except (ValueError, OSError, tarfile.TarError, subprocess.SubprocessError) as err:
-        say("reply", {"return": "error", "message": str(err)})
+    except (ValueError, OSError, tarfile.TarError, subprocess.SubprocessError, http.client.HTTPException) as err:
+        say("reply", {"return": "error", "message": str(err) or type(err).__name__})
     return 0
 
 

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Molnheim 0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 19:03+0000\n"
+"POT-Creation-Date: 2027-01-01 19:42+0000\n"
 "PO-Revision-Date: 2026-12-22 20:52+0100\n"
 "Last-Translator: Molnheim\n"
 "Language-Team: de\n"
@@ -160,7 +160,8 @@ msgstr "Der Server hat abgelehnt: %(why)s"
 #: instances/templates/add_instance_owner_block.html:17
 #: instances/templates/instances/logs_tab.html:9
 #: instances/templates/instances/logs_tab.html:14
-#: instances/templates/instances/vm_list.html:117 operations/notify.py:56
+#: instances/templates/instances/vm_list.html:117
+#: instances/vmware_server.py:220 operations/notify.py:56
 #: operations/notify_forms.py:276 operations/templates/operations/job.html:25
 #: operations/views.py:137 patches/forms.py:32
 msgid "User"
@@ -245,7 +246,7 @@ msgstr "Snapshots"
 #: instances/templates/instances/usage_report_cells.html:4
 #: instances/templates/vm_busy.html:35 instances/templates/vm_busy.html:70
 #: instances/usage_report.py:272 instances/usage_report.py:330
-#: molnheim/common_tags.py:96 operations/week.py:167
+#: molnheim/common_tags.py:97 operations/week.py:167
 #: templates/attention.html:36 templates/attention_row.html:30
 #: templates/attention_row.html:115 templates/attention_row.html:117
 #: templates/backup_choice.html:2 templates/backup_choice.html:4
@@ -297,7 +298,7 @@ msgstr "Klonen"
 
 #: accounts/forms.py:28 accounts/models.py:47 accounts/rights.py:41
 #: instances/templates/instances/settings_tab.html:50
-#: instances/templates/instances/storage_tab.html:11 instances/vmware.py:403
+#: instances/templates/instances/storage_tab.html:11 instances/vmware.py:439
 msgid "Disks and network cards"
 msgstr "Datenträger und Netzwerkkarten"
 
@@ -341,12 +342,13 @@ msgstr "Ungültiger Schlüssel"
 #: instances/templates/create_instance_w2.html:43
 #: instances/templates/instances/clone_tab.html:10
 #: instances/templates/instances/snapshot_schedules.html:12
-#: instances/templates/instances/vm_list.html:35 instances/vmware.py:396
-#: instances/workspace.py:238 interfaces/forms.py:9
-#: interfaces/templates/interface.html:136 networks/templates/network.html:144
-#: networks/templates/network.html:153 networks/templates/network.html:372
-#: networks/templates/networks.html:22 nwfilters/templates/nwfilters.html:27
-#: operations/models.py:188 patches/forms.py:32 storages/forms.py:119
+#: instances/templates/instances/vm_list.html:35 instances/vmware.py:432
+#: instances/vmware_server.py:220 instances/workspace.py:238
+#: interfaces/forms.py:9 interfaces/templates/interface.html:136
+#: networks/templates/network.html:144 networks/templates/network.html:153
+#: networks/templates/network.html:372 networks/templates/networks.html:22
+#: nwfilters/templates/nwfilters.html:27 operations/models.py:188
+#: patches/forms.py:32 storages/forms.py:119
 #: storages/templates/pool_browser.html:24 storages/templates/storage.html:136
 #: storages/templates/storages.html:19 templates/fleet_tree.html:38
 #: virtsecrets/forms.py:34 virtsecrets/forms.py:36 vmbackups/forms.py:57
@@ -424,7 +426,7 @@ msgstr ""
 #: admin/forms.py:273 admin/templates/admin/user_form.html:32
 #: appsettings/mail.py:137 console/templates/console-vnc.html:79
 #: instances/forms.py:41 instances/templates/instances/access_tab.html:48
-#: patches/forms.py:27
+#: instances/vmware_server.py:215 patches/forms.py:27
 msgid "Password"
 msgstr "Passwort"
 
@@ -478,9 +480,10 @@ msgid "Password of the service account"
 msgstr "Passwort des Dienstkontos"
 
 #: accounts/method_forms.py:97 accounts/method_forms.py:112
-#: computes/templates/computes/plan_body.html:24 operations/notify_forms.py:151
-#: operations/notify_forms.py:256 storages/forms.py:57
-#: storages/templates/create_stg_block.html:137
+#: computes/templates/computes/plan_body.html:24
+#: instances/templates/instances/import_server.html:19
+#: operations/notify_forms.py:151 operations/notify_forms.py:256
+#: storages/forms.py:57 storages/templates/create_stg_block.html:137
 msgid "Server"
 msgstr "Server"
 
@@ -996,7 +999,7 @@ msgstr "Vorlagen bearbeiten"
 #: instances/templates/instances/trends_vms.html:5
 #: instances/templates/instances/wastebasket.html:5
 #: instances/templates/vm_places.html:3 instances/templates/vm_places.html:4
-#: instances/workspace.py:487 molnheim/common_tags.py:63 networks/map.py:154
+#: instances/workspace.py:487 molnheim/common_tags.py:64 networks/map.py:154
 #: operations/events.py:21 templates/api_docs.html:18
 #: templates/fleet_branch.html:21 templates/fleet_context.html:5
 #: templates/fleet_context.html:14 templates/fleet_context.html:33
@@ -1464,7 +1467,7 @@ msgstr "VM hinzufügen"
 #: instances/templates/instances/new_vm.html:9
 #: instances/templates/instances/wastebasket.html:11
 #: instances/templates/instances/wastebasket.html:14
-#: instances/views/inventory.py:100 molnheim/common_tags.py:85
+#: instances/views/inventory.py:100 molnheim/common_tags.py:86
 #: operations/notify.py:56 patches/templates/patches/index.html:43
 #: templates/attention_row.html:92 templates/attention_row.html:103
 #: templates/attention_row.html:124 templates/fleet_branch.html:24
@@ -1675,6 +1678,8 @@ msgstr "Abmelden"
 #: instances/templates/instances/destroy_instance_form.html:15
 #: instances/templates/instances/destroy_instance_form.html:52
 #: instances/templates/instances/edit_instance_volume.html:112
+#: instances/templates/instances/import_server.html:15
+#: instances/templates/instances/import_server.html:23
 #: instances/templates/instances/move_disk.html:27
 #: instances/templates/instances/network_tab.html:134
 #: instances/templates/instances/new_vm.html:30
@@ -1682,6 +1687,7 @@ msgstr "Abmelden"
 #: instances/templates/instances/services.html:36
 #: instances/templates/instances/settings_tab.html:292
 #: instances/templates/instances/snapshot_schedule.html:19
+#: instances/templates/instances/vmware_server.html:24
 #: instances/templates/instances/wizard_controls.html:12
 #: instances/templates/instances/wizard_controls.html:14
 #: instances/templates/instances/wizard_controls.html:16
@@ -1958,6 +1964,7 @@ msgstr ""
 #: accounts/templates/accounts/setup.html:46
 #: computes/templates/computes/cluster_new.html:58
 #: instances/templates/create_instance_w1.html:76
+#: instances/templates/instances/import_server_on.html:48
 #: instances/templates/instances/wizard_controls.html:10
 #: networks/templates/network_new.html:130 templates/error.html:29
 #: vmbackups/templates/vmbackups/restore_steps.html:16
@@ -2064,7 +2071,7 @@ msgstr "Aktionen für API-Token %(name)s"
 #: instances/templates/create_flavors.html:11
 #: instances/templates/instances/cloud_template.html:12
 #: instances/templates/instances/disk_devices.html:131
-#: instances/templates/instances/import_vm.html:30
+#: instances/templates/instances/import_vm.html:31
 #: instances/templates/instances/network_tab.html:36
 #: instances/templates/instances/services.html:16
 #: instances/templates/instances/snapshots_tab.html:107
@@ -2136,7 +2143,7 @@ msgstr "Keine Passkeys."
 
 #: accounts/templates/profile.html:7 accounts/templates/profile.html:9
 #: instances/templates/instances/setup_checklist.html:12
-#: molnheim/common_tags.py:86 templates/api_docs.html:16
+#: molnheim/common_tags.py:87 templates/api_docs.html:16
 #: templates/navbar.html:82 templates/navbar.html:86
 msgid "Profile"
 msgstr "Profil"
@@ -2350,6 +2357,7 @@ msgstr "Test senden"
 #: instances/templates/instances/own_hardware_tab.html:29
 #: instances/templates/instances/scheduled.html:13
 #: instances/templates/instances/settings_tab.html:342
+#: instances/templates/instances/vmware_servers.html:14
 #: networks/templates/network.html:303
 #: patches/templates/patches/settings.html:19 templates/fleet_tree.html:33
 #: templates/health_rules.html:30 templates/panel_backup.html:54
@@ -2771,7 +2779,7 @@ msgstr "NEW_USER_DEFAULT_INSTANCES: %(name)s ist nicht genau eine VM"
 #: instances/templates/instances/clone_tab.html:64
 #: instances/templates/instances/resize_tab.html:23
 #: instances/templates/instances/vm_list.html:79
-#: instances/views/inventory.py:100 instances/vmware.py:399
+#: instances/views/inventory.py:100 instances/vmware.py:435
 msgid "vCPUs"
 msgstr "vCPUs"
 
@@ -2935,7 +2943,7 @@ msgstr[1] ""
 msgid "Nobody depends on it to sign in."
 msgstr "Niemand braucht sie, um sich anzumelden."
 
-#: admin/sign_in.py:172 instances/views/__init__.py:499
+#: admin/sign_in.py:172 instances/views/__init__.py:501
 #, python-format
 msgid "%(name)s was deleted."
 msgstr "%(name)s wurde gelöscht."
@@ -3029,6 +3037,7 @@ msgstr ""
 #: computes/templates/computes/list.html:12
 #: computes/templates/computes/redundancy_vms.html:5
 #: instances/templates/allinstances.html:14
+#: instances/templates/instances/import_server_vms.html:5
 #: instances/templates/instances/level_table.html:3
 #: instances/templates/instances/trends_vms.html:4
 #: networks/templates/network.html:129 nwfilters/templates/nwfilters.html:20
@@ -3121,6 +3130,7 @@ msgstr "keine Rollen"
 #: instances/templates/instances/edit_instance_volume.html:4
 #: instances/templates/instances/network_tab.html:30
 #: instances/templates/instances/services.html:15
+#: instances/templates/instances/vmware_servers.html:13
 #: instances/templates/instances/wizard_controls.html:7
 #: networks/templates/network.html:158 networks/templates/network.html:300
 #: networks/templates/network_new.html:126
@@ -3296,7 +3306,7 @@ msgstr "Freier Speicherplatz"
 #: instances/templates/instances/overview.html:33
 #: instances/templates/instances/own_hardware_tab.html:8
 #: instances/templates/instances/vm_list.html:79
-#: instances/views/__init__.py:893 logs/views.py:20
+#: instances/views/__init__.py:895 logs/views.py:20
 #: networks/templates/cluster_networks.html:34 storages/sharing.py:414
 #: templates/fleet_tree.html:56
 msgid "Unknown"
@@ -3570,7 +3580,9 @@ msgstr "Dieses Panel"
 
 #: admin/templates/admin/sign_in_list.html:32
 #: computes/templates/computes/balance.html:13 instances/fixes.py:149
-#: instances/states.py:18 interfaces/templates/create_iface_block.html:58
+#: instances/states.py:18
+#: instances/templates/instances/import_server_vms.html:11
+#: interfaces/templates/create_iface_block.html:58
 #: interfaces/templates/interface.html:92 networks/templates/network.html:104
 msgid "Off"
 msgstr "Aus"
@@ -3672,7 +3684,7 @@ msgstr ""
 #: admin/templates/admin/tag_list.html:17 computes/forms.py:35
 #: instances/export.py:72 instances/templates/instances/settings_tab.html:549
 #: instances/templates/instances/settings_tab.html:572
-#: instances/views/inventory.py:101 molnheim/common_tags.py:64
+#: instances/views/inventory.py:101 molnheim/common_tags.py:65
 #: templates/common/tag_filter.html:6 templates/setup_choice.html:4
 msgid "Tags"
 msgstr "Tags"
@@ -5077,7 +5089,7 @@ msgstr "CPU-Modus"
 #: appsettings/migrations/0040_plain_names.py:15 instances/drift.py:11
 #: instances/forms.py:166 instances/rules.py:207
 #: instances/templates/create_instance_w2.html:342
-#: instances/templates/instances/settings_tab.html:109 instances/vmware.py:401
+#: instances/templates/instances/settings_tab.html:109 instances/vmware.py:437
 msgid "Firmware"
 msgstr "Firmware"
 
@@ -5431,7 +5443,7 @@ msgstr ""
 msgid "Undo"
 msgstr "Rückgängig"
 
-#: appsettings/templates/appsettings.html:4 molnheim/common_tags.py:94
+#: appsettings/templates/appsettings.html:4 molnheim/common_tags.py:95
 #: templates/administration_menu.html:4 templates/administration_menu.html:5
 #: templates/navbar.html:72 templates/navbar.html:73 templates/vm_panel.html:3
 msgid "Administration"
@@ -5441,6 +5453,7 @@ msgstr "Verwaltung"
 #: instances/templates/choose_host.html:16 instances/templates/instance.html:68
 #: instances/templates/instance.html:190
 #: instances/templates/instances/flavors.html:18
+#: instances/templates/instances/import_server_vms.html:3
 #: instances/templates/instances/logs_tab.html:4
 #: instances/templates/vm_busy.html:24 instances/templates/vm_busy.html:52
 #: molnheim/common_tags.py:49 networks/templates/network_new.html:29
@@ -6086,7 +6099,7 @@ msgstr "Kein Zeitplan: Die nächste erfolgt von Hand."
 #: instances/templates/dashboard.html:197
 #: instances/templates/instances/dashboard_jobs.html:6
 #: instances/templates/instances/snapshot_schedule.html:25
-#: instances/templates/vm_job_progress.html:7 molnheim/common_tags.py:81
+#: instances/templates/vm_job_progress.html:7 molnheim/common_tags.py:82
 #: operations/templates/operations/jobs.html:77 operations/views.py:135
 #: templates/activity.html:12 templates/dock_job.html:1
 #: vmbackups/templates/vmbackups/policy.html:73
@@ -6383,9 +6396,9 @@ msgstr "FQDN/IP"
 #: instances/templates/choose_host.html:10
 #: instances/templates/dashboard.html:54
 #: instances/templates/instances/overview_tab.html:53
-#: instances/usage_report.py:329 instances/views/__init__.py:230
+#: instances/usage_report.py:329 instances/views/__init__.py:232
 #: instances/workspace.py:175 instances/workspace.py:181
-#: molnheim/common_tags.py:82 storages/templates/storage_pools.html:16
+#: molnheim/common_tags.py:83 storages/templates/storage_pools.html:16
 #: templates/fleet_branch.html:32 templates/fleet_branch.html:34
 #: templates/fleet_branch.html:41 templates/fleet_context.html:12
 #: templates/health_filters.html:19 templates/palette_items.html:10
@@ -8700,7 +8713,8 @@ msgstr "Nichts ausgewählt"
 #: computes/templates/computes/cluster_new.html:59
 #: instances/templates/choose_host.html:72
 #: instances/templates/create_instance_w1.html:78
-#: instances/templates/instances/import_vm.html:31
+#: instances/templates/instances/import_server.html:24
+#: instances/templates/instances/import_vm.html:32
 #: instances/templates/instances/wizard_controls.html:11
 #: networks/templates/network_new.html:131
 #: operations/templates/notify/sent.html:28
@@ -8747,7 +8761,7 @@ msgstr "Cluster"
 msgid "VM groups"
 msgstr "VM-Gruppen"
 
-#: computes/templates/computes/cover.html:11 molnheim/common_tags.py:111
+#: computes/templates/computes/cover.html:11 molnheim/common_tags.py:112
 #: vmbackups/templates/vmbackups/index.html:18
 #: vmbackups/templates/vmbackups/index.html:65
 #: vmbackups/templates/vmbackups/target.html:8
@@ -8774,6 +8788,7 @@ msgid "Show"
 msgstr "Zeigen"
 
 #: computes/templates/computes/cover.html:17
+#: instances/templates/instances/import_server.html:25
 #: instances/templates/instances/vm_list.html:77
 #, python-format
 msgid "%%(count)s chosen"
@@ -8879,7 +8894,7 @@ msgstr "Verbindung"
 
 #: computes/templates/computes/diagnostics.html:18
 #: computes/templates/computes/plan_body.html:3 instances/services.py:229
-#: instances/templates/allinstances.html:107
+#: instances/templates/allinstances.html:107 instances/vmware_server.py:220
 #: interfaces/templates/interface.html:118 networks/templates/network.html:142
 #: networks/templates/network.html:198 networks/templates/network.html:363
 #: nodedevs/templates/nodedevs.html:29 operations/notify_forms.py:188
@@ -9402,7 +9417,7 @@ msgstr "Platz im Bestand"
 #: computes/views.py:216 instances/export.py:70 instances/export.py:107
 #: instances/forecast.py:555 instances/levels.py:206 instances/rules.py:204
 #: instances/templates/instances/usage_report.html:22
-#: instances/usage_report.py:329 instances/views/__init__.py:230
+#: instances/usage_report.py:329 instances/views/__init__.py:232
 #: instances/workspace.py:173 instances/workspace.py:246
 #: instances/workspace.py:528 templates/health_filters.html:18
 #: templates/placement.html:6 templates/placement.html:86
@@ -9413,7 +9428,7 @@ msgstr "Organisation"
 #: computes/templates/computes/form.html:47 computes/views.py:206
 #: computes/views.py:216 instances/export.py:70 instances/export.py:107
 #: instances/forecast.py:555 instances/levels.py:206
-#: instances/usage_report.py:329 instances/views/__init__.py:230
+#: instances/usage_report.py:329 instances/views/__init__.py:232
 #: instances/workspace.py:174 instances/workspace.py:528
 #: templates/placement.html:3 templates/placement.html:7
 #: templates/placement.html:86 templates/placement.html:89
@@ -9757,6 +9772,7 @@ msgstr "Übersicht"
 #: instances/templates/create_instance_w2.html:260
 #: instances/templates/create_instance_w2.html:262
 #: instances/templates/instances/clone_tab.html:88
+#: instances/templates/instances/import_server_on.html:32
 #: instances/templates/instances/import_vm_on.html:34
 #: instances/templates/instances/network_tab.html:97
 #: networks/templates/network.html:12 networks/templates/networks.html:5
@@ -12396,7 +12412,7 @@ msgstr "Benutzername"
 #: instances/templates/allinstances.html:65
 #: instances/templates/allinstances.html:93
 #: instances/templates/instances/edit_instance_volume.html:14
-#: instances/templates/instances/import_vm.html:22
+#: instances/templates/instances/import_vm.html:23
 #: instances/templates/instances/move_disk.html:13
 #: instances/templates/instances/network_tab.html:83
 #: instances/templates/instances/operation_dialog.html:7
@@ -12825,7 +12841,7 @@ msgstr "Läuft mit anderen Einstellungen als gespeichert"
 
 #: instances/attention.py:146
 #: instances/templates/instances/notifications.html:69
-#: molnheim/common_tags.py:308 templates/attention_row.html:77
+#: molnheim/common_tags.py:317 templates/attention_row.html:77
 #: templates/fleet_tree.html:56
 msgid "Guest agent channel missing"
 msgstr "Kanal des Gast-Agents fehlt"
@@ -12833,7 +12849,7 @@ msgstr "Kanal des Gast-Agents fehlt"
 #: instances/attention.py:146 instances/rules.py:439
 #: instances/templates/instances/notifications.html:69
 #: instances/templates/instances/overview_summary.html:11
-#: molnheim/common_tags.py:308 templates/attention_row.html:77
+#: molnheim/common_tags.py:317 templates/attention_row.html:77
 #: templates/fleet_tree.html:56
 msgid "Guest agent not connected"
 msgstr "Gastagent nicht verbunden"
@@ -13171,7 +13187,7 @@ msgid "%(vm)s has no end day any more."
 msgstr "%(vm)s hat keinen letzten Tag mehr."
 
 #: instances/export.py:70 instances/forms.py:15 instances/rules.py:333
-#: instances/views/inventory.py:100 instances/vmware.py:400
+#: instances/views/inventory.py:100 instances/vmware.py:436
 msgid "Memory (MiB)"
 msgstr "Arbeitsspeicher (MiB)"
 
@@ -13635,7 +13651,7 @@ msgstr ""
 #: instances/templates/instances/own_hardware_tab.html:33
 #: instances/templates/instances/usage_charts.html:4
 #: instances/templates/vm_busy.html:48 instances/templates/vm_busy.html:56
-#: instances/trends.py:97 molnheim/common_tags.py:83
+#: instances/trends.py:97 molnheim/common_tags.py:84
 #: networks/templates/cluster_networks.html:17
 #: networks/templates/network.html:6 networks/templates/network.html:54
 #: templates/forecast_vms.html:7 templates/forecast_vms.html:10
@@ -13808,7 +13824,7 @@ msgstr "TPM 2.0"
 #: instances/forms.py:174 instances/own_vm.py:93 instances/rules.py:199
 #: instances/templates/create_instance_w2.html:51
 #: instances/templates/instances/overview_summary.html:17
-#: instances/vmware.py:398
+#: instances/vmware.py:434
 msgid "Operating system"
 msgstr "Betriebssystem"
 
@@ -13924,7 +13940,7 @@ msgstr "Video"
 msgid "Console access"
 msgstr "Konsolenzugriff"
 
-#: instances/forms.py:223 instances/own_vm.py:92 instances/vmware.py:397
+#: instances/forms.py:223 instances/own_vm.py:92 instances/vmware.py:433
 msgid "The name of the virtual machine must not contain any special characters"
 msgstr "Der Name der virtuellen Maschine darf keine Sonderzeichen enthalten"
 
@@ -14043,16 +14059,16 @@ msgid "The host's address or login is not valid"
 msgstr "Adresse oder Anmeldung des Hosts ist ungültig"
 
 #: instances/guest_access.py:37 instances/guest_access.py:66
-#: instances/vmware.py:138
+#: instances/vmware.py:151
 #, python-format
 msgid "The host could not be asked over SSH: %(err)s"
 msgstr "Der Host konnte nicht über SSH gefragt werden: %(err)s"
 
-#: instances/guest_access.py:44 instances/vmware.py:103
+#: instances/guest_access.py:44 instances/vmware.py:114
 msgid "The host did not finish in time"
 msgstr "Der Host wurde nicht rechtzeitig fertig"
 
-#: instances/guest_access.py:65 instances/vmware.py:137
+#: instances/guest_access.py:65 instances/vmware.py:150
 msgid ""
 "The panel's SSH user on the host must be root, or allowed to run python3 by "
 "sudo without a password"
@@ -14465,7 +14481,7 @@ msgstr "VM erstellen"
 msgid "A virtual machine with this name already exists"
 msgstr "Eine virtuelle Maschine mit diesem Namen existiert bereits"
 
-#: instances/jobs.py:1174 instances/jobs.py:1263
+#: instances/jobs.py:1174 instances/jobs.py:1263 instances/vmware_server.py:406
 msgid "There is already a VM of that name"
 msgstr "Es gibt bereits eine VM dieses Namens"
 
@@ -14921,9 +14937,11 @@ msgstr "Die VM-Datenträger konnten nicht für externe Snapshots geprüft werden
 msgid "Can access console without password"
 msgstr "Kann die Konsole ohne Passwort öffnen"
 
-#: instances/models.py:1038 operations/views.py:90
-#: templates/panel_backup.html:21 vmbackups/models.py:143
-#: vmbackups/models.py:287 vmbackups/templates/vmbackups/policy.html:57
+#: instances/models.py:1038
+#: instances/templates/instances/import_server_vms.html:11
+#: operations/views.py:90 templates/panel_backup.html:21
+#: vmbackups/models.py:143 vmbackups/models.py:287
+#: vmbackups/templates/vmbackups/policy.html:57
 msgid "Running"
 msgstr "Läuft"
 
@@ -16076,6 +16094,7 @@ msgid "No state"
 msgstr "Kein Zustand"
 
 #: instances/states.py:16
+#: instances/templates/instances/import_server_vms.html:11
 #: instances/templates/instances/overview_summary.html:38
 msgid "Suspended"
 msgstr "Pausiert"
@@ -16236,6 +16255,8 @@ msgstr "Formular zum Hinzufügen einer Netzwerkkarte"
 #: instances/templates/allinstances.html:110
 #: instances/templates/instances/disk_devices.html:103
 #: instances/templates/instances/edit_instance_volume.html:22
+#: instances/templates/instances/import_steps.html:5
+#: instances/templates/instances/import_ways.html:2
 #: instances/templates/instances/network_tab.html:93
 msgid "Source"
 msgstr "Quelle"
@@ -16549,6 +16570,10 @@ msgstr "Ausgewählt"
 #: instances/templates/choose_host.html:4
 #: instances/templates/create_inst_block.html:5
 #: instances/templates/create_instance_w2.html:26
+#: instances/templates/instances/import_server.html:3
+#: instances/templates/instances/import_server.html:4
+#: instances/templates/instances/import_server_on.html:3
+#: instances/templates/instances/import_server_on.html:4
 #: instances/templates/instances/import_steps.html:3
 #: instances/templates/instances/import_vm.html:3
 #: instances/templates/instances/import_vm.html:4
@@ -16701,6 +16726,7 @@ msgstr "Netzwerk hinzufügen"
 
 #: instances/templates/create_instance_w2.html:38
 #: instances/templates/create_steps.html:8
+#: instances/templates/instances/import_server_on.html:11
 #: instances/templates/instances/import_steps.html:8
 #: instances/templates/instances/import_vm_on.html:11
 msgid "Name and size"
@@ -16740,6 +16766,7 @@ msgstr "Obergrenze für diese VM."
 
 #: instances/templates/create_instance_w2.html:109
 #: instances/templates/create_steps.html:9
+#: instances/templates/instances/import_server_on.html:24
 #: instances/templates/instances/import_steps.html:9
 #: instances/templates/instances/import_vm_on.html:25
 msgid "Disk and network"
@@ -16834,6 +16861,7 @@ msgstr "Wie das Laufwerk angeschlossen ist. Ohne Abbild ist es leer."
 #: instances/templates/create_instance_w2.html:336
 #: instances/templates/create_steps.html:10
 #: instances/templates/instances/clone_tab.html:140
+#: instances/templates/instances/import_server_on.html:37
 #: instances/templates/instances/import_steps.html:10
 #: instances/templates/instances/import_vm_on.html:38
 msgid "Options"
@@ -17768,7 +17796,7 @@ msgstr "Neue Vorlage"
 #: instances/templates/instances/cloud_templates.html:3
 #: instances/templates/instances/cloud_templates.html:4
 #: instances/templates/instances/settings_tab.html:34
-#: molnheim/common_tags.py:65
+#: molnheim/common_tags.py:66
 msgid "Cloud-init"
 msgstr "Cloud-init"
 
@@ -18562,24 +18590,127 @@ msgstr ""
 "zurück, wenn die VM stoppt; ein vorher schon an vfio-pci gebundenes Gerät "
 "bleibt gebunden."
 
-#: instances/templates/instances/import_steps.html:5
-#: storages/templates/create_stg_vol_block.html:9
-#: storages/templates/create_stg_vol_block.html:37
-#: templates/upload_state.html:8
-msgid "Upload"
-msgstr "Hochladen"
+#: instances/templates/instances/import_server.html:11
+msgid "No VMware server is connected yet"
+msgstr "Noch kein VMware-Server verbunden"
 
-#: instances/templates/instances/import_vm.html:9
+#: instances/templates/instances/import_server.html:12
+msgid ""
+"Connect a vCenter or a single ESXi host once. Its VMs are then listed here, "
+"and come directly from there."
+msgstr ""
+"Ein vCenter oder einen einzelnen ESXi-Host einmal verbinden. Seine VMs stehen"
+" dann hier und kommen direkt von dort."
+
+#: instances/templates/instances/import_server.html:13
+#: patches/templates/patches/index.html:8
+msgid "Connect a server"
+msgstr "Server verbinden"
+
+#: instances/templates/instances/import_server.html:25
+#, python-format
+msgid "At most %(most)s at once"
+msgstr "Höchstens %(most)s auf einmal"
+
+#: instances/templates/instances/import_server_on.html:12
+#, python-format
+msgid "As %(server)s describes them, on %(host)s. Change what you want."
+msgstr ""
+"Wie %(server)s sie beschreibt, auf %(host)s. Ändern Sie, was Sie möchten."
+
+#: instances/templates/instances/import_server_on.html:16
+#, python-format
+msgid "%(counter)s disk, %(size)s used"
+msgid_plural "%(counter)s disks, %(size)s used"
+msgstr[0] "%(counter)s Datenträger, %(size)s belegt"
+msgstr[1] "%(counter)s Datenträger, %(size)s belegt"
+
+#: instances/templates/instances/import_server_on.html:16
+msgid "runs in VMware"
+msgstr "läuft in VMware"
+
+#: instances/templates/instances/import_server_on.html:16
+msgid "suspended in VMware"
+msgstr "angehalten in VMware"
+
+#: instances/templates/instances/import_server_on.html:20
+#: instances/templates/instances/import_vm_on.html:40
+#, python-format
+msgid "The VM had %(name)s, which this host does not offer: it may not start."
+msgstr ""
+"Die VM hatte %(name)s, was dieser Host nicht anbietet: Sie startet vielleicht"
+" nicht."
+
+#: instances/templates/instances/import_server_on.html:26
+#, python-format
+msgid "Disks of %(size)s, %(used)s of it used"
+msgstr "Datenträger mit %(size)s, davon %(used)s belegt"
+
+#: instances/templates/instances/import_server_on.html:28
+msgid ""
+"While a VM is imported, the pool also holds its disks as they came from "
+"VMware."
+msgstr ""
+"Während eine VM importiert wird, enthält der Pool auch ihre Datenträger, wie "
+"sie von VMware kamen."
+
+#: instances/templates/instances/import_server_on.html:33
+msgid "Which network here each one in VMware becomes."
+msgstr "Welches Netzwerk hier jedes aus VMware wird."
+
+#: instances/templates/instances/import_server_on.html:40
+#, python-format
+msgid ""
+"What the TPM holds does not come along: %(names)s. Keep the recovery key of a"
+" guest that uses BitLocker."
+msgstr ""
+"Der Inhalt des TPM kommt nicht mit: %(names)s. Bewahren Sie den "
+"Wiederherstellungsschlüssel eines Gasts auf, der BitLocker verwendet."
+
+#: instances/templates/instances/import_server_on.html:42
+msgid ""
+"The new VMs are shut off, and those in VMware stay there, shut down. Look at "
+"the settings, start a new one, and remove VMware Tools in the guest. Do not "
+"run both: they have the same address."
+msgstr ""
+"Die neuen VMs sind ausgeschaltet, und die in VMware bleiben dort, "
+"heruntergefahren. Sehen Sie sich die Einstellungen an, starten Sie eine neue "
+"und entfernen Sie die VMware Tools im Gast. Lassen Sie nicht beide laufen: "
+"Sie haben dieselbe Adresse."
+
+#: instances/templates/instances/import_server_vms.html:3
+#, python-format
+msgid "%(server)s did not tell its VMs: %(problem)s"
+msgstr "%(server)s hat seine VMs nicht genannt: %(problem)s"
+
+#: instances/templates/instances/import_server_vms.html:5
+msgid "Name, guest or host"
+msgstr "Name, Gast oder Host"
+
+#: instances/templates/instances/import_server_vms.html:6
+msgid "Read again"
+msgstr "Neu lesen"
+
+#: instances/templates/instances/import_server_vms.html:13
+msgid "The user sees no VM there."
+msgstr "Der Benutzer sieht dort keine VM."
+
+#: instances/templates/instances/import_server_vms.html:15
+#, python-format
+msgid "%%(shown)s of %%(all)s shown: search for the others"
+msgstr "%%(shown)s von %%(all)s angezeigt: Suchen Sie nach den anderen"
+
+#: instances/templates/instances/import_vm.html:10
 msgid "Choose OVAs, OVFs with their disks, or a single VMDK"
 msgstr ""
 "Wählen Sie OVA-Dateien, OVF-Dateien mit ihren Datenträgern oder eine einzelne"
 " VMDK"
 
-#: instances/templates/instances/import_vm.html:9
+#: instances/templates/instances/import_vm.html:10
 msgid "Add the disks (VMDK) that belong to the OVF too"
 msgstr "Fügen Sie auch die Festplatten (VMDK) hinzu, die zur OVF gehören"
 
-#: instances/templates/instances/import_vm.html:10
+#: instances/templates/instances/import_vm.html:11
 msgid ""
 "Shut the VM down in vSphere and export it as an OVF or OVA template. Then "
 "choose the files here: the panel keeps them, and copies them to the host you "
@@ -18589,11 +18720,11 @@ msgstr ""
 "OVA-Vorlage. Wählen Sie dann hier die Dateien: Das Panel bewahrt sie auf und "
 "kopiert sie auf den Host, den Sie als Nächstes wählen."
 
-#: instances/templates/instances/import_vm.html:13
+#: instances/templates/instances/import_vm.html:14
 msgid "Drop the export here, or choose its files"
 msgstr "Export hier ablegen oder seine Dateien wählen"
 
-#: instances/templates/instances/import_vm.html:14
+#: instances/templates/instances/import_vm.html:15
 msgid ""
 "OVA files, OVF files with their VMDK files, or a single VMDK. Several VMs at "
 "once too."
@@ -18601,7 +18732,7 @@ msgstr ""
 "OVA-Dateien, OVF-Dateien mit ihren VMDK-Dateien oder eine einzelne VMDK. Auch"
 " mehrere VMs auf einmal."
 
-#: instances/templates/instances/import_vm.html:18
+#: instances/templates/instances/import_vm.html:19
 msgid ""
 "You can close this: the upload goes on as long as you stay on the page "
 "beneath, and is shown at its foot."
@@ -18609,7 +18740,7 @@ msgstr ""
 "Sie können dies schließen: Der Upload läuft weiter, solange Sie auf der Seite"
 " darunter bleiben, und wird unten auf ihr angezeigt."
 
-#: instances/templates/instances/import_vm.html:19
+#: instances/templates/instances/import_vm.html:20
 msgid ""
 "Keep this open until it ends. If it breaks off, choose the same files again: "
 "it goes on where it was."
@@ -18617,22 +18748,22 @@ msgstr ""
 "Lassen Sie dies bis zum Ende geöffnet. Bricht es ab, wählen Sie dieselben "
 "Dateien erneut: Es geht dort weiter, wo es war."
 
-#: instances/templates/instances/import_vm.html:20 templates/dock.html:4
+#: instances/templates/instances/import_vm.html:21 templates/dock.html:4
 msgid "The connection broke off. What has come is kept: go on when it is back."
 msgstr ""
 "Die Verbindung ist abgebrochen. Was angekommen ist, bleibt erhalten: Machen "
 "Sie weiter, wenn sie wieder da ist."
 
-#: instances/templates/instances/import_vm.html:25
+#: instances/templates/instances/import_vm.html:26
 msgid "Uploaded already"
 msgstr "Bereits hochgeladen"
 
-#: instances/templates/instances/import_vm.html:28
+#: instances/templates/instances/import_vm.html:29
 #, python-format
 msgid "%(got)s of %(size)s: choose the files again to go on"
 msgstr "%(got)s von %(size)s: Dateien erneut wählen, um fortzufahren"
 
-#: instances/templates/instances/import_vm.html:28
+#: instances/templates/instances/import_vm.html:29
 #, python-format
 msgid "kept until %(day)s"
 msgstr "aufbewahrt bis %(day)s"
@@ -18655,13 +18786,6 @@ msgstr[1] "%(counter)s Festplatten, zusammen %(size)s"
 msgid "While it is imported, the pool also holds the export: %(size)s."
 msgstr "Während des Imports enthält der Pool auch den Export: %(size)s."
 
-#: instances/templates/instances/import_vm_on.html:40
-#, python-format
-msgid "The VM had %(name)s, which this host does not offer: it may not start."
-msgstr ""
-"Die VM hatte %(name)s, was dieser Host nicht anbietet: Sie startet vielleicht"
-" nicht."
-
 #: instances/templates/instances/import_vm_on.html:42
 msgid ""
 "The new VM is shut off. Look at its settings, start it, and remove VMware "
@@ -18671,6 +18795,22 @@ msgstr ""
 "Die neue VM ist ausgeschaltet. Sehen Sie sich ihre Einstellungen an, starten "
 "Sie sie und entfernen Sie die VMware Tools im Gast. Fahren Sie die VM vorher "
 "in VMware herunter: Zwei mit derselben Adresse stören einander."
+
+#: instances/templates/instances/import_ways.html:3
+msgid "Upload an export"
+msgstr "Einen Export hochladen"
+
+#: instances/templates/instances/import_ways.html:3
+msgid "OVA, OVF or VMDK files"
+msgstr "OVA-, OVF- oder VMDK-Dateien"
+
+#: instances/templates/instances/import_ways.html:4
+msgid "From vCenter or ESXi"
+msgstr "Von vCenter oder ESXi"
+
+#: instances/templates/instances/import_ways.html:4
+msgid "Directly, one VM or several"
+msgstr "Direkt, eine VM oder mehrere"
 
 #: instances/templates/instances/info_tab.html:3
 msgid "Guest info"
@@ -19433,7 +19573,7 @@ msgid "Delete limit"
 msgstr "Begrenzung löschen"
 
 #: instances/templates/instances/notifications.html:8
-#: molnheim/common_tags.py:301
+#: molnheim/common_tags.py:310
 msgid ""
 "The running configuration of this virtual machine differs from its saved "
 "settings."
@@ -19643,7 +19783,7 @@ msgstr "Statistik anzeigen"
 #: instances/templates/instances/services_all.html:3
 #: instances/templates/instances/services_all.html:12
 #: instances/templates/instances/settings_tab.html:552
-#: molnheim/common_tags.py:84 templates/attention_row.html:39
+#: molnheim/common_tags.py:85 templates/attention_row.html:39
 #: templates/attention_row.html:138
 msgid "Service checks"
 msgstr "Dienstprüfungen"
@@ -19992,7 +20132,7 @@ msgstr "%(keep)s behalten"
 msgid "No schedule takes snapshots of this VM."
 msgstr "Kein Zeitplan erstellt Snapshots dieser VM."
 
-#: instances/templates/instances/scheduled.html:35 molnheim/common_tags.py:110
+#: instances/templates/instances/scheduled.html:35 molnheim/common_tags.py:111
 #: vmbackups/templates/vmbackups/policies.html:6
 #: vmbackups/templates/vmbackups/policy.html:8
 #: vmbackups/templates/vmbackups/policy_new.html:5
@@ -20782,7 +20922,7 @@ msgstr ""
 #: instances/templates/instances/snapshot_schedule.html:8
 #: instances/templates/instances/snapshot_schedules.html:4
 #: instances/templates/instances/snapshot_schedules.html:5
-#: molnheim/common_tags.py:110 vmbackups/templates/vmbackups/policies.html:10
+#: molnheim/common_tags.py:111 vmbackups/templates/vmbackups/policies.html:10
 msgid "Snapshot schedules"
 msgstr "Snapshot-Zeitpläne"
 
@@ -21589,6 +21729,85 @@ msgstr "Name, Tag, VM-Gruppe, Host oder Cluster"
 msgid "Name, tag or VM group"
 msgstr "Name, Tag oder VM-Gruppe"
 
+#: instances/templates/instances/vmware_server.html:5
+#: patches/templates/patches/server.html:5
+msgid "Every server"
+msgstr "Alle Server"
+
+#: instances/templates/instances/vmware_server.html:7
+msgid ""
+"Connect a vCenter, or an ESXi host without one, to import its VMs directly. "
+"The panel only reads there, and shuts a VM down when you ask for it with its "
+"import."
+msgstr ""
+"Verbinden Sie ein vCenter oder einen ESXi-Host ohne vCenter, um seine VMs "
+"direkt zu importieren. Das Panel liest dort nur und fährt eine VM herunter, "
+"wenn Sie es beim Import verlangen."
+
+#: instances/templates/instances/vmware_server.html:11
+msgid "Is this its certificate?"
+msgstr "Ist das sein Zertifikat?"
+
+#: instances/templates/instances/vmware_server.html:12
+msgid ""
+"Most have one that only they vouch for. Compare the fingerprint with the one "
+"the server shows, in the browser's details of its certificate. The user name "
+"and password are sent only after you approve it."
+msgstr ""
+"Die meisten haben eines, für das nur sie selbst bürgen. Vergleichen Sie den "
+"Fingerabdruck mit dem, den der Server zeigt, in den Zertifikatsdetails des "
+"Browsers. Benutzername und Passwort werden erst gesendet, wenn Sie es "
+"bestätigt haben."
+
+#: instances/templates/instances/vmware_server.html:14
+msgid "Approved before"
+msgstr "Zuvor bestätigt"
+
+#: instances/templates/instances/vmware_server.html:15
+msgid "For"
+msgstr "Für"
+
+#: instances/templates/instances/vmware_server.html:16
+msgid "Issued by"
+msgstr "Ausgestellt von"
+
+#: instances/templates/instances/vmware_server.html:17
+msgid "Valid until"
+msgstr "Gültig bis"
+
+#: instances/templates/instances/vmware_server.html:18
+msgid "It is the same: approve and connect"
+msgstr "Es ist dasselbe: bestätigen und verbinden"
+
+#: instances/templates/instances/vmware_server.html:23
+msgid "Save and connect"
+msgstr "Speichern und verbinden"
+
+#: instances/templates/instances/vmware_servers.html:5
+#: patches/templates/patches/settings.html:6
+msgid "Add a server"
+msgstr "Server hinzufügen"
+
+#: instances/templates/instances/vmware_servers.html:7
+msgid ""
+"The vCenters and ESXi hosts that VMs can be imported from: under New VM, "
+"Import from VMware."
+msgstr ""
+"Die vCenter und ESXi-Hosts, von denen VMs importiert werden können: unter "
+"Neue VM, Aus VMware importieren."
+
+#: instances/templates/instances/vmware_servers.html:10
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+#: instances/templates/instances/vmware_servers.html:14
+msgid ""
+"Remove the server from the panel, with its password? Nothing changes on the "
+"server itself."
+msgstr ""
+"Den Server mit seinem Passwort aus dem Panel entfernen? Am Server selbst "
+"ändert sich nichts."
+
 #: instances/templates/instances/wastebasket.html:7
 msgid "The wastebasket is empty."
 msgstr "Der Papierkorb ist leer."
@@ -21934,7 +22153,7 @@ msgstr "Ungültige MAC-Adresse"
 msgid "More MAC addresses than networks"
 msgstr "Mehr MAC-Adressen als Netzwerke"
 
-#: instances/views/__init__.py:498
+#: instances/views/__init__.py:500
 #, python-format
 msgid "%(name)s was deleted. The wastebasket keeps it for %(days)s day."
 msgid_plural ""
@@ -21942,41 +22161,41 @@ msgid_plural ""
 msgstr[0] "%(name)s wurde gelöscht. Der Papierkorb behält sie %(days)s Tag."
 msgstr[1] "%(name)s wurde gelöscht. Der Papierkorb behält sie %(days)s Tage."
 
-#: instances/views/__init__.py:576
+#: instances/views/__init__.py:578
 #, python-format
 msgid "The host %(host)s of '%(name)s' cannot be reached: %(error)s"
 msgstr "Der Host %(host)s von '%(name)s' ist nicht erreichbar: %(error)s"
 
-#: instances/views/__init__.py:582
+#: instances/views/__init__.py:584
 #, python-format
 msgid "The host of '%(name)s' cannot be reached right now."
 msgstr "Der Host von '%(name)s' ist derzeit nicht erreichbar."
 
-#: instances/views/__init__.py:583
+#: instances/views/__init__.py:585
 msgid " Jobs on it can be followed under Jobs in the menu."
 msgstr " Aufträge darauf können im Menü unter „Aufträge“ verfolgt werden."
 
-#: instances/views/__init__.py:591
+#: instances/views/__init__.py:593
 #, python-format
 msgid "'%(name)s' is no longer on its host."
 msgstr "'%(name)s' befindet sich nicht mehr auf seinem Host."
 
-#: instances/views/__init__.py:1083 instances/views/own_hardware.py:75
+#: instances/views/__init__.py:1085 instances/views/own_hardware.py:75
 #, python-format
 msgid "Disk %(dev)s has changed since the page was loaded; reload the page"
 msgstr ""
 "Datenträger %(dev)s hat sich seit dem Laden der Seite geändert; laden Sie die"
 " Seite neu"
 
-#: instances/views/__init__.py:1129 instances/views/bulk.py:179
+#: instances/views/__init__.py:1131 instances/views/bulk.py:179
 msgid "a chosen VM"
 msgstr "eine gewählte VM"
 
-#: instances/views/__init__.py:1149 instances/views/__init__.py:1150
+#: instances/views/__init__.py:1151 instances/views/__init__.py:1152
 msgid "The VM was moved meanwhile; try again."
 msgstr "Die VM wurde inzwischen verschoben; versuchen Sie es erneut."
 
-#: instances/views/__init__.py:1266
+#: instances/views/__init__.py:1268
 msgid ""
 "The running VM has no free PCI slot for another disk on this bus: choose the "
 "scsi bus if the VM has a SCSI controller, or shut the VM down and start it "
@@ -21989,7 +22208,7 @@ msgstr ""
 "Dann hat sie freie. Ein neues Volumen bleibt in seinem Pool und kann als "
 "vorhandenes Volumen angehängt werden."
 
-#: instances/views/__init__.py:1270
+#: instances/views/__init__.py:1272
 msgid ""
 "The running VM has no free PCI slot for the SCSI controller the disk needs: "
 "shut the VM down and start it again: it then has free ones. A new volume "
@@ -22000,77 +22219,77 @@ msgstr ""
 "wieder: Dann hat sie freie. Ein neues Volumen bleibt in seinem Pool und kann "
 "als vorhandenes Volumen angehängt werden."
 
-#: instances/views/__init__.py:1287
+#: instances/views/__init__.py:1289
 #, python-format
 msgid "Invalid disk options: %(options)s"
 msgstr "Ungültige Datenträgeroptionen: %(options)s"
 
-#: instances/views/__init__.py:1297 instances/views/power.py:22
+#: instances/views/__init__.py:1299 instances/views/power.py:22
 #, python-format
 msgid "Invalid options: %(options)s"
 msgstr "Ungültige Optionen: %(options)s"
 
-#: instances/views/__init__.py:1332
+#: instances/views/__init__.py:1334
 msgid "Shut the VM down, or start its QEMU guest agent, and try again"
 msgstr ""
 "Fahren Sie die VM herunter, oder starten Sie ihren QEMU-Gastagenten, und "
 "versuchen Sie es erneut"
 
-#: instances/views/__init__.py:1340
+#: instances/views/__init__.py:1342
 msgid "The change may still be made when the agent answers again."
 msgstr "Die Änderung kann noch erfolgen, wenn der Agent wieder antwortet."
 
-#: instances/views/__init__.py:1355
+#: instances/views/__init__.py:1357
 msgid "Enter a password"
 msgstr "Geben Sie ein Passwort ein"
 
-#: instances/views/__init__.py:1360
+#: instances/views/__init__.py:1362
 msgid "Enter a password of at most 4096 characters, without NUL characters"
 msgstr "Geben Sie ein Passwort mit höchstens 4096 Zeichen ohne NUL-Zeichen ein"
 
-#: instances/views/__init__.py:1376
+#: instances/views/__init__.py:1378
 msgid "Reset root password"
 msgstr "Root-Passwort zurückgesetzt"
 
-#: instances/views/__init__.py:1392
+#: instances/views/__init__.py:1394
 msgid "Select an SSH public key"
 msgstr "Wählen Sie einen öffentlichen SSH-Schlüssel"
 
-#: instances/views/__init__.py:1414
+#: instances/views/__init__.py:1416
 #, python-format
 msgid "Installed new SSH public key %(keyname)s"
 msgstr "Neuer öffentlicher SSH-Schlüssel %(keyname)s installiert"
 
-#: instances/views/__init__.py:1438
+#: instances/views/__init__.py:1440
 #, python-format
 msgid "%(user)s is already an owner"
 msgstr "%(user)s ist bereits Eigentümer"
 
-#: instances/views/__init__.py:1477
+#: instances/views/__init__.py:1479
 msgid "Title and description saved"
 msgstr "Titel und Beschreibung gespeichert"
 
-#: instances/views/__init__.py:1493
+#: instances/views/__init__.py:1495
 msgid "Shut the VM down to change whether it is a template."
 msgstr "Fahren Sie die VM herunter, um zu ändern, ob sie eine Vorlage ist."
 
-#: instances/views/__init__.py:1499
+#: instances/views/__init__.py:1501
 #, python-format
 msgid "%(quota)s: '%(instance_name)s' stays a template."
 msgstr "%(quota)s: '%(instance_name)s' bleibt eine Vorlage."
 
-#: instances/views/__init__.py:1521
+#: instances/views/__init__.py:1523
 msgid "An I/O limit is whole numbers of IOPS and MiB/s, 0 for none"
 msgstr ""
 "Eine E/A-Begrenzung besteht aus ganzen Zahlen für IOPS und MiB/s, 0 für keine"
 
-#: instances/views/__init__.py:1564
+#: instances/views/__init__.py:1566
 msgid "Choose what happens to the VM when it crashes or its host is lost."
 msgstr ""
 "Wählen Sie, was mit der VM geschieht, wenn sie abstürzt oder ihr Host "
 "ausfällt."
 
-#: instances/views/__init__.py:1566
+#: instances/views/__init__.py:1568
 msgid ""
 "Its host is in no redundancy group. Make one, or add the host to one, on the "
 "Availability page of its cluster."
@@ -22822,105 +23041,245 @@ msgstr ""
 "%(source)s ist auf keiner Open-vSwitch-Bridge, daher kann eine Netzwerkkarte "
 "darin kein VLAN haben"
 
-#: instances/vmware.py:115
+#: instances/vmware.py:126
+#, python-format
+msgid "The copy broke off: %(error)s"
+msgstr "Das Kopieren brach ab: %(error)s"
+
+#: instances/vmware.py:128
 #, python-format
 msgid "%(host)s: %(error)s"
 msgstr "%(host)s: %(error)s"
 
-#: instances/vmware.py:186
+#: instances/vmware.py:199
 #, python-format
 msgid "The OVF cannot be read: %(error)s"
 msgstr "Die OVF kann nicht gelesen werden: %(error)s"
 
-#: instances/vmware.py:189
+#: instances/vmware.py:202
 #, python-format
 msgid "The export has %(count)s VMs: export one at a time"
 msgstr "Der Export hat %(count)s VMs: Exportieren Sie eine nach der anderen"
 
-#: instances/vmware.py:227
+#: instances/vmware.py:240
 #, python-format
 msgid "The export cannot be read: %(error)s"
 msgstr "Der Export kann nicht gelesen werden: %(error)s"
 
-#: instances/vmware.py:233
+#: instances/vmware.py:246
 #, python-format
 msgid "The export has no disks, or more than %(count)s"
 msgstr "Der Export hat keine Festplatten oder mehr als %(count)s"
 
-#: instances/vmware.py:236
+#: instances/vmware.py:249
 #, python-format
 msgid "The disk %(name)s is missing from the export"
 msgstr "Die Festplatte %(name)s fehlt im Export"
 
-#: instances/vmware.py:238
+#: instances/vmware.py:251
 #, python-format
 msgid "%(name)s: %(error)s"
 msgstr "%(name)s: %(error)s"
 
-#: instances/vmware.py:248
+#: instances/vmware.py:261
 msgid "The upload is gone or not complete: upload the export again"
 msgstr ""
 "Der Upload ist weg oder unvollständig: Laden Sie den Export erneut hoch"
 
-#: instances/vmware.py:267
+#: instances/vmware.py:280 instances/vmware_server.py:133
 msgid "Import VM from VMware"
 msgstr "VM aus VMware importieren"
 
-#: instances/vmware.py:314
+#: instances/vmware.py:328
+msgid "Copying the export to the host"
+msgstr "Export wird auf den Host kopiert"
+
+#: instances/vmware.py:362
 #, python-format
 msgid "The pool %(pool)s has no room for the export and its disks"
 msgstr ""
 "Der Pool %(pool)s hat keinen Platz für den Export und seine Festplatten"
 
-#: instances/vmware.py:317
-msgid "Copying the export to the host"
-msgstr "Export wird auf den Host kopiert"
-
-#: instances/vmware.py:331
+#: instances/vmware.py:368
 msgid "Converting the disks"
 msgstr "Festplatten werden konvertiert"
 
-#: instances/vmware.py:347
+#: instances/vmware.py:384
 msgid "Creating the VM"
 msgstr "VM wird erstellt"
 
-#: instances/vmware.py:401
+#: instances/vmware.py:437
 msgid "As the VM had it in VMware, or it does not start."
 msgstr "Wie die VM sie in VMware hatte, sonst startet sie nicht."
 
-#: instances/vmware.py:402 vmbackups/forms.py:59
+#: instances/vmware.py:438 vmbackups/forms.py:59
 msgid "Storage pool for the disks"
 msgstr "Speicherpool für die Datenträger"
 
-#: instances/vmware.py:404
+#: instances/vmware.py:440
 msgid "SATA and e1000e: the guest starts as it is"
 msgstr "SATA und e1000e: Der Gast startet, wie er ist"
 
-#: instances/vmware.py:404
+#: instances/vmware.py:440
 msgid "VirtIO: faster, the guest needs its drivers"
 msgstr "VirtIO: schneller, der Gast braucht die Treiber"
 
-#: instances/vmware.py:405
+#: instances/vmware.py:441
 msgid ""
 "Start with SATA when in doubt. Health tells later how to change to VirtIO."
 msgstr ""
 "Beginnen Sie im Zweifel mit SATA. Unter Zustand steht später, wie Sie zu "
 "VirtIO wechseln."
 
-#: instances/vmware.py:409
+#: instances/vmware.py:445
 #, python-format
 msgid "%(name)s · %(free)s free"
 msgstr "%(name)s · %(free)s frei"
 
-#: instances/vmware.py:414
+#: instances/vmware.py:450 instances/vmware_server.py:397
 #, python-format
 msgid "Network of card %(number)s"
 msgstr "Netzwerk von Karte %(number)s"
 
-#: instances/vmware.py:415
+#: instances/vmware.py:451
 #, python-format
 msgid "%(name)s in VMware"
 msgstr "%(name)s in VMware"
+
+#: instances/vmware_server.py:98
+#, python-format
+msgid "%(name)s is encrypted: decrypt it in VMware first"
+msgstr "%(name)s ist verschlüsselt: zuerst in VMware entschlüsseln"
+
+#: instances/vmware_server.py:100
+#, python-format
+msgid "%(name)s has no disk, or more than %(count)s disks or network cards"
+msgstr ""
+"%(name)s hat keinen Datenträger oder mehr als %(count)s Datenträger oder "
+"Netzwerkkarten"
+
+#: instances/vmware_server.py:120
+msgid "The server ended the copy"
+msgstr "Der Server hat das Kopieren beendet"
+
+#: instances/vmware_server.py:144
+msgid "The VMware server is no longer connected"
+msgstr "Der VMware-Server ist nicht mehr verbunden"
+
+#: instances/vmware_server.py:159
+msgid "Copying the disks from VMware"
+msgstr "Datenträger werden von VMware kopiert"
+
+#: instances/vmware_server.py:163
+#, python-format
+msgid "VMware: %(error)s"
+msgstr "VMware: %(error)s"
+
+#: instances/vmware_server.py:172
+msgid "Shutting the VM down in VMware"
+msgstr "VM wird in VMware heruntergefahren"
+
+#: instances/vmware_server.py:180
+msgid "The VM did not shut down in VMware within 15 minutes"
+msgstr "Die VM wurde in VMware nicht innerhalb von 15 Minuten heruntergefahren"
+
+#: instances/vmware_server.py:182
+msgid "The VM runs or is suspended in VMware: shut it down there first"
+msgstr ""
+"Die VM läuft in VMware oder ist dort angehalten: zuerst dort herunterfahren"
+
+#: instances/vmware_server.py:187
+#, python-format
+msgid ""
+"VMware gives %(given)s of the VM's %(all)s disks. One that is a whole LUN "
+"(RDM) or an independent disk cannot be exported."
+msgstr ""
+"VMware gibt %(given)s der %(all)s Datenträger der VM heraus. Einer, der eine "
+"ganze LUN (RDM) oder ein unabhängiger Datenträger ist, kann nicht exportiert "
+"werden."
+
+#: instances/vmware_server.py:221 patches/forms.py:34
+msgid "Tells several servers apart. Empty: its address."
+msgstr "Unterscheidet mehrere Server. Leer: seine Adresse."
+
+#: instances/vmware_server.py:221
+msgid "Of the vCenter or the ESXi host, such as https://vcenter.example.com"
+msgstr "Des vCenter oder des ESXi-Hosts, etwa https://vcenter.example.com"
+
+#: instances/vmware_server.py:222
+msgid ""
+"Such as administrator@vsphere.local, or root of an ESXi host. It needs the "
+"right to see the VMs and to export them (vApp › Export), and to shut them "
+"down if the panel is to do that."
+msgstr ""
+"Etwa administrator@vsphere.local oder root eines ESXi-Hosts. Er braucht das "
+"Recht, die VMs zu sehen und zu exportieren (vApp › Export), und sie "
+"herunterzufahren, falls das Panel dies tun soll."
+
+#: instances/vmware_server.py:230 operations/notify_forms.py:89
+#: operations/notify_forms.py:205 patches/forms.py:55
+msgid "Saved. Leave empty to keep it."
+msgstr "Gespeichert. Leer lassen, um es zu behalten."
+
+#: instances/vmware_server.py:240 patches/forms.py:65
+msgid "Enter an address that starts with https://"
+msgstr "Geben Sie eine Adresse ein, die mit https:// beginnt"
+
+#: instances/vmware_server.py:249 patches/forms.py:93
+msgid "Enter the password again: the address is another one."
+msgstr "Geben Sie das Passwort erneut ein: Die Adresse ist eine andere."
+
+#: instances/vmware_server.py:290
+#, python-format
+msgid "Connected to %(server)s."
+msgstr "Mit %(server)s verbunden."
+
+#: instances/vmware_server.py:293
+#, python-format
+msgid "Saved, but the server cannot be used: %(error)s"
+msgstr "Gespeichert, aber der Server kann nicht verwendet werden: %(error)s"
+
+#: instances/vmware_server.py:304
+msgid "The server shows another certificate now: look at it again."
+msgstr ""
+"Der Server zeigt jetzt ein anderes Zertifikat: Sehen Sie es sich erneut an."
+
+#: instances/vmware_server.py:318
+msgid "The server is removed from the panel. Nothing changed on it."
+msgstr "Der Server ist aus dem Panel entfernt. An ihm wurde nichts geändert."
+
+#: instances/vmware_server.py:344
+#, python-format
+msgid "Choose 1 to %(count)s VMs."
+msgstr "Wählen Sie 1 bis %(count)s VMs."
+
+#: instances/vmware_server.py:376
+msgid "Shut the running ones down in VMware first"
+msgstr "Die laufenden zuerst in VMware herunterfahren"
+
+#: instances/vmware_server.py:377
+msgid ""
+"Their guests are asked to, which takes VMware Tools. They stay off there, and"
+" are off here too until you start them."
+msgstr ""
+"Ihre Gäste werden darum gebeten, was VMware Tools voraussetzt. Sie bleiben "
+"dort aus und sind auch hier aus, bis Sie sie starten."
+
+#: instances/vmware_server.py:408
+msgid "Tick this, or shut them down in VMware yourself and choose them again."
+msgstr ""
+"Kreuzen Sie dies an, oder fahren Sie sie selbst in VMware herunter und wählen"
+" Sie sie erneut."
+
+#: instances/vmware_server.py:467
+#, python-format
+msgid "%(made)s of %(all)s VMs are queued."
+msgstr "%(made)s von %(all)s VMs sind eingereiht."
+
+#: instances/vmware_server.py:469
+#, python-format
+msgid "%(count)s VMs are queued. They are imported one after another."
+msgstr "%(count)s VMs sind eingereiht. Sie werden nacheinander importiert."
 
 #: instances/vmware_upload.py:71
 msgid "An OVA holds the whole VM: choose it alone"
@@ -22978,6 +23337,64 @@ msgstr "Das Panel konnte die Datei nicht schreiben: %(error)s"
 #: instances/vmware_upload.py:209
 msgid "A VM is being made of it"
 msgstr "Daraus wird gerade eine VM erstellt"
+
+#: instances/vsphere.py:77
+#, python-format
+msgid "The server's certificate is not trusted: %(error)s"
+msgstr "Dem Zertifikat des Servers wird nicht vertraut: %(error)s"
+
+#: instances/vsphere.py:81
+msgid "The server has another certificate than the one you approved"
+msgstr "Der Server hat ein anderes Zertifikat als das von Ihnen bestätigte"
+
+#: instances/vsphere.py:167
+msgid "The server refused the user name or password"
+msgstr "Der Server hat Benutzername oder Passwort abgelehnt"
+
+#: instances/vsphere.py:213 patches/client.py:89
+msgid "The server's answer is too large."
+msgstr "Die Antwort des Servers ist zu groß."
+
+#: instances/vsphere.py:231
+#, python-format
+msgid "This is not the API of VMware vCenter or ESXi (HTTP %(status)s)."
+msgstr "Das ist nicht die API von VMware vCenter oder ESXi (HTTP %(status)s)."
+
+#: instances/vsphere.py:242
+msgid ""
+"The free version of ESXi does not let its VMs be exported through the API. "
+"Export the VM in its web page, and upload the files here."
+msgstr ""
+"Die kostenlose Version von ESXi lässt ihre VMs nicht über die API "
+"exportieren. Exportieren Sie die VM auf ihrer Webseite, und laden Sie die "
+"Dateien hier hoch."
+
+#: instances/vsphere.py:244
+#, python-format
+msgid "The user has no right to do that there: %(error)s"
+msgstr "Der Benutzer hat dort kein Recht dazu: %(error)s"
+
+#: instances/vsphere.py:298
+msgid "The VM is gone there, or the user does not see what it has"
+msgstr ""
+"Die VM ist dort nicht mehr vorhanden, oder der Benutzer sieht nicht, was sie "
+"hat"
+
+#: instances/vsphere.py:332
+msgid ""
+"VMware Tools does not run in the VM, so it cannot be asked to shut down: shut"
+" it down yourself"
+msgstr ""
+"VMware Tools laufen nicht in der VM, daher kann sie nicht zum Herunterfahren "
+"aufgefordert werden: Fahren Sie sie selbst herunter"
+
+#: instances/vsphere.py:372
+msgid "The server could not export the VM"
+msgstr "Der Server konnte die VM nicht exportieren"
+
+#: instances/vsphere.py:374
+msgid "The server did not get the disks ready in time"
+msgstr "Der Server hat die Datenträger nicht rechtzeitig bereitgestellt"
 
 #: instances/wastebasket.py:68
 msgid ""
@@ -24112,7 +24529,7 @@ msgstr "Verbindungen"
 msgid "Patch management"
 msgstr "Patch-Verwaltung"
 
-#: molnheim/common_tags.py:80 templates/tuning_checks.html:19
+#: molnheim/common_tags.py:81 templates/tuning_checks.html:19
 #: vmbackups/templates/vmbackups/delete_form.html:4
 #: vmbackups/templates/vmbackups/delete_form.html:6
 #: vmbackups/templates/vmbackups/delete_form.html:7
@@ -24124,12 +24541,12 @@ msgstr "Patch-Verwaltung"
 msgid "Restore"
 msgstr "Wiederherstellen"
 
-#: molnheim/common_tags.py:256
+#: molnheim/common_tags.py:265
 #, python-format
 msgid "%(pool)s · %(size)s free"
 msgstr "%(pool)s · %(size)s frei"
 
-#: molnheim/common_tags.py:290
+#: molnheim/common_tags.py:299
 #, python-format
 msgid "%(percent)s%%"
 msgstr "%(percent)s%%"
@@ -25961,11 +26378,6 @@ msgstr "Geben Sie zwei verschiedene Zeiten an oder lassen Sie beide leer."
 msgid "At most 10080 minutes, a week."
 msgstr "Höchstens 10080 Minuten, eine Woche."
 
-#: operations/notify_forms.py:89 operations/notify_forms.py:205
-#: patches/forms.py:55
-msgid "Saved. Leave empty to keep it."
-msgstr "Gespeichert. Leer lassen, um es zu behalten."
-
 #: operations/notify_forms.py:113
 msgid "It is not sent to another server: write it again."
 msgstr ""
@@ -27068,10 +27480,6 @@ msgstr ""
 "Dem Zertifikat des Servers wird nicht vertraut: %(error)s. Fügen Sie das CA-"
 "Zertifikat ein, das es signiert hat."
 
-#: patches/client.py:89
-msgid "The server's answer is too large."
-msgstr "Die Antwort des Servers ist zu groß."
-
 #: patches/client.py:94
 msgid "This is not the API of SUSE Multi-Linux Manager or Uyuni."
 msgstr "Dies ist nicht die API von SUSE Multi-Linux Manager oder Uyuni."
@@ -27109,10 +27517,6 @@ msgid "Install patches from the panel"
 msgstr "Patches aus dem Panel installieren"
 
 #: patches/forms.py:34
-msgid "Tells several servers apart. Empty: its address."
-msgstr "Unterscheidet mehrere Server. Leer: seine Adresse."
-
-#: patches/forms.py:34
 msgid "Such as https://manager.example.com"
 msgstr "Zum Beispiel https://manager.example.com"
 
@@ -27146,10 +27550,6 @@ msgstr ""
 "nicht vertraut, wie bei einem neuen Server. Auf dem Server: "
 "/srv/www/htdocs/pub/RHN-ORG-TRUSTED-SSL-CERT"
 
-#: patches/forms.py:65
-msgid "Enter an address that starts with https://"
-msgstr "Geben Sie eine Adresse ein, die mit https:// beginnt"
-
 #: patches/forms.py:75
 msgid "This is not a certificate in PEM format."
 msgstr "Dies ist kein Zertifikat im PEM-Format."
@@ -27158,10 +27558,6 @@ msgstr "Dies ist kein Zertifikat im PEM-Format."
 msgid "Choose at least one organization, cluster or VM group."
 msgstr ""
 "Wählen Sie mindestens eine Organisation, einen Cluster oder eine VM-Gruppe."
-
-#: patches/forms.py:93
-msgid "Enter the password again: the address is another one."
-msgstr "Geben Sie das Passwort erneut ein: Die Adresse ist eine andere."
 
 #: patches/install.py:40
 msgid "The system is no longer known to the patch management"
@@ -27407,10 +27803,6 @@ msgstr ""
 "sehen, welche Patches Ihren Linux-VMs und Hosts fehlen. Das Panel installiert"
 " nichts, wenn Sie es nicht erlauben."
 
-#: patches/templates/patches/index.html:8
-msgid "Connect a server"
-msgstr "Server verbinden"
-
 #: patches/templates/patches/index.html:12
 #: patches/templates/patches/settings.html:15
 #, python-format
@@ -27585,10 +27977,6 @@ msgstr "Leer: jetzt. In der Zeitzone des Panels, %(zone)s."
 msgid "Repeat every week"
 msgstr "Jede Woche wiederholen"
 
-#: patches/templates/patches/server.html:5
-msgid "Every server"
-msgstr "Alle Server"
-
 #: patches/templates/patches/server.html:10
 msgid ""
 "The panel signs in with a user name and a password of that server, not with "
@@ -27622,10 +28010,6 @@ msgstr ""
 #: patches/templates/patches/server.html:19
 msgid "Save and test"
 msgstr "Speichern und testen"
-
-#: patches/templates/patches/settings.html:6
-msgid "Add a server"
-msgstr "Server hinzufügen"
 
 #: patches/templates/patches/settings.html:9
 msgid ""
@@ -28331,6 +28715,12 @@ msgstr "Prüfen und erstellen"
 #: storages/templates/create_stg_block.html:178
 msgid "Create pool"
 msgstr "Pool erstellen"
+
+#: storages/templates/create_stg_vol_block.html:9
+#: storages/templates/create_stg_vol_block.html:37
+#: templates/upload_state.html:8
+msgid "Upload"
+msgstr "Hochladen"
 
 #: storages/templates/create_stg_vol_block.html:19
 msgid "Upload iso form"

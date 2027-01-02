@@ -1192,6 +1192,24 @@ class RestartCopy(models.Model):
     error = models.JSONField(default=list, editable=False)  # operations.utils.say
 
 
+class VMwareServer(models.Model):
+    """A vCenter or an ESXi host that VMs are imported from (instances.vmware_server). Its certificate is one the system trusts, or the one approved."""
+    name = models.CharField(max_length=64, blank=True, default="")
+    url = models.CharField(max_length=255)  # https://host[:port]
+    username = models.CharField(max_length=128)
+    password = SealedField(max_length=255)  # never shown again, nor logged
+    fingerprint = models.CharField(max_length=95, blank=True, default="")  # SHA-256 of the certificate that was approved
+    offered = models.JSONField(default=dict, blank=True)  # the certificate it showed that is not trusted: {fingerprint, subject, issuer, until}
+    about = models.CharField(max_length=200, blank=True, default="")  # what it says it is; empty: it never let the panel in
+    error = models.TextField(blank=True, default="")  # of the last time it was asked
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name or self.url.removeprefix("https://")
+
+
 class VMwareUpload(models.Model):
     """An export of VMware that the browser sent, until a VM is made of it (instances.vmware_upload)."""
     key = models.UUIDField(default=uuid4, unique=True, editable=False)

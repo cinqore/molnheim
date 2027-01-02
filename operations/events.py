@@ -80,7 +80,7 @@ FORMER = ["vm.fault", "host.offline", "host.usage", "host.hardware", "backup.fai
 
 # the event of a job's end, by the job's kind
 DONE = {
-    "instance.create": "vm.created", "instance.import": "vm.created", "instance.clone": "vm.created", "backup.restore": "vm.created", "instance.delete": "vm.deleted", "instance.undelete": "vm.created", "instance.purge": "vm.deleted",
+    "instance.create": "vm.created", "instance.import": "vm.created", "instance.import_server": "vm.created", "instance.clone": "vm.created", "backup.restore": "vm.created", "instance.delete": "vm.deleted", "instance.undelete": "vm.created", "instance.purge": "vm.deleted",
     "instance.migrate": "vm.migrated", "instance.auto_balance": "vm.migrated", "instance.recover_crash": "vm.recovered", "instance.restart_here": "vm.recovered", "instance.restart_elsewhere": "vm.recovered", "instance.restart_frozen": "vm.recovered", "instance.try_elsewhere": "vm.migrated",
     "instance.start": "vm.started", "instance.start_elsewhere": "vm.recovered", "instance.shutdown": "vm.stopped", "instance.force_off": "vm.stopped",
     "instance.reboot": "vm.restarted", "instance.restart": "vm.restarted", "instance.rename": "vm.changed",

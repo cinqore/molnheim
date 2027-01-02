@@ -10,7 +10,7 @@ $levels = [
     'vm' => ['One virtual machine', 'Its screen, its load and anything that needs a look.', 'A virtual machine with its screen, load and notifications'],
 ];
 $work = [
-    'Create' => 'Install from an ISO, clone a template, or start from a cloud image with a cloud-init template that installs packages and runs your commands at the first start. Bring a VM over from VMware as an OVA.',
+    'Create' => 'Install from an ISO, clone a template, or start from a cloud image with a cloud-init template that installs packages and runs your commands at the first start. Bring VMs over from VMware, directly from vCenter or ESXi, or as an OVA.',
     'Reach' => 'Open the VNC, SPICE or serial console in the browser. Mount an ISO from the same window.',
     'Move' => 'Migrate a running VM to another host while it keeps working, with its disks if the hosts share no storage. Empty a host for maintenance, or balance a cluster.',
     'Undo' => 'Take snapshots by hand or by schedule. Every saved setting of a VM is kept, so you can compare versions and roll one back.',

@@ -59,6 +59,7 @@ ADMINISTRATION = [
     (pgettext_lazy("a group of the Administration pages", "Connections"), [
         ("notify", "manage_settings", "notify:targets", "bell", gettext_lazy("Notifications")),
         ("patches", "manage_settings", "patches:settings", "shield-check", gettext_lazy("Patch management")),
+        ("vmware", "manage_settings", "instances:vmware_servers", "box-arrow-in-down", "VMware"),
     ]),
     (gettext_lazy("Virtual machines"), [
         ("tags", "manage_tags", "admin:tag_list", "tag", gettext_lazy("Tags")),
@@ -146,6 +147,8 @@ def section_of(match):
         return "notify"
     if match.view_name in ("patches:add", "patches:server"):
         return "patches"
+    if match.view_name.startswith("instances:vmware_server"):
+        return "vmware"
     if match.view_name.startswith("instances:cloud_template"):
         return "cloud"
     return next((section for _group, pages in ADMINISTRATION for section, _codename, url, _icon, _title in pages if url == match.view_name), "")
@@ -221,6 +224,12 @@ def upload_place():
     from instances.vmware import NOBODY
 
     return {"next": f"{reverse('instances:index')}?new=1&vmware={NOBODY}", "nobody": NOBODY}
+
+
+@register.simple_tag
+def import_address(found, compute):
+    """The next step of an import from VMware on a host: of an upload, or of VMs of a connected server"""
+    return found.on(compute) if hasattr(found, "on") else reverse("instances:import_vm_on", args=[found.key, compute.pk])
 
 
 @register.simple_tag

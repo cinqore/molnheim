@@ -1,0 +1,5 @@
+{# where the VM comes from: way is "file" or "server"; onward: what the address says of where it is to be #}{% load i18n bootstrap_icons %}
+<nav class="import-ways" aria-label="{% trans "Source" %}">
+    <a class="{% if way == "file" %}active{% endif %}"{% if way == "file" %} aria-current="true"{% endif %} href="{% url 'instances:import_vm' %}?{{ onward.urlencode }}">{% bs_icon 'upload' %}<span><strong>{% trans "Upload an export" %}</strong><small>{% trans "OVA, OVF or VMDK files" %}</small></span></a>
+    <a class="{% if way == "server" %}active{% endif %}"{% if way == "server" %} aria-current="true"{% endif %} href="{% url 'instances:import_server' %}?{{ onward.urlencode }}">{% bs_icon 'hdd-network' %}<span><strong>{% trans "From vCenter or ESXi" %}</strong><small>{% trans "Directly, one VM or several" %}</small></span></a>
+</nav>

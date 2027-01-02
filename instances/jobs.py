@@ -2476,7 +2476,7 @@ register_periodic(snooze.run)
 
 
 from . import expiry, grow, restart_copy, services, usage_report, wastebasket  # noqa: E402,F401
-from . import remediation, vmware  # noqa: E402,F401  their kinds; they use the names above
+from . import remediation, vmware, vmware_server  # noqa: E402,F401  their kinds; they use the names above
 
 register_periodic(wastebasket.run)
 register_periodic(expiry.run)

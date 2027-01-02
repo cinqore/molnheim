@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% trans "Import from VMware" %}{% endblock %}
+{% block page_heading %}{% trans "Import from VMware" %}{% endblock %}
+{% block body_attrs %} data-steps{% endblock %}
+{% block content %}
+{% include "instances/import_steps.html" with step=1 %}
+{% include "instances/import_ways.html" with way="server" %}
+{% if not server %}
+<div class="text-center py-4">
+    <p class="fw-semibold mb-1">{% trans "No VMware server is connected yet" %}</p>
+    <p class="text-body-secondary">{% trans "Connect a vCenter or a single ESXi host once. Its VMs are then listed here, and come directly from there." %}</p>
+    <a class="btn btn-primary" href="{% url 'instances:vmware_server_new' %}"{% if request.in_panel %} target="_top"{% endif %}>{% trans "Connect a server" %}</a>
+</div>
+<div class="steps-foot mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a></div>
+{% else %}
+<form method="get" id="import-server" data-unguarded data-most="{{ most }}">
+    {% if request.in_panel %}<input type="hidden" name="panel" value="1">{% endif %}{% for key, value in onward.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    {% if servers|length > 1 %}<div class="mb-3"><label class="form-label" for="vmware-server">{% trans "Server" %}</label>
+    <select class="form-select" id="vmware-server" name="server">{% for each in servers %}<option value="{{ each.pk }}"{% if server == each %} selected{% endif %}>{{ each }} · {{ each.about }}</option>{% endfor %}</select></div>
+    {% else %}<input type="hidden" name="server" value="{{ server.pk }}"><p class="small text-body-secondary mb-2">{{ server }} · {{ server.about }}</p>{% endif %}
+    <div data-vms data-url="{% url 'instances:import_server_vms' server.pk %}"><div></div></div>
+    <div class="steps-foot d-flex flex-wrap align-items-center gap-2 mt-3"><a class="btn btn-outline-secondary" href="{% url 'instances:index' %}" data-panel-cancel>{% trans "Cancel" %}</a>
+    <button class="btn btn-primary" disabled>{% trans "Next" %}</button>
+    <span class="small text-body-secondary" role="status" data-chosen data-one="{% trans "%(count)s chosen" %}" data-many="{% blocktrans %}At most {{ most }} at once{% endblocktrans %}"></span></div>
+</form>
+{% endif %}
+{% endblock %}
+{% block script %}{% if server %}<script src="{% static 'js/find_rows.js' %}"></script><script src="{% static 'js/import_server.js' %}"></script>{% endif %}{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}VMware{% endblock %}
+{% block page_heading %}VMware{% endblock %}
+{% block page_heading_extra %}<a class="btn btn-primary btn-sm" href="{% url 'instances:vmware_server_new' %}">{% trans "Add a server" %}</a>{% endblock %}
+{% block content %}
+<p class="text-body-secondary">{% trans "The vCenters and ESXi hosts that VMs can be imported from: under New VM, Import from VMware." %}</p>
+<ul class="list-group">{% for server in servers %}
+    <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
+        <div class="me-auto text-break"><a class="fw-semibold" href="{% url 'instances:vmware_server' server.pk %}">{{ server }}</a> {% if server.error or not server.about %}<span class="badge text-bg-warning">{% trans "Not connected" %}</span>{% endif %}
+            <div class="small text-body-secondary">{% if server.name %}{{ server.url }} · {% endif %}{{ server.about|default:server.username }}</div>
+            {% if server.error %}<div class="small text-warning-emphasis">{{ server.error }}</div>{% endif %}</div>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'instances:vmware_server' server.pk %}">{% trans "Edit" %}</a>
+        <form method="post" action="{% url 'instances:vmware_server_remove' server.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" data-confirm="{% trans "Remove the server from the panel, with its password? Nothing changes on the server itself." %}">{% trans "Remove" %}</button></form>
+    </li>{% endfor %}
+</ul>
+{% endblock %}

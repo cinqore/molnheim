@@ -96,9 +96,11 @@ def new_vm(request):
     """The first step of a new VM: its host. The second of one made from an upload (vmware)."""
     upload = None
     if key := request.GET.get("vmware"):
+        from ..vmware_server import Choice
+
         try:
-            upload = VMwareUpload.objects.get(key=key)
-        except (VMwareUpload.DoesNotExist, ValidationError):
+            upload = Choice(key) if ":" in key else VMwareUpload.objects.get(key=key)
+        except (VMwareUpload.DoesNotExist, ValidationError, ValueError):
             return redirect("instances:import_vm")
     computes = list(_listed_computes(request.user, Compute.objects.order_by("name")))
     from computes.apart import unwanted

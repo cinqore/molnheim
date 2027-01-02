@@ -43,7 +43,7 @@ def size_of(xml):
 
 
 _job = ContextVar("resource pool: the job that asks", default=None)
-MAKING = ("instance.create", "instance.import", "instance.clone", "backup.restore")
+MAKING = ("instance.create", "instance.import", "instance.import_server", "instance.clone", "backup.restore")
 
 
 @contextmanager

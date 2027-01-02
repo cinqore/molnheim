@@ -1,6 +1,6 @@
 // A long list to look in (data-find-rows, with how many rows it shows at first): what is typed in its [data-find] keeps the rows that have
 // every word; those that are ticked always show. A heading ([data-head]) goes with its rows.
-document.querySelectorAll('[data-find-rows]').forEach(box => {
+window.findRows = box => {
     const input = box.querySelector('[data-find]'), told = box.querySelector('[data-told]'), first = Number(box.dataset.findRows);
     const rows = [...box.querySelectorAll('[data-row]')];
     function draw() {
@@ -24,4 +24,5 @@ document.querySelectorAll('[data-find-rows]').forEach(box => {
     input.addEventListener('input', draw);
     input.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });  // it is in a form
     draw();
-});
+};
+document.querySelectorAll('[data-find-rows]').forEach(findRows);

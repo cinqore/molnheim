@@ -64,6 +64,25 @@ DISKS = {"nvme0": {"model_name": "Example NVMe 1TB", "smart_status": {"passed": 
                  "ata_smart_attributes": {"table": [{"id": 5, "name": "Reallocated_Sector_Ct", "value": 100, "raw": {"value": 0}}, {"id": 197, "name": "Current_Pending_Sector", "value": 100, "raw": {"value": 8}}]}}}
 
 
+def vcenter():
+    """A vCenter whose VMs can be looked at, and the steps of their import; nothing comes of it, as no worker runs."""
+    from instances import vsphere
+    from instances.models import VMwareServer
+    from instances.tests.fake_vsphere import FakeServer
+
+    guests = {"sles": ("SUSE Linux Enterprise 15 (64-bit)", "sles15_64Guest"), "win": ("Microsoft Windows Server 2022 (64-bit)", "windows2019srvNext_64Guest"), "rhel": ("Red Hat Enterprise Linux 9 (64-bit)", "rhel9_64Guest")}
+    vms = {}
+    for number, (name, guest, state, vcpu, memory, sizes, net) in enumerate((
+            ("erp-app-01", "sles", "poweredOn", 8, 32, (60, 200), "Servers"), ("erp-db-01", "sles", "poweredOn", 16, 128, (60, 800), "Databases"), ("file-02", "win", "poweredOff", 4, 16, (80, 1200), "Servers"),
+            ("intranet", "rhel", "poweredOff", 2, 8, (40,), "DMZ"), ("licence-01", "win", "poweredOn", 2, 4, (60,), "Servers"), ("print-01", "win", "poweredOff", 2, 8, (80,), "Servers"),
+            ("wiki", "rhel", "poweredOn", 2, 4, (40,), "DMZ"))):
+        vms[f"vm-{number + 11}"] = {"name": name, "state": state, "vcpu": vcpu, "memory": memory * 1024, "guest": guests[guest][0], "guest_id": guests[guest][1], "host": f"esx-0{number % 2 + 1}",
+                                    "uefi": guest == "win", "net": net, "disks": [(b"", size * GIB) for size in sizes], "used": sum(sizes) * GIB * 2 // 5}
+    fake = FakeServer(vms)
+    VMwareServer.objects.update_or_create(name="vcenter-01", defaults={
+        "url": fake.url, "username": "molnheim@vsphere.local", "password": "secret", "fingerprint": vsphere.certificate_of(fake.url)["fingerprint"], "about": "VMware vCenter Server 8.0.3 build-24022510"})
+
+
 def set_up(folder):
     """Django with a database in the folder, whatever the environment says of a real one."""
     for name in list(os.environ):
@@ -196,6 +215,7 @@ def pretend(folder, lost):
         (vmware, "ask", lambda *_args, **_more: {"free": 900 * GIB}), (vmware_upload, "look", exported),
     ):
         patch.object(target, name, value, create=True).start()
+    vcenter()
     if not VMwareUpload.objects.exists():
         upload = VMwareUpload.objects.create(key=UUID(EXPORT), user=get_user_model().objects.get(username="demo"), files=[{"name": "webshop-01.ova", "size": 31 * GIB}])
         vmware_upload.folder(upload).mkdir(parents=True)

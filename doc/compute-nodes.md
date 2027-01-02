@@ -90,14 +90,37 @@ On a cluster's **Storage** page, **New pool** makes a storage pool on all its ho
 
 ## Import a VM from VMware
 
-Export the VM in vSphere as an OVF or OVA template, after it is shut down there. Then open the menu beside **New VM** and choose **Import from VMware**. The steps are those of a new VM, with one before them:
+Open the menu beside **New VM** and choose **Import from VMware**. The steps are those of a new VM, with one before them, **Source**, which has two ways:
 
-1. **Upload**: drop the OVA, the OVF with all its VMDK files, or a single VMDK. Several exports can be chosen together: they are uploaded one after another, and each then has steps of its own. The upload starts as soon as the files are dropped or chosen, and a single one goes on to the next step by itself. You can close the side panel meanwhile: the foot of the page shows how far it is, how long it still takes, and a button for the next step. Stay on that page until it is done, or do other work in another tab: leaving the page stops the upload, and the browser asks first. The cross beside an upload cancels it. If the upload breaks off, choose the same files again: it goes on where it was.
+- **From vCenter or ESXi**: choose one VM or several of a connected server, and the disks go straight to the KVM host. See [From a connected server](#from-a-connected-server).
+- **Upload an export**: for a VM you have as files, or a server the panel does not reach.
+
+### Upload an export
+
+Export the VM in vSphere as an OVF or OVA template, after it is shut down there. Then:
+
+1. **Source**: drop the OVA, the OVF with all its VMDK files, or a single VMDK. Several exports can be chosen together: they are uploaded one after another, and each then has steps of its own. The upload starts as soon as the files are dropped or chosen, and a single one goes on to the next step by itself. You can close the side panel meanwhile: the foot of the page shows how far it is, how long it still takes, and a button for the next step. Stay on that page until it is done, or do other work in another tab: leaving the page stops the upload, and the browser asks first. The cross beside an upload cancels it. If the upload breaks off, choose the same files again: it goes on where it was.
 2. **Host**, **Name and size**, **Disk and network** and **Options**: the panel reads the name, processors, memory, disks, network cards and firmware from the export, and you can change them.
 
 The rest is a job, which shows its progress: the panel copies the export over SSH, with the key it uses for the host, into the storage pool you chose. The host converts the disks to qcow2 there with `qemu-img`, and the copy is deleted. While the job runs, the pool needs room for the export and for the new disks. If it fails or is cancelled, the upload stays, so that you can try again.
 
 Uploads wait in `/srv/molnheim/uploads`, a volume of its own ([Storage](install.md#storage)). Give it room for your largest export: the panel refuses an upload that would leave less than 1 GiB free. An upload is deleted when its VM is made, or after three days. The disks and network cards start as SATA and e1000e, which guests know without another driver. Once the guest has VirtIO drivers, Health tells how to change to them. Snapshots, encrypted disks and disks packed with gzip are not imported. A disk that names other files of the host is refused.
+
+### From a connected server
+
+An administrator connects the server once: **Administration → VMware → Connect**, with its address, a user and a password. A vCenter offers the VMs of all its hosts, an ESXi host its own. If its certificate is not from an authority the panel trusts, the page shows its fingerprint: compare it with the server's own, and approve it. The panel then talks only to that certificate. The password is stored encrypted.
+
+The user needs to see the VMs (**Read-only**), and on those it may import:
+
+- **vApp → Export**
+- **Virtual machine → Interaction → Power off**, for shutting down a guest before its import
+
+In the import, choose up to 20 VMs, then the host. The form has the name, size and firmware of each, one storage pool for all disks, and which network here each network in VMware becomes. Each VM is a job of its own.
+
+- **A VM must be off while it is copied.** Tick **Shut the running ones down in VMware first**, and the job asks the guest to shut down, which takes VMware Tools. A VM that runs without that tick is refused. The VM stays in VMware, off and unchanged. Do not run both: they have the same address.
+- **Ways.** The KVM host reads the disks itself, over HTTPS (port 443) from the vCenter and from the ESXi host the VM is on. If it does not reach them, the data goes through the panel, which takes longer and needs no room there. The panel always needs port 443 to the vCenter.
+- **Room.** Until a VM is made, the storage pool holds its disks as they came from VMware as well as the converted ones.
+- **What does not work.** VMware offers no export with the free ESXi licence. Nor does it export encrypted VMs, the content of a virtual TPM, or raw device mappings in physical mode. A VM arrives without its snapshots, as it is now.
 
 ## Read-only hosts
 

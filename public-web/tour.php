@@ -27,7 +27,7 @@ $parts = [
         'patches' => ['Missing patches', 'What your SUSE Multi-Linux Manager and Uyuni servers know of your machines. Choose some and install, with a snapshot taken first.', 'The Patches page with three virtual machines chosen for installation'],
         'rules' => ['Rules of your own', 'Change what the Health page looks for, turn a rule off, or write one for your own setup.', 'The list of health rules, each with a switch, a severity and its fix'],
         'services' => ['Services that answer', 'The panel opens a web page, a port or a certificate in a VM itself, and tells you when it fails and when it is back.', 'A list of six service checks, one of which does not answer and one whose certificate ends soon'],
-        'import' => ['From VMware', 'Upload an OVA, an OVF or a VMDK in the browser. You see what it holds, change what you want, and Molnheim copies it to the host and converts it.', 'The step with the name and size of a virtual machine that comes from an OVA file'],
+        'import' => ['From VMware', 'Connect a vCenter or an ESXi host and choose its VMs, or upload an OVA, an OVF or a VMDK in the browser. You see what they hold, change what you want, and Molnheim copies them to the host and converts them.', 'The virtual machines of a connected vCenter, two of them chosen for the import'],
     ],
     'Keep them safe' => [
         'backups' => ['Backups of a cluster', 'Back up one VM or several from the list, or put them on a schedule.', 'The virtual machines of a cluster with their restore points and a Back up button each'],

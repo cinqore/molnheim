@@ -3,7 +3,7 @@ from django.urls import path
 from computes import cover
 from molnheim.middleware import panel_page
 
-from . import chosen, export, mine, own_vm, setup, services, views, vmware, vmware_upload
+from . import chosen, export, mine, own_vm, setup, services, views, vmware, vmware_server, vmware_upload
 from .views.drift import keep_running
 from .cloudinit import template as cloud_template
 from .cloudinit import templates as cloud_templates
@@ -169,6 +169,14 @@ urlpatterns = [
     path("<int:pk>/services/", services.services, name="services"),
     path("<int:pk>/services/<int:check_id>/", services.change, name="service_change"),
     path("import/", vmware.import_vm, name="import_vm"),
+    path("import/server/", vmware_server.choose, name="import_server"),
+    path("import/server/<int:pk>/vms/", vmware_server.vms, name="import_server_vms"),
+    path("import/server/<str:key>/<int:compute_id>/", vmware_server.bring, name="import_server_on"),
+    path("vmware/", vmware_server.servers, name="vmware_servers"),
+    path("vmware/new/", vmware_server.server, name="vmware_server_new"),
+    path("vmware/<int:pk>/", vmware_server.server, name="vmware_server"),
+    path("vmware/<int:pk>/approve/", vmware_server.approve, name="vmware_server_approve"),
+    path("vmware/<int:pk>/remove/", vmware_server.remove, name="vmware_server_remove"),
     path("import/upload/", vmware_upload.begin, name="vmware_begin"),
     path("import/<uuid:key>/files/<int:number>/", vmware_upload.part, name="vmware_part"),
     path("import/<uuid:key>/remove/", vmware_upload.remove, name="vmware_remove"),

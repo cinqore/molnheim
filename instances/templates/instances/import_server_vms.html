@@ -1,0 +1,17 @@
+{# the VMs of a VMware server, read into the first step of an import (import_server.js) #}{% load i18n common_tags bootstrap_icons %}
+<div data-list>
+{% if problem %}<div class="alert alert-danger">{% blocktrans %}{{ server }} did not tell its VMs: {{ problem }}{% endblocktrans %}{% if perms.accounts.manage_settings %} <a class="alert-link" href="{% url 'instances:vmware_server' server.pk %}" target="_top">{% trans "Settings" %}</a>{% endif %}</div>{% endif %}
+<div data-find-rows="100">
+    <div class="vmware-find d-flex gap-2 mb-2"><input class="form-control" type="search" data-find aria-label="{% trans "Search" %}" placeholder="{% trans "Name, guest or host" %}">
+    <button class="btn btn-outline-secondary ms-auto" type="button" data-again aria-label="{% trans "Read again" %}" title="{% trans "Read again" %}">{% bs_icon 'arrow-clockwise' %}</button></div>
+    <div class="list-group vmware-vms">{% for vm in vms %}
+        <label class="list-group-item list-group-item-action d-flex align-items-center gap-3" data-row><input class="form-check-input flex-shrink-0 m-0" type="checkbox" name="vm" value="{{ vm.id }}">
+            <span class="flex-grow-1 d-sm-flex align-items-center gap-3"><span class="flex-grow-1 text-break"><span class="fw-semibold">{{ vm.name }}</span>
+                <span class="small text-body-secondary d-block">{{ vm.guest }}{% if vm.host %} · {{ vm.host }}{% endif %}</span></span>
+            <span class="small text-sm-end text-nowrap"><span class="vm-state vm-state-{% if vm.state == "on" %}success{% elif vm.state == "suspended" %}warning{% else %}secondary{% endif %}">{% if vm.state == "on" %}{% trans "Running" %}{% elif vm.state == "off" %}{% trans "Off" %}{% else %}{% trans "Suspended" %}{% endif %}</span>
+                <span class="text-body-secondary d-block">{{ vm.vcpu }} vCPU · {{ vm.memory|mib_size }} · {{ vm.used|binary_size }}</span></span></span></label>{% empty %}{% if not problem %}
+        <p class="text-body-secondary mb-0">{% trans "The user sees no VM there." %}</p>{% endif %}{% endfor %}
+    </div>
+    <p class="small text-body-secondary mt-2 mb-0" data-told="{% trans "%(shown)s of %(all)s shown: search for the others" %}" role="status" hidden></p>
+</div>
+</div>

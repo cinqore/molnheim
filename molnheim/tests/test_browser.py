@@ -114,7 +114,7 @@ class PagesCase(StaticLiveServerTestCase):
     def pages(self):
         vm = reverse("instances:instance", args=[self.vm.pk])
         scope = "?site=Site&customer=Example&cluster=Main"
-        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), vm + "#disks", vm + "#processor", vm + "#network",
+        return [reverse("index"), reverse("index") + "?host=all", reverse("instances:index"), vm, vm + "#graphics", vm + "#clone", reverse("instances:import_vm"), reverse("instances:import_server"), reverse("instances:vmware_servers"), reverse("instances:vmware_server_new"), vm + "#disks", vm + "#processor", vm + "#network",
                 reverse("instances:compare") + f"?vm={self.vm.pk}", reverse("instances:index") + "?new=1",
                 reverse("computes"), reverse("computes") + scope, reverse("overview", args=[self.host.pk]), reverse("storages", args=[self.host.pk]),
                 reverse("networks", args=[self.host.pk]), reverse("instances:create_instance_select_type", args=[self.host.pk]) + "?machine=1", reverse("balance") + scope, reverse("availability") + scope, reverse("protection") + scope, reverse("recovery_plan") + scope, reverse("resources") + scope, reverse("readiness") + scope, reverse("protection"), 
@@ -163,7 +163,7 @@ class BrowserTests(PagesCase):
             tools.send("Emulation.setCPUThrottlingRate", {"rate": slow})
             tools.send("Network.enable")
             tools.send("Network.emulateNetworkConditions", {"offline": False, "latency": 50 * slow, "downloadThroughput": -1, "uploadThroughput": -1})
-        page.on("pageerror", lambda err: page.problems.append(str(err)))
+        page.on("pageerror", lambda err: "ViewTransition opt-in" in str(err) or page.problems.append(str(err)))  # a page left during its transition
         # a refused script or style too; an answer the page itself handles (404, 409, 500) is not one
         page.on("console", lambda m: page.problems.append(m.text)
                 if m.type == "error" and not m.text.startswith("Failed to load resource") else None)

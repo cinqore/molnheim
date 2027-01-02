@@ -5,6 +5,7 @@
 {% block body_attrs %} data-steps{% endblock %}
 {% block content %}
 {% include "instances/import_steps.html" with step=1 %}
+{% include "instances/import_ways.html" with way="file" %}
 <form method="post" id="vmware-upload" action="{% url 'instances:vmware_begin' %}" data-next="{{ next }}" data-nobody="{{ nobody }}"
       data-wrong="{% trans "Choose OVAs, OVFs with their disks, or a single VMDK" %}" data-more="{% trans "Add the disks (VMDK) that belong to the OVF too" %}">{% csrf_token %}
     <p class="text-body-secondary">{% trans "Shut the VM down in vSphere and export it as an OVF or OVA template. Then choose the files here: the panel keeps them, and copies them to the host you choose next." %}</p>

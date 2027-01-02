@@ -116,6 +116,11 @@ class Camera:
         for field, text in (("name", "ber-prod-03"), ("hostname", "ber-prod-03.example.com"), ("login", "molnheim"), ("details", "Rack 3")):
             self.panel.locator(f"#id_{field}").fill(text)
 
+    def vmware(self):
+        self.go("/instances/import/server/", 3000)
+        for name in ("erp-app-01", "file-02"):
+            self.page.locator("[data-row]", has_text=name).locator("input").check()
+
     def network(self):
         self.go(f"/computes/networks/?{PRODUCTION}")
         self.page.click('a[href*="?vlans"]')
@@ -144,13 +149,13 @@ class Camera:
 
 PLACES = {
     "dashboard": "/", "organization": "/?customer=Drakkar+Systems", "site": "/?customer=Drakkar+Systems&site=Bergen", "cluster": f"/?{PRODUCTION}", "list": "/instances/", "rules": "/tuning/rules/",
-    "forecast": "/tuning/forecast/storage/?customer=Drakkar+Systems", "services": "/tuning/services/", "usage": "/tuning/usage/", "import": "/instances/import/5f0c1f6e-7a3f-4c0e-9b57-3f1f0f6c2a10/1/", "week": "/jobs/week/",
+    "forecast": "/tuning/forecast/storage/?customer=Drakkar+Systems", "services": "/tuning/services/", "usage": "/tuning/usage/", "week": "/jobs/week/",
     "map": "/computes/network-map/?customer=Longship+Retail&site=Aarhus&cluster=Stores", "pool": f"/computes/resources/?{PRODUCTION}", "readiness": f"/computes/readiness/?{PRODUCTION}",
     "plan": f"/computes/recovery-plan/?{PRODUCTION}", "protection": f"/computes/protection/?{PRODUCTION}", "trends": "/computes/?customer=Drakkar+Systems", "logical": f"/instances/?{PRODUCTION}&logical=1"}
 SECTIONS = {"administration": ("settings", None), "notifications": ("notify", None), "rocketchat": ("notify", 'a:has-text("Ops chat")'), "roles": ("users", '.admin-menu a:has-text("Roles")')}
 # of a demo with 2,304 hosts more, which takes some minutes to fill
 LARGE = {"large": "/", "branches": "/computes/?customer=Fenrir+Energy&site=Halden"}
-OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "graphs", "clone", "host", "network", "hardware", "availability", "order", "failure")
+OWN = ("heatmap", "pies", "health", "remediate", "patches", "backups", "restore", "vmbackups", "graphs", "clone", "host", "network", "hardware", "availability", "order", "failure", "import")
 ALL = [*PLACES, *LARGE, *SECTIONS, "vm", "settings", *OWN]
 
 
@@ -162,7 +167,7 @@ def take(camera, name):
     elif name in ("vm", "settings"):
         camera.vm("#processor" if name == "settings" else "")
     else:
-        getattr(camera, name)()
+        getattr(camera, {"import": "vmware"}.get(name, name))()
     page = camera.page
     page.evaluate(CALM)
     page.mouse.move(5, 890)
